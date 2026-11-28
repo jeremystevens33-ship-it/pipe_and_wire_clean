@@ -4,6 +4,10 @@ import 'dart:math' as math;
 import 'package:pipe_and_wire_clean/power_formulas.dart';
 import 'package:pipe_and_wire_clean/code_screen.dart';
 import 'package:pipe_and_wire_clean/keypad_volt_drop.dart' show VoltDropKeypad;
+import 'job_board_info_bar.dart';
+import 'code_sections/motor_calculations_code_screen.dart';
+import 'ohms_workbench.dart';
+import 'power_console_panel.dart';
 
 void main() {
   runApp(
@@ -24,26 +28,58 @@ const kLight = Colors.white;
 const kSilver = Color(0xFF9E9E9E);
 
 class PowerEquationsSolver extends StatefulWidget {
-  const PowerEquationsSolver({super.key});
+  final String initialGoal;
+  const PowerEquationsSolver({super.key, this.initialGoal = "Ohm's Law"});
 
   @override
   State<PowerEquationsSolver> createState() => _PowerEquationsSolverState();
 }
 
-class _PowerEquationsSolverState extends State<PowerEquationsSolver> with TickerProviderStateMixin {
+class _PowerEquationsSolverState extends State<PowerEquationsSolver>
+    with TickerProviderStateMixin {
   // --- STATE ---
   bool _isTopActive = true;
   bool _hasViewedInfo = false;
+  bool _dialSyncQueued = false;
+  String _ohmsTips =
+      'Choose the load phase, enter two Known values, and watch the green Calculated values update. Show Work explains the math.';
 
   // --- GOALS ---
-  final List<String> _goals = ["Amps", "Volts", "Watts", "HP", "Motor", "Ohms", "kVA", "VARs"];
+  final List<String> _goals = [
+    "Ohm's Law",
+    "HP",
+    "Motor",
+    "kVA",
+    "Amps",
+    "Volts",
+    "Watts",
+    "Ohms",
+    "VARs"
+  ];
   String _selectedGoal = "Amps";
 
   final List<String> _bottomGoals = ["Z", "X", "S", "R", "L", "C", "f", "Φ"];
   String _selectedBottomGoal = "Z";
 
+  static const _supportedTopGoals = {
+    "Ohm's Law",
+    'Amps',
+    'Volts',
+    'Watts',
+    'HP',
+    'Motor',
+    'Ohms',
+    'kVA'
+  };
+  static const _supportedBottomGoals = {'Z', 'X', 'L', 'C', 'f'};
+  String? get _unavailableGoal {
+    final goal = _isTopActive ? _selectedGoal : _selectedBottomGoal;
+    final supported = _isTopActive ? _supportedTopGoals : _supportedBottomGoals;
+    return supported.contains(goal) ? null : goal;
+  }
+
   // --- PATHS ---
-  String _ampsPath = "Watts"; 
+  String _ampsPath = "Watts";
 
   // --- INPUTS ---
   double _volts = 120;
@@ -55,7 +91,11 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
   bool _isThreePhase = false;
   bool _highSF = false; // Confirm the marked service factor before using 125%.
   bool _lowTemperatureRise = false;
+  String _smallMotorSetup = 'Check setup';
+  bool get _separateOverload =>
+      _hp > 1 || _smallMotorSetup == 'Separate device';
   double? _nameplateFLA;
+  final Set<double> _customNameplateValues = {};
   String _protectionType = "Inverse Time Breaker";
   String _motorDesign = "Other";
   String _motorType = "Squirrel Cage";
@@ -64,26 +104,40 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
   double _resistance = 10.0;
   double _reactance = 5.0;
   double _frequency = 60.0;
-  double _inductance = 0.05; 
-  double _capacitance = 0.0001; 
+  double _inductance = 0.05;
+  double _capacitance = 0.0001;
 
   // --- SCROLL CONTROLLERS ---
-  late final FixedExtentScrollController _voltScroll = FixedExtentScrollController(initialItem: 0);
-  late final FixedExtentScrollController _hpScroll = FixedExtentScrollController(initialItem: 2);
-  late final FixedExtentScrollController _pfScroll = FixedExtentScrollController(initialItem: 10);
-  late final FixedExtentScrollController _effScroll = FixedExtentScrollController(initialItem: 7);
-  late final FixedExtentScrollController _resScroll = FixedExtentScrollController(initialItem: 9);
-  late final FixedExtentScrollController _freqScroll = FixedExtentScrollController(initialItem: 1);
-  
-  late final PageController _goalPageController = PageController();
-  late final PageController _bottomPageController = PageController();
+  late FixedExtentScrollController _voltScroll =
+      FixedExtentScrollController(initialItem: 0);
+  String _voltageDialKey = '120,208,240,277,480';
+  late final FixedExtentScrollController _nameplateScroll =
+      FixedExtentScrollController();
+  String _hpDialKey = '';
+  late FixedExtentScrollController _hpScroll =
+      FixedExtentScrollController(initialItem: 2);
+  late final FixedExtentScrollController _pfScroll =
+      FixedExtentScrollController(initialItem: 9);
+  late final FixedExtentScrollController _effScroll =
+      FixedExtentScrollController(initialItem: 7);
+  late final FixedExtentScrollController _resScroll =
+      FixedExtentScrollController(initialItem: 9);
+  late final FixedExtentScrollController _freqScroll =
+      FixedExtentScrollController(initialItem: 1);
+
+  late final PageController _goalPageController;
 
   late AnimationController _pulseController;
   late AnimationController _infoGlowController;
+  late AnimationController _tipsIntroController;
 
   @override
   void initState() {
     super.initState();
+    _selectedGoal =
+        _goals.contains(widget.initialGoal) ? widget.initialGoal : "Ohm's Law";
+    _goalPageController =
+        PageController(initialPage: _goals.indexOf(_selectedGoal) ~/ 4);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -92,25 +146,44 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
       vsync: this,
       duration: const Duration(seconds: 3),
     )..repeat();
+    _tipsIntroController = AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 6),
+        animationBehavior: AnimationBehavior.preserve)
+      ..forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _tipsIntroController.value = 1;
   }
 
   @override
   void dispose() {
     _pulseController.dispose();
     _infoGlowController.dispose();
+    _tipsIntroController.dispose();
     _voltScroll.dispose();
+    _nameplateScroll.dispose();
     _hpScroll.dispose();
     _pfScroll.dispose();
     _effScroll.dispose();
     _resScroll.dispose();
     _freqScroll.dispose();
     _goalPageController.dispose();
-    _bottomPageController.dispose();
     super.dispose();
   }
 
   // --- MATH ENGINE ---
   Map<String, String> _solve() {
+    if (_unavailableGoal != null) {
+      return {
+        'label': 'COMING SOON',
+        'error':
+            '$_unavailableGoal is not implemented yet. Choose another calculation.',
+      };
+    }
     double res = 0;
 
     // 1. Resolve Active Hub (Top or Bottom)
@@ -123,7 +196,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
             pf: _pf,
             isThreePhase: _isThreePhase,
           );
-          return {"value": "${res.toStringAsFixed(1)} Amps", "label": "LOAD CURRENT"};
+          return {
+            "value": "${res.toStringAsFixed(1)} Amps",
+            "label": "LOAD CURRENT"
+          };
         } else {
           res = PowerFormulas.solveMotorAmps(
             hp: _hp,
@@ -132,7 +208,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
             pf: _pf,
             isThreePhase: _isThreePhase,
           );
-          return {"value": "${res.toStringAsFixed(1)} Amps", "label": "ESTIMATED MOTOR AMPS"};
+          return {
+            "value": "${res.toStringAsFixed(1)} Amps",
+            "label": "ESTIMATED MOTOR AMPS"
+          };
         }
       } else if (_selectedGoal == "Volts") {
         res = PowerFormulas.solveVolts(
@@ -141,7 +220,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
           pf: _pf,
           isThreePhase: _isThreePhase,
         );
-        return {"value": "${res.toStringAsFixed(1)} Volts", "label": "SOURCE VOLTAGE"};
+        return {
+          "value": "${res.toStringAsFixed(1)} Volts",
+          "label": _isThreePhase ? 'SOURCE VOLTAGE (L-L)' : 'SOURCE VOLTAGE'
+        };
       } else if (_selectedGoal == "Watts") {
         res = PowerFormulas.solveWatts(
           volts: _volts,
@@ -149,7 +231,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
           pf: _pf,
           isThreePhase: _isThreePhase,
         );
-        return {"value": "${res.toStringAsFixed(0)} Watts", "label": "TOTAL POWER"};
+        return {
+          "value": "${res.toStringAsFixed(0)} Watts",
+          "label": "TOTAL POWER"
+        };
       } else if (_selectedGoal == "HP") {
         res = PowerFormulas.solveHP(
           volts: _volts,
@@ -158,73 +243,107 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
           pf: _pf,
           isThreePhase: _isThreePhase,
         );
-        return {"value": "${res.toStringAsFixed(1)} HP", "label": "MECHANICAL POWER"};
+        return {
+          "value": "${res.toStringAsFixed(1)} HP",
+          "label": "MECHANICAL POWER"
+        };
       } else if (_selectedGoal == "Ohms") {
         res = PowerFormulas.solveOhms(volts: _volts, amps: _amps);
         return {"value": "${res.toStringAsFixed(2)} Ω", "label": "RESISTANCE"};
       } else if (_selectedGoal == "kVA") {
-        res = PowerFormulas.solveKVA(volts: _volts, amps: _amps, isThreePhase: _isThreePhase);
-        return {"value": "${res.toStringAsFixed(2)} kVA", "label": "APPARENT POWER"};
+        res = PowerFormulas.solveKVA(
+            volts: _volts, amps: _amps, isThreePhase: _isThreePhase);
+        return {
+          "value": "${res.toStringAsFixed(2)} kVA",
+          "label": "APPARENT POWER"
+        };
       } else if (_selectedGoal == "Motor") {
         try {
-        final motorResults = PowerFormulas.solveFullMotorCircuit(
-          hp: _hp,
-          volts: _volts,
-          isThreePhase: _isThreePhase,
-          highServiceFactor: _highSF,
-          lowTemperatureRise: _lowTemperatureRise,
-          nameplateFLA: _nameplateFLA,
-          protectionType: _protectionType,
-          motorDesign: _motorDesign,
-          motorType: _motorType,
-        );
+          final motorResults = PowerFormulas.solveFullMotorCircuit(
+            hp: _hp,
+            volts: _volts,
+            isThreePhase: _isThreePhase,
+            highServiceFactor: _highSF,
+            lowTemperatureRise: _lowTemperatureRise,
+            nameplateFLA: _nameplateFLA,
+            smallMotorSeparateOverload: _smallMotorSetup == 'Separate device',
+            protectionType: _protectionType,
+            motorDesign: _motorDesign,
+            motorType: _motorType,
+          );
 
-        final breakerRef = '${(motorResults["protectionMultiplier"]! * 100).round()}% max';
+          final breakerRef =
+              '${(motorResults["protectionMultiplier"]! * 100).round()}% max';
 
-        return {
-          "flc": "${motorResults["flc"]!.toStringAsFixed(1)}A",
-          "wire": "${motorResults["conductor"]!.toStringAsFixed(1)}A",
-          "overload": motorResults["overload"] == null
-              ? (_hp <= 1 ? 'See 430.32(B)' : 'Enter FLA')
-              : "${motorResults["overload"]!.toStringAsFixed(2)}A",
-          "overloadRef": '${(motorResults["overloadMultiplier"]! * 100).round()}% nameplate max',
-          "breaker": _protectionType == "Instantaneous Trip" 
-              ? "${motorResults["breaker"]!.toStringAsFixed(1)}A"
-              : "${motorResults["breaker"]!.toInt()}A",
-          "breakerLabel": _protectionType,
-          "breakerRef": breakerRef,
-          "disconnect": "${motorResults["disconnect"]!.toStringAsFixed(1)}A",
-          "label": "MOTOR CIRCUIT PREVIEW"
-        };
+          return {
+            "flc": "${motorResults["flc"]!.toStringAsFixed(1)}A",
+            "wire": "${motorResults["conductor"]!.toStringAsFixed(1)}A",
+            "overload": motorResults["overload"] == null
+                ? (!_separateOverload ? _smallMotorSetup : 'Enter FLA')
+                : "${motorResults["overload"]!.toStringAsFixed(2)}A",
+            "overloadRef": !_separateOverload
+                ? 'Check motor marking / protection method'
+                : '${(motorResults["overloadMultiplier"]! * 100).round()}% nameplate max',
+            "breaker": _protectionType == "Instantaneous Trip"
+                ? "${motorResults["breaker"]!.toStringAsFixed(1)}A"
+                : "${motorResults["breaker"]!.toInt()}A",
+            "breakerLabel": _protectionType,
+            "breakerRef": breakerRef,
+            "disconnect": "${motorResults["disconnect"]!.toStringAsFixed(1)}A",
+            "label": "MOTOR CIRCUIT PREVIEW"
+          };
         } on ArgumentError catch (error) {
-          return {'label': 'CHECK MOTOR SELECTION', 'error': '${error.message}'};
+          return {
+            'label': 'CHECK MOTOR SELECTION',
+            'error': '${error.message}'
+          };
         }
       }
     } else {
       // 2. Resolve Bottom Goal (AC Circuit Puzzle)
       if (_selectedBottomGoal == "Z") {
         res = PowerFormulas.solveImpedance(_resistance, _reactance);
-        return {"value": "${res.toStringAsFixed(2)} Ω", "label": "IMPEDANCE (Z)"};
+        return {
+          "value": "${res.toStringAsFixed(2)} Ω",
+          "label": "IMPEDANCE (Z)"
+        };
       } else if (_selectedBottomGoal == "X") {
         res = PowerFormulas.solveInductiveReactance(_frequency, _inductance);
-        return {"value": "${res.toStringAsFixed(2)} Ω", "label": "INDUCTIVE REACTANCE (XL)"};
+        return {
+          "value": "${res.toStringAsFixed(2)} Ω",
+          "label": "INDUCTIVE REACTANCE (XL)"
+        };
       } else if (_selectedBottomGoal == "L") {
         res = PowerFormulas.solveInductance(_reactance, _frequency);
-        return {"value": "${res.toStringAsFixed(4)} H", "label": "INDUCTANCE (L)"};
+        return {
+          "value": "${res.toStringAsFixed(4)} H",
+          "label": "INDUCTANCE (L)"
+        };
       } else if (_selectedBottomGoal == "C") {
         res = PowerFormulas.solveCapacitance(_frequency, _reactance);
-        return {"value": "${(res * 1000000).toStringAsFixed(1)} µF", "label": "CAPACITANCE (C)"};
+        return {
+          "value": "${(res * 1000000).toStringAsFixed(1)} µF",
+          "label": "CAPACITANCE (C)"
+        };
       } else if (_selectedBottomGoal == "f") {
         res = PowerFormulas.solveResonantFrequency(_reactance, _inductance);
-        return {"value": "${res.toStringAsFixed(1)} Hz", "label": "RESONANT FREQUENCY"};
+        return {
+          "value": "${res.toStringAsFixed(1)} Hz",
+          "label": "RESONANT FREQUENCY"
+        };
       }
     }
 
-    return {"value": "0.0", "label": "RESULT"};
+    return {
+      'label': 'CALCULATION UNAVAILABLE',
+      'error': 'Choose a supported calculation.'
+    };
   }
 
   @override
   Widget build(BuildContext context) {
+    _prepareVoltageDial();
+    _queueDialSync();
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -236,9 +355,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
             Navigator.of(context).popUntil((route) => route.isFirst);
           },
         ),
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text("Power Hub", style: TextStyle(fontWeight: FontWeight.bold)),
+          child: Text(_isTopActive ? 'Power Hub' : 'Power Hub · AC Lab',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
         ),
         centerTitle: true,
         actions: [
@@ -250,108 +370,256 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
         children: [
           _buildGoalSelector(),
           Expanded(
-            child: _isTopActive && _selectedGoal == 'Motor'
-                ? ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    children: [
-                      _buildPuzzleGrid(),
-                      _buildMotorNameplateInputs(),
-                      _buildResultsArea(),
-                    ],
-                  )
-                : Stack(
-              children: [
-                // --- BACKGROUND BUBBLE AREA (TOP) ---
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeInOutCubic,
-                  top: _isTopActive ? 20 : -300,
-                  left: 0,
-                  right: 0,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 500),
-                    opacity: _isTopActive ? 1.0 : 0.0,
-                    child: _buildPuzzleGrid(),
-                  ),
-                ),
-
-                // --- BACKGROUND BUBBLE AREA (BOTTOM) ---
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeInOutCubic,
-                  bottom: !_isTopActive ? 20 : -300,
-                  left: 0,
-                  right: 0,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 500),
-                    opacity: !_isTopActive ? 1.0 : 0.0,
-                    child: _buildBottomPuzzleGrid(),
-                  ),
-                ),
-
-                // --- DRIFTING RESULT AREA ---
-                AnimatedAlign(
-                  duration: const Duration(milliseconds: 1000),
-                  curve: Curves.easeInOutQuart,
-                  alignment: _isTopActive ? Alignment.bottomCenter : Alignment.topCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
-                    child: _buildResultsArea(),
-                  ),
-                ),
-              ],
-            ),
+            child: IndexedStack(
+                index: _isTopActive && _selectedGoal == "Ohm's Law" ? 0 : 1,
+                children: [
+                  OhmsWorkbench(onTipsChanged: (tips) {
+                    if (mounted && tips != _ohmsTips)
+                      setState(() => _ohmsTips = tips);
+                  }),
+                  _isTopActive && _selectedGoal == "Ohm's Law"
+                      ? const SizedBox.shrink()
+                      : _isTopActive && _selectedGoal == 'Motor'
+                          ? _buildMotorWorkbench()
+                          : SingleChildScrollView(
+                              key: const ValueKey('power-workbench-scroll'),
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Column(children: [
+                                if (_unavailableGoal == null)
+                                  _isTopActive
+                                      ? _buildPuzzleGrid()
+                                      : _buildBottomPuzzleGrid(),
+                                _buildResultsArea(),
+                              ])),
+                ]),
           ),
-          _buildBottomHubSelector(),
+          ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .30),
+              child: SingleChildScrollView(
+                  child: AnimatedBuilder(
+                animation: _tipsIntroController,
+                builder: (context, _) => JobBoardInfoBar(
+                    text: _tips,
+                    horizontalMargin: 0,
+                    borderColor: Color.lerp(
+                        kSilver,
+                        const Color(0xFFE57373),
+                        (1 -
+                                math.cos(
+                                    _tipsIntroController.value * 4 * math.pi)) /
+                            2)!),
+              ))),
         ],
       ),
     );
   }
 
-  Widget _buildGoalSelector() {
-    return Container(
-      height: 76,
-      color: const Color(0xFF111111),
-      child: Row(
-        children: [
-          _buildTallChevron(Icons.chevron_left),
-          Expanded(
-            child: PageView(
-              controller: _goalPageController,
-              physics: const BouncingScrollPhysics(),
-              children: [
-                _buildGoalPage(_goals.sublist(0, 4), true),
-                _buildGoalPage(_goals.sublist(4, 8), true),
-              ],
-            ),
-          ),
-          _buildTallChevron(Icons.chevron_right),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomHubSelector() {
-    return Container(
-      height: 76,
-      color: const Color(0xFF111111),
-      child: Row(
-        children: [
-          _buildTallChevron(Icons.chevron_left),
-          Expanded(
-            child: PageView(
-              controller: _bottomPageController,
-              physics: const BouncingScrollPhysics(),
-              children: [
+  Widget _buildGoalSelector() =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+            color: const Color(0xFF111111),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            child: Row(children: [
+              for (final goal in ["Ohm's Law", 'Motor', 'AC Lab'])
+                Expanded(
+                    child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Tooltip(
+                      message: goal == 'AC Lab'
+                          ? 'Open AC Lab; tap again for more lab tools'
+                          : 'Open $goal',
+                      child: _StyledButton(
+                          label: goal,
+                          height: 54,
+                          trailingIcon:
+                              goal == 'AC Lab' ? Icons.chevron_right : null,
+                          isActive: goal == 'AC Lab'
+                              ? !_isTopActive
+                              : _isTopActive && _selectedGoal == goal,
+                          onPressed: () {
+                            if (goal == 'AC Lab') {
+                              if (!_isTopActive &&
+                                  _goalPageController.hasClients) {
+                                final page =
+                                    (_goalPageController.page ?? 0).round();
+                                _goalPageController.animateToPage(
+                                    (page + 1) % 2,
+                                    duration: const Duration(milliseconds: 250),
+                                    curve: Curves.easeOut);
+                              } else {
+                                setState(() => _isTopActive = false);
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (mounted && _goalPageController.hasClients)
+                                    _goalPageController.jumpToPage(_bottomGoals
+                                            .indexOf(_selectedBottomGoal) ~/
+                                        4);
+                                });
+                              }
+                            } else {
+                              setState(() {
+                                _isTopActive = true;
+                                _selectedGoal = goal;
+                              });
+                            }
+                          })),
+                )),
+            ])),
+        if (!_isTopActive)
+          SizedBox(
+              height: 76,
+              child: PageView(controller: _goalPageController, children: [
                 _buildGoalPage(_bottomGoals.sublist(0, 4), false),
-                _buildGoalPage(_bottomGoals.sublist(4, 8), false),
-              ],
-            ),
-          ),
-          _buildTallChevron(Icons.chevron_right),
-        ],
-      ),
-    );
+                _buildGoalPage(_bottomGoals.sublist(4), false)
+              ])),
+      ]);
+
+  void _switchHub() {
+    setState(() => _isTopActive = !_isTopActive);
+    final goals = _isTopActive ? _goals : _bottomGoals;
+    final selected = _isTopActive ? _selectedGoal : _selectedBottomGoal;
+    _goalPageController.jumpToPage(goals.indexOf(selected) ~/ 4);
+  }
+
+  void _queueDialSync() {
+    if (_dialSyncQueued) return;
+    _dialSyncQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _dialSyncQueued = false;
+      if (!mounted) return;
+      void sync(FixedExtentScrollController controller, int index) {
+        if (controller.hasClients &&
+            index >= 0 &&
+            controller.selectedItem != index) {
+          controller.jumpToItem(index);
+        }
+      }
+
+      sync(_voltScroll, _voltageChoices.indexOf(_volts.toInt()));
+      sync(_nameplateScroll, _nameplateChoices.indexOf(_nameplateFLA));
+      sync(_hpScroll, _hpChoices.indexOf(_hp));
+      sync(_pfScroll, (_pf * 10).round() - 1);
+      sync(_effScroll, ((_efficiency * 100 - 50) / 5).round());
+      sync(_resScroll, (_resistance / 2).round() - 1);
+      sync(_freqScroll, [50, 60, 400].indexOf(_frequency.toInt()));
+    });
+  }
+
+  // These are common load-voltage presets, not a list of every possible supply.
+  bool get _motorActive => _isTopActive && _selectedGoal == 'Motor';
+  List<double> get _hpChoices => [
+        .5,
+        .75,
+        1,
+        1.5,
+        2,
+        3,
+        5,
+        7.5,
+        10,
+        if (!_motorActive || _isThreePhase) ...[15, 20]
+      ];
+  List<int> get _voltageChoices => _isThreePhase
+      ? [208, 240, 480]
+      : _motorActive
+          ? [120, 208, 240]
+          : [120, 208, 240, 277, 480];
+
+  void _motorSelectionNotice() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Motor table presets adjusted for this phase. Check HP, volts and motor type against your motor.')));
+    });
+  }
+
+  void _prepareVoltageDial() {
+    var adjusted = false;
+    if (!_hpChoices.contains(_hp)) {
+      _hp = 10;
+      adjusted = true;
+    }
+    if (_motorActive && !_isThreePhase && _motorType != 'Squirrel Cage') {
+      _motorType = 'Squirrel Cage';
+      adjusted = true;
+    }
+    if (!_voltageChoices.contains(_volts.toInt())) {
+      _volts = 208;
+      adjusted = true;
+    }
+    if (adjusted && _motorActive) _motorSelectionNotice();
+    final hpKey = _hpChoices.join(',');
+    if (hpKey != _hpDialKey) {
+      final oldHP = _hpScroll;
+      _hpDialKey = hpKey;
+      _hpScroll = FixedExtentScrollController(
+          initialItem: _hpChoices.indexOf(_hp), keepScrollOffset: false);
+      WidgetsBinding.instance.addPostFrameCallback((_) => oldHP.dispose());
+    }
+    final key = _voltageChoices.join(',');
+    if (key == _voltageDialKey) return;
+    final old = _voltScroll;
+    _voltageDialKey = key;
+    _voltScroll = FixedExtentScrollController(
+        initialItem: _voltageChoices.indexOf(_volts.toInt()),
+        keepScrollOffset: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  void _toggleLoadPhase() {
+    final oldVolts = _volts;
+    setState(() {
+      _isThreePhase = !_isThreePhase;
+      if (!_voltageChoices.contains(_volts.toInt())) _volts = 208;
+    });
+    if (_volts != oldVolts && _selectedGoal != 'Volts') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Three-phase uses line-to-line volts. Set to 208 V; choose the actual load voltage.')));
+    }
+  }
+
+  List<double?> get _nameplateChoices {
+    final values = {
+      for (var i = 1; i <= 200; i++) i / 2,
+      ..._customNameplateValues
+    }.toList()
+      ..sort();
+    return [null, ...values];
+  }
+
+  String get _tips {
+    if (_isTopActive && _selectedGoal == "Ohm's Law") {
+      return _ohmsTips;
+    }
+    if (_unavailableGoal != null) {
+      return 'This calculation is coming soon. Your inputs are kept. Choose another button, or swipe to the end for ${_isTopActive ? 'AC Lab' : 'Power'}.';
+    }
+    if (!_isTopActive) {
+      return 'AC Lab: explore one relationship at a time. Turn a dial or tap an input. More lab tools are coming soon; swipe to the end and choose Power to return.';
+    }
+    if (_selectedGoal == 'Motor') {
+      if (_hp <= 1) {
+        return 'NEC table FLC sets wire and breaker/fuse checks. Tap Small motor setup: a separate overload uses nameplate amps; built-in protection follows the motor marking. Automatic-start or permanently installed motors need the applicable overload protection. Show Work explains your selected method.';
+      }
+      return 'HP, volts and load phase select NEC table FLC for wire, breaker/fuse and disconnect checks. Nameplate amps and markings set the separate overload limit. Wire ampacity is a minimum, not a wire gauge; protection is a limit, not a recommended size. Tap Show Work for the math or the top info button for device types.';
+    }
+    const phaseHelp =
+        'Phase means the load: 208/240 V can be single- or three-phase. Three-phase volts are line-to-line.';
+    const pfHelp =
+        'PF = watts ÷ VA. At the same watts and volts, lower PF draws more amps. Use the equipment PF; 1.0 assumes unity.';
+    if (_selectedGoal == 'Amps') {
+      return 'Find current from watts or horsepower. ${_ampsPath == 'HP' ? 'HP is motor shaft output; efficiency accounts for motor losses.' : 'Enter electrical input watts, not an appliance output rating.'} $phaseHelp $pfHelp';
+    }
+    if (_selectedGoal == 'HP')
+      return 'Estimate motor shaft horsepower from volts and amps. Efficiency is mechanical output ÷ electrical input; set the motor efficiency and PF. $phaseHelp $pfHelp';
+    if (_selectedGoal == 'Watts' ||
+        _selectedGoal == 'HP' ||
+        _selectedGoal == 'Volts') return '$phaseHelp $pfHelp';
+    return 'Find $_selectedGoal from the known inputs. Turn a dial or tap a bubble; the result updates below. Swipe the top row for more calculations and AC Lab.';
   }
 
   Widget _buildGoalPage(List<String> subGoals, bool isTop) {
@@ -359,38 +627,46 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Row(
         children: subGoals.map((goal) {
-          final bool isSelected = isTop ? (_selectedGoal == goal) : (_selectedBottomGoal == goal);
+          final toggle = goal == 'AC Lab' || goal == 'Power';
+          final comingSoon = !toggle &&
+              !(isTop ? _supportedTopGoals : _supportedBottomGoals)
+                  .contains(goal);
+          final bool isSelected = !toggle &&
+              isTop == _isTopActive &&
+              (isTop ? (_selectedGoal == goal) : (_selectedBottomGoal == goal));
           return Expanded(
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 2),
-              child: _StyledButton(
-                label: goal,
-                isActive: isSelected,
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  setState(() {
-                    _isTopActive = isTop;
-                    if (isTop) {
-                      _selectedGoal = goal;
-                    } else {
-                      _selectedBottomGoal = goal;
-                    }
-                  });
-                },
-              ),
+              child: Tooltip(
+                  message: toggle
+                      ? 'Switch to $goal'
+                      : comingSoon
+                          ? '$goal — Coming Soon'
+                          : 'Solve for $goal',
+                  child: _StyledButton(
+                    label: goal,
+                    comingSoon: comingSoon,
+                    isActive: isSelected,
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      if (toggle) {
+                        _switchHub();
+                        return;
+                      }
+                      setState(() {
+                        _isTopActive = isTop;
+                        if (isTop) {
+                          _selectedGoal = goal;
+                        } else {
+                          _selectedBottomGoal = goal;
+                        }
+                      });
+                    },
+                  )),
             ),
           );
         }).toList(),
       ),
-    );
-  }
-
-  Widget _buildTallChevron(IconData icon) {
-    return Container(
-      width: 12, // Real thin
-      height: 44, // Matches button height
-      alignment: Alignment.center,
-      child: Icon(icon, color: Colors.white38, size: 24),
     );
   }
 
@@ -409,13 +685,14 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
                     return SweepGradient(
                       colors: [
                         Colors.white.withValues(alpha: 0.0),
-                        Colors.white.withValues(alpha: 0.2 +
-                            (0.7 *
-                                (0.5 +
-                                    0.5 *
-                                        math.sin(_infoGlowController.value *
-                                            2 *
-                                            math.pi)))),
+                        Colors.white.withValues(
+                            alpha: 0.2 +
+                                (0.7 *
+                                    (0.5 +
+                                        0.5 *
+                                            math.sin(_infoGlowController.value *
+                                                2 *
+                                                math.pi)))),
                         Colors.white.withValues(alpha: 0.0),
                       ],
                       stops: const [0.0, 0.5, 1.0],
@@ -450,13 +727,23 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
         HapticFeedback.mediumImpact();
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const CodeScreen(initialCategory: CodeCategory.motors)),
+          MaterialPageRoute(
+              builder: (context) => _isTopActive && _selectedGoal == 'Motor'
+                  ? const MotorCalculationsCodeScreen()
+                  : CodeScreen(
+                      initialCategory: _selectedGoal == "Ohm's Law"
+                          ? CodeCategory.voltage
+                          : CodeCategory.motors)),
         );
       },
       child: const Padding(
         padding: EdgeInsets.only(left: 8, right: 16),
         child: Center(
-          child: Text("NEC", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+          child: Text("NEC",
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900)),
         ),
       ),
     );
@@ -464,21 +751,50 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
 
   void _showHelpDialog() {
     String title = "Power Hub Guide";
-    String content = "Welcome to the Power Hub puzzle solver.\n\n"
+    String content = "Choose what to solve from the top row.\n\n"
         "• Flick the dials inside the bubbles to change values.\n"
-        "• Tap 'Solve via' to switch logic paths.\n"
-        "• Results drift automatically to stay out of your way.";
+        "• For Amps, use 'Solve via' to choose Watts or HP.\n"
+        "• Tap Watts or Amps for the app keypad; confirm with the check mark.\n"
+        "• PF relates real watts to VA. Efficiency accounts for motor losses in the HP calculations. Use equipment values.\n"
+        "• Results update as you change an input.\n"
+        "• Swipe to the end for AC Lab; its Power button brings you back.\n"
+        "• Hide or show the short tips at the bottom.";
 
-    if (_selectedGoal == "Motor") {
+    if (_isTopActive && _selectedGoal == "Ohm's Law") {
+      title = "Ohm's Law & AC Power";
+      content =
+          'CHOOSE THE LOAD\nChoose DC, AC single-phase or balanced AC three-phase. The bottom tips change with your mode, highlighted answer and Wye/Delta choice.\n\n'
+          'ENTER TWO KNOWN VALUES\n'
+          'Choose the green answer using a center quarter. It shows ? until you tap two other bubbles. Available inputs pulse red; selected inputs have solid red borders and Input 1 / Input 2 labels. Turn either wheel to update the answer.\n\n'
+          'Tap a selected input to deselect it. With two inputs selected, tapping the third available bubble replaces Input 1; the other selected input stays. Values are retained when changing the pair. A new center choice starts a fresh selection. There are no input-pair dialogs.\n\n'
+          'The pencil beside a selected input opens the app keypad only when an exact value is needed. Volts and watts display whole numbers; amps and ohms use short decimals where needed. Calculations keep full precision. The compact strip repeats the selected answer.\n\n'
+          'HOW THE MODES CALCULATE\nDC: P = V × I and R = V ÷ I.\n'
+          'AC single-phase: P = V × I × PF. AC ohms represent impedance magnitude, not resistance.\n'
+          'Balanced three-phase: P = √3 × line-to-line V × line I × PF. √3 is about 1.732; watts are the total for all three phases. Enter RMS volts and amps.\n\n'
+          'LOAD PHASE VERSUS SUPPLY\nChoose the phase of the LOAD, not just the building supply. A 277 V line-to-neutral load on a 480Y/277 V supply is single-phase. A 208 V load across two lines of a 208Y/120 V supply is also single-phase. A balanced load using all three lines uses three-phase mode: enter 208 V or 480 V line-to-line in those examples.\n\n'
+          'A 120/240 V high-leg delta supply has 240 V between lines, 120 V from either end of the center-tapped winding to neutral, and about 208 V from the high leg to neutral. The high leg is not a 120 V connection. A balanced three-phase load on that supply uses 240 V here.\n\n'
+          'WYE / DELTA LOAD CONNECTION\nFor three-phase impedance, choose the actual load connection. Wye: Z = V ÷ (√3 × I). Delta: Z = √3 × V ÷ I. This choice changes per-phase impedance, not the total-power formula.\n\n'
+          'The Wye/Delta buttons describe the LOAD connection, not the supply transformer. This calculator does not lay out a high-leg panel or analyze mixed/unbalanced loads and neutral current.\n\n'
+          'PF = watts ÷ VA. Use the equipment value; unity PF is not an assumption for every AC load. This screen covers sinusoidal AC magnitudes and balanced three-phase loads, not unbalanced or harmonic analysis.\n\n'
+          'Show Work displays formulas and your numbers. Motor table FLC, overload, wire and breaker checks remain in Motor. HP retains efficiency. The top row opens the combined workbench, Motor and AC Lab. Tap AC Lab again or swipe its tools to see the next set. Earlier individual Power formulas are retained in the source for future use.';
+    } else if (_isTopActive && _selectedGoal == "Motor") {
       title = "NEC Motor Math Guide";
-      content = "Preview for one continuous-duty, normal-speed/normal-torque induction motor:\n\n"
-          "1. FLC Table: Use NEC Tables, not the nameplate.\n"
-          "2. Wire: Size conductors at 125% of FLC.\n"
-          "3. Separate overload, over 1 HP: nameplate amps times 125% when marked S.F. is at least 1.15 or marked temperature rise is 40°C or less; otherwise 115%. Smaller motors need 430.32(B).\n"
-          "4. Protection: Table 430.52 maximums, with next standard size where permitted. Wound-rotor values differ.\n"
-          "5. Disconnect: 115% minimum ampere rating. Also check horsepower and locked-rotor ratings.\n\n"
-          "Design B efficient means energy-efficient or premium-efficiency, not every Design B motor. Instantaneous-trip devices require a listed combination motor controller.\n"
-          "This preview does not choose wire gauge, apply starting exceptions, or size HVAC compressors (Article 440).";
+      content =
+          "For one continuous-duty, normal-speed/normal-torque induction motor.\n\n"
+          "TWO DIFFERENT CURRENTS\n"
+          "HP, voltage and phase select table full-load current (FLC) from 430.248 or 430.250. The actual motor nameplate current may differ. In this preview, changing nameplate amps changes only the separate overload result.\n\n"
+          "WHAT THE READOUTS MEAN\n"
+          "• Minimum wire ampacity = table FLC × 125%. Choose wire with enough allowable ampacity after temperature and installation adjustments; this is not a wire gauge.\n"
+          "• Breaker/fuse limit protects against short circuits and ground faults. It can exceed wire ampacity to allow motor starting, with coordinated overload protection. It is not an automatic recommendation to install that size.\n"
+          "• Disconnect minimum = table FLC × 115%. The switch also needs suitable horsepower and locked-rotor ratings.\n"
+          "• Separate overload limit = nameplate amps × 125% when marked service factor is at least 1.15 or temperature rise is 40°C or less; otherwise × 115%. Follow the overload device instructions for its actual setting. At 1 HP or less, choose Small motor setup: this calculation supports a separate device for automatic-start or permanently installed motors under 430.32(B)(1) / (D)(1). Built-in protection follows its markings and instructions instead.\n\n"
+          "PROTECTION CHOICES\n"
+          "• Breaker: inverse-time circuit breaker; larger overcurrent trips sooner.\n"
+          "• Time-delay fuse: dual-element fuse that tolerates a brief starting surge.\n"
+          "• Non-delay fuse: non-time-delay fuse, previously labeled Fast fuse. It has no intentional starting delay.\n"
+          "• Instant-trip breaker: magnetic short-circuit protection, not a fuse or a separate overload device. Use only with a listed combination motor controller.\n\n"
+          "Table 430.52 supplies device-specific percentages; the next standard size is used only where permitted. Wound-rotor values differ. Design B efficient means energy-efficient or premium-efficiency, not every Design B motor.\n\n"
+          "Tap Show Work for your current numbers. NEC opens the shared Code explanation. Unsupported table entries show a selection message; this preview does not apply starting exceptions or size HVAC compressors under Article 440.";
     }
 
     showDialog(
@@ -503,7 +819,8 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
           child: SingleChildScrollView(
             child: Text(
               content,
-              style: const TextStyle(color: Colors.white70, fontSize: 17, height: 1.45),
+              style: const TextStyle(
+                  color: Colors.white70, fontSize: 17, height: 1.45),
             ),
           ),
         ),
@@ -524,176 +841,464 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
     );
   }
 
-  Widget _buildPuzzleGrid() {
-    final bool isAmps = _selectedGoal == "Amps";
-    final bool isVolts = _selectedGoal == "Volts";
-    final bool isWatts = _selectedGoal == "Watts";
-    final bool isHP = _selectedGoal == "HP";
-    final bool isMotor = _selectedGoal == "Motor";
-    final bool isOhms = _selectedGoal == "Ohms";
-    final bool isKVA = _selectedGoal == "kVA";
-
-    final voltsList = ["120", "208", "240", "277", "480"];
-    final hpList = ["1/2", "3/4", "1", "1.5", "2", "3", "5", "7.5", "10", "15", "20"];
-    final pfList = List.generate(11, (i) => (i / 10).toStringAsFixed(1));
-    final effList = List.generate(11, (i) => "${50 + (i * 5)}%");
-
-    // Dynamic Sizing for Motor page to prevent overlap
-    final double primarySize = isMotor ? 110 : 140;
-    final double secondarySize = isMotor ? 85 : 100;
-
-    return Container(
-      height: 450, 
-      width: double.infinity,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Central Hub: Solve via
-          Positioned(
-            top: 140,
-            child: _buildPathToggle("Solve via", _ampsPath, ["Watts", "HP"], (val) => setState(() => _ampsPath = val)),
+  void _chooseSmallMotorSetup() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF212121),
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+          child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const ListTile(
+            title: Text('Small motor overload',
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold))),
+        for (final option in [
+          (
+            'Separate device',
+            'Automatically started OR permanently installed. Calculate the separate overload limit from nameplate amps.'
           ),
-
-          // Center-Left: Volts (Input for everything except Volts/Ohms sometimes)
-          if (!isVolts)
-            Positioned(
-              left: isMotor ? 15 : 30, top: 10,
-              child: _buildUnitBubble("Volts", _volts.toStringAsFixed(0), Icons.flash_on, true, 
-                sizeOverride: primarySize,
-                scrollItems: voltsList, 
-                controller: _voltScroll,
-                onChanged: (i) => setState(() => _volts = double.tryParse(voltsList[i]) ?? 120)
-              ),
-            ),
-          
-          // Center-Right: Phase (Input for everything except Ohms)
-          if (!isOhms)
-            Positioned(
-              right: isMotor ? 20 : 30, top: isMotor ? 20 : 30,
-              child: _buildUnitBubble("Phase", _isThreePhase ? "3Ø" : "1Ø", Icons.loop, true,
-                sizeOverride: isMotor ? 80 : 140, 
-                onTap: () => setState(() => _isThreePhase = !_isThreePhase)
-              ),
-            ),
-
-          // Lower-Left Offshoot: Watts/HP/Amps
-          if (isAmps && _ampsPath == "Watts")
-            Positioned(
-              left: 20, bottom: 10,
-              child: _buildUnitBubble("Watts", _watts.toStringAsFixed(0), Icons.bolt, true, isOffshoot: true,
-                onTap: () => _showInputOverlay("Watts") 
-              ),
-            ),
-          
-          if (isAmps && _ampsPath == "HP")
-            Positioned(
-              left: 20, bottom: 10,
-              child: _buildUnitBubble("HP", _hp.toString(), Icons.settings, true, isOffshoot: true,
-                scrollItems: hpList,
-                controller: _hpScroll,
-                onChanged: (i) {
-                  final val = hpList[i];
-                  _hp = (val == "1/2") ? 0.5 : (val == "3/4" ? 0.75 : double.tryParse(val) ?? 1.0);
-                  setState(() {});
-                }
-              ),
-            ),
-
-          if (isVolts || isWatts || isHP || isOhms || isKVA)
-            Positioned(
-              left: 20, bottom: 10,
-              child: _buildUnitBubble("Amps", _amps.toStringAsFixed(1), Icons.electric_bolt, true, isOffshoot: true,
-                onTap: () => _showInputOverlay("Amps") 
-              ),
-            ),
-
-          if (isVolts)
-            Positioned(
-              right: 50, bottom: 20,
-              child: _buildUnitBubble("Watts", _watts.toStringAsFixed(0), Icons.bolt, true, isSmall: true,
-                onTap: () => _showInputOverlay("Watts") 
-              ),
-            ),
-
-          // Lower-Right Offshoot: P.F./Eff
-          if ((isAmps && _ampsPath == "Watts") || isVolts || isWatts || isHP)
-            Positioned(
-              right: 50, bottom: isHP ? 10 : 20, // ✅ Dropped by 10px for HP
-              child: _buildUnitBubble("P.F.", _pf.toStringAsFixed(1), Icons.trending_up, false, isSmall: true,
-                scrollItems: pfList,
-                controller: _pfScroll,
-                onChanged: (i) => setState(() => _pf = i / 10)
-              ),
-            ),
-
-          if (isHP || (isAmps && _ampsPath == "HP"))
-            Positioned(
-              bottom: 110, right: 20,
-              child: _buildUnitBubble("Eff.", "${(_efficiency * 100).toInt()}%", Icons.speed, false, isSmall: true,
-                scrollItems: effList,
-                controller: _effScroll,
-                onChanged: (i) => setState(() => _efficiency = (50 + (i * 5)) / 100)
-              ),
-            ),
-
-          if (isMotor) ...[
-            Positioned(
-              top: 160, left: 40,
-              child: _buildUnitBubble("HP", _hp.toString(), Icons.settings, true, isOffshoot: true,
-                sizeOverride: primarySize,
-                scrollItems: hpList,
-                controller: _hpScroll,
-                onChanged: (i) {
-                  final val = hpList[i];
-                  _hp = (val == "1/2") ? 0.5 : (val == "3/4" ? 0.75 : double.tryParse(val) ?? 1.0);
-                  setState(() {});
-                }
-              ),
-            ),
-            Positioned(
-              bottom: 80, right: 20,
-              child: _buildUnitBubble("S.F.", _highSF ? "≥1.15" : "<1.15", Icons.verified, true, isSmall: true,
-                sizeOverride: secondarySize,
-                onTap: () => setState(() => _highSF = !_highSF)
-              ),
-            ),
-            Positioned(
-              bottom: 160, right: 10,
-              child: _buildUnitBubble("OCPD", _protectionType.split(' ').first, Icons.security, true, isSmall: true,
-                sizeOverride: secondarySize,
-                onTap: () {
-                  final types = ["Inverse Time Breaker", "Dual-Element Fuse", "Instantaneous Trip", "Non-Time Delay Fuse"];
-                  int idx = types.indexOf(_protectionType);
-                  setState(() => _protectionType = types[(idx + 1) % types.length]);
-                }
-              ),
-            ),
-            if (_protectionType == "Instantaneous Trip")
-              Positioned(
-                bottom: 240, right: 30,
-                child: _buildUnitBubble("Design", _motorDesign == 'Other' ? 'Other' : 'B efficient', Icons.tune, true, isSmall: true,
-                  sizeOverride: secondarySize,
-                  onTap: () => setState(() => _motorDesign = (_motorDesign == "Design B efficient") ? "Other" : "Design B efficient")
-                ),
-              ),
-            Positioned(
-              bottom: 20, right: 110,
-              child: _buildUnitBubble("Type", _motorType.split(' ').first, Icons.precision_manufacturing, true, isSmall: true, 
-                sizeOverride: secondarySize,
-                onTap: () {
-                  final types = ["Squirrel Cage", "Synchronous", "Wound Rotor"];
-                  int idx = types.indexOf(_motorType);
-                  setState(() => _motorType = types[(idx + 1) % types.length]);
-                }
-              ),
-            ),
-          ],
-        ],
-      ),
+          (
+            'Built-in protection',
+            'Thermal, electronic, integral or impedance protection. Follow motor markings and applicable listing/instructions; no separate setting is calculated.'
+          ),
+          (
+            'Check setup',
+            'Not sure, or manually started and not permanently installed. Review 430.32(B)/(D) in NEC before choosing protection.'
+          ),
+        ])
+          ListTile(
+            title: Text(option.$1, style: const TextStyle(color: Colors.white)),
+            subtitle:
+                Text(option.$2, style: const TextStyle(color: Colors.white70)),
+            trailing: _smallMotorSetup == option.$1
+                ? const Icon(Icons.check, color: Colors.greenAccent)
+                : null,
+            onTap: () {
+              setState(() => _smallMotorSetup = option.$1);
+              Navigator.pop(context);
+            },
+          ),
+        const SizedBox(height: 16),
+      ]))),
     );
   }
 
+  void _showMotorWork() {
+    String work;
+    try {
+      final values = PowerFormulas.solveFullMotorCircuit(
+        hp: _hp,
+        volts: _volts,
+        isThreePhase: _isThreePhase,
+        nameplateFLA: _nameplateFLA,
+        smallMotorSeparateOverload: _smallMotorSetup == 'Separate device',
+        highServiceFactor: _highSF,
+        lowTemperatureRise: _lowTemperatureRise,
+        protectionType: _protectionType,
+        motorDesign: _motorDesign,
+        motorType: _motorType,
+      );
+      String n(double v) =>
+          v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+      final flc = values['flc']!;
+      final percent = values['protectionMultiplier']! * 100;
+      final raw = flc * values['protectionMultiplier']!;
+      work = 'TABLE CURRENT\n'
+          '${n(_hp)} HP • ${n(_volts)} V • ${_isThreePhase ? '3-phase' : '1-phase'}\n'
+          'Table ${_isThreePhase ? '430.250' : '430.248'} → ${n(flc)} A FLC\n\n'
+          'MINIMUM WIRE AMPACITY\n'
+          '${n(flc)} A × 125% = ${n(values['conductor']!)} A\n\n'
+          'BRANCH PROTECTION LIMIT\n$_protectionType\n'
+          '${n(flc)} A × ${n(percent)}% = ${n(raw)} A\n'
+          '${_protectionType == 'Instantaneous Trip' ? 'Trip-setting ceiling' : raw == values['breaker'] ? 'Standard device rating' : 'Next standard rating where permitted'}: ${n(values['breaker']!)} A\n\n'
+          'MINIMUM DISCONNECT AMPERES\n'
+          '${n(flc)} A × 115% = ${n(values['disconnect']!)} A\n\n'
+          'SEPARATE OVERLOAD LIMIT\n';
+      if (!_separateOverload) {
+        work += _smallMotorSetup == 'Built-in protection'
+            ? 'Follow the marked/listed motor protection and manufacturer instructions. This is not a separate overload setting.'
+            : 'Select Small motor setup. A separate device is supported for automatic-start motors under 430.32(B)(1), or permanently installed motors under 430.32(D)(1). Other methods require their applicable conditions; no overload value is assumed.';
+      } else if (_nameplateFLA == null) {
+        work +=
+            'Set actual nameplate amps to calculate this limit. Table FLC is not substituted.';
+      } else {
+        work +=
+            '${n(_nameplateFLA!)} A nameplate × ${n(values['overloadMultiplier']! * 100)}% = ${n(values['overload']!)} A\n'
+            '${_highSF || _lowTemperatureRise ? '125%: marked SF ≥1.15 or temperature rise ≤40°C.' : '115%: neither qualifying nameplate marking selected.'}';
+      }
+      work +=
+          '\n\nNEC 2023: 430.6, 430.22, 430.32, 430.52, 430.110 and 240.6. Equipment markings and device instructions still apply. Wire gauge is not selected here.';
+    } on ArgumentError catch (error) {
+      work =
+          '${error.message}\nChoose a supported motor-table combination to see the math.';
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF212121),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => SafeArea(
+          child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .75,
+        child: Column(children: [
+          ListTile(
+              title: const Text('Motor • Show Work',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold)),
+              trailing: IconButton(
+                  tooltip: 'Close math',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close, color: Colors.white))),
+          Expanded(
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: Text(work,
+                      key: const ValueKey('motor-show-work'),
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 17, height: 1.5)))),
+        ]),
+      )),
+    );
+  }
+
+  Widget _buildMotorWorkbench() =>
+      LayoutBuilder(builder: (context, constraints) {
+        final pinned = constraints.maxHeight >=
+            280 *
+                math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+        final controls = ListView(
+          key: const ValueKey('motor-workbench-scroll'),
+          padding: const EdgeInsets.only(top: 16, bottom: 24),
+          children: [
+            if (!pinned) _buildMotorLivePreview(),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Text(
+                  'Turn a dial or tap a bubble. Watch the preview change.',
+                  style: TextStyle(color: Colors.white70, fontSize: 15)),
+            ),
+            _buildMotorControls(),
+            const SizedBox(height: 20),
+            _buildResultsArea(),
+          ],
+        );
+        return pinned
+            ? Column(children: [
+                _buildMotorLivePreview(),
+                Expanded(child: controls),
+              ])
+            : controls;
+      });
+
+  Widget _buildMotorLivePreview() {
+    final sol = _solve();
+    return Container(
+      key: const ValueKey('motor-live-preview'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2B2B30), Color(0xFF16161A)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kSilver, width: 1.4),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            'LIVE MOTOR PREVIEW${sol['flc'] == null ? '' : ' • Table FLC ${sol['flc']}'}',
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (sol['error'] != null)
+          Text(sol['error']!, style: const TextStyle(color: Colors.amber))
+        else
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final entry in [
+              ('Wire ampacity min.', sol['wire']!),
+              (
+                _protectionType.contains('Fuse')
+                    ? 'Fuse limit'
+                    : _protectionType == 'Instantaneous Trip'
+                        ? 'Trip limit'
+                        : 'Breaker limit',
+                sol['breaker']!
+              ),
+              ('Disconnect min.', sol['disconnect']!),
+            ])
+              Expanded(
+                  child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Column(children: [
+                  FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(entry.$2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.greenAccent,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900))),
+                  Text(entry.$1,
+                      textAlign: TextAlign.center,
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 13)),
+                ]),
+              )),
+          ]),
+        if (sol['error'] == null) ...[
+          const SizedBox(height: 8),
+          Text(
+              sol['overload'] == 'Enter FLA'
+                  ? 'Overload: set nameplate amps'
+                  : 'Overload: ${sol['overload']}',
+              key: const ValueKey('motor-live-overload'),
+              style: TextStyle(
+                  color: sol['overload']!.endsWith('A') &&
+                          sol['overload'] != 'Enter FLA'
+                      ? Colors.greenAccent
+                      : Colors.amber,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ]),
+    );
+  }
+
+  Widget _buildMotorControls() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: PowerConsolePanel(
+            key: const ValueKey('motor-console-panel'),
+            padding: const EdgeInsets.all(8),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 320 ? 3 : 2;
+              final width =
+                  (constraints.maxWidth - (columns - 1) * 12) / columns;
+              final size = math.min(112.0, width);
+              final volts = _voltageChoices.map((v) => '$v').toList();
+              final nameplate = _nameplateChoices;
+              final hp = _hpChoices
+                  .map((v) => v == .5
+                      ? '1/2'
+                      : v == .75
+                          ? '3/4'
+                          : v.toString().replaceFirst(RegExp(r'\.0$'), ''))
+                  .toList();
+              final protectionLabels = {
+                'Inverse Time Breaker': 'Breaker',
+                'Dual-Element Fuse': 'Time-delay\nfuse',
+                'Instantaneous Trip': 'Instant-trip\nbreaker',
+                'Non-Time Delay Fuse': 'Non-delay\nfuse',
+              };
+              Widget bubble(String label, String value, IconData icon,
+                      {List<String>? items,
+                      FixedExtentScrollController? controller,
+                      ValueChanged<int>? change,
+                      VoidCallback? tap}) =>
+                  SizedBox(
+                    key: ValueKey('motor-control-$label'),
+                    width: width,
+                    child: _buildUnitBubble(label, value, icon, true,
+                        isSmall: true,
+                        sizeOverride: size,
+                        scrollItems: items,
+                        controller: controller,
+                        onChanged: change,
+                        onTap: tap),
+                  );
+              return Wrap(spacing: 12, runSpacing: 20, children: [
+                bubble('Volts', _volts.toStringAsFixed(0), Icons.flash_on,
+                    items: volts,
+                    controller: _voltScroll,
+                    change: (i) =>
+                        setState(() => _volts = double.parse(volts[i]))),
+                bubble('HP', _hp.toString(), Icons.settings,
+                    items: hp,
+                    controller: _hpScroll,
+                    change: (i) => setState(() {
+                          _hp = hp[i] == '1/2'
+                              ? .5
+                              : hp[i] == '3/4'
+                                  ? .75
+                                  : double.parse(hp[i]);
+                        })),
+                bubble('Load phase', _isThreePhase ? '3Ø' : '1Ø', Icons.loop,
+                    tap: _toggleLoadPhase),
+                Tooltip(
+                    message:
+                        'Swipe nameplate amps or tap to enter an exact value',
+                    child: bubble(
+                        'Nameplate amps',
+                        _nameplateFLA == null ? '—' : '$_nameplateFLA',
+                        Icons.electric_bolt,
+                        items: nameplate
+                            .map((v) => v == null
+                                ? '—'
+                                : v
+                                    .toStringAsFixed(2)
+                                    .replaceFirst(RegExp(r'\.?0+$'), ''))
+                            .toList(),
+                        controller: _nameplateScroll,
+                        change: (i) =>
+                            setState(() => _nameplateFLA = nameplate[i]),
+                        tap: _editNameplateAmps)),
+                bubble('Protection', protectionLabels[_protectionType]!,
+                    Icons.security,
+                    tap: () => setState(() {
+                          final types = protectionLabels.keys.toList();
+                          _protectionType = types[
+                              (types.indexOf(_protectionType) + 1) %
+                                  types.length];
+                        })),
+                bubble('Service factor', _highSF ? '≥1.15' : 'Other',
+                    Icons.verified,
+                    tap: () => setState(() => _highSF = !_highSF)),
+                bubble('Temp. rise', _lowTemperatureRise ? '≤40°C' : 'Other',
+                    Icons.thermostat_outlined,
+                    tap: () => setState(
+                        () => _lowTemperatureRise = !_lowTemperatureRise)),
+                bubble(
+                    'Motor type',
+                    _motorType == 'Squirrel Cage'
+                        ? 'Squirrel\ncage'
+                        : _motorType == 'Wound Rotor'
+                            ? 'Wound\nrotor'
+                            : 'Synchronous',
+                    Icons.precision_manufacturing,
+                    tap: () => setState(() {
+                          final types = [
+                            'Squirrel Cage',
+                            if (_isThreePhase) 'Wound Rotor'
+                          ];
+                          _motorType = types[
+                              (types.indexOf(_motorType) + 1) % types.length];
+                        })),
+                bubble('Show Work', 'Math', Icons.calculate_outlined,
+                    tap: _showMotorWork),
+                if (_hp <= 1)
+                  bubble('Small motor setup', _smallMotorSetup,
+                      Icons.settings_suggest_outlined,
+                      tap: _chooseSmallMotorSetup),
+                if (_protectionType == 'Instantaneous Trip')
+                  bubble(
+                      'Motor design',
+                      _motorDesign == 'Other' ? 'Other' : 'B efficient',
+                      Icons.tune,
+                      tap: () => setState(() => _motorDesign =
+                          _motorDesign == 'Other'
+                              ? 'Design B efficient'
+                              : 'Other')),
+              ]);
+            })),
+      );
+
+  Widget _buildPuzzleGrid() {
+    if (!_supportedTopGoals.contains(_selectedGoal))
+      return const SizedBox.shrink();
+    if (_selectedGoal == 'Motor') return _buildMotorControls();
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final width = (constraints.maxWidth - 20) / 2;
+          final size = math.min(140.0, width);
+          Widget bubble(String label, String value, IconData icon,
+                  {bool small = false,
+                  List<String>? items,
+                  FixedExtentScrollController? controller,
+                  ValueChanged<int>? change,
+                  VoidCallback? tap}) =>
+              SizedBox(
+                  key: ValueKey('power-control-$label'),
+                  width: width,
+                  child: _buildUnitBubble(label, value, icon, !small,
+                      isSmall: small,
+                      sizeOverride: small ? math.min(110.0, size) : size,
+                      scrollItems: items,
+                      controller: controller,
+                      onChanged: change,
+                      onTap: tap));
+          final volts = _voltageChoices.map((v) => '$v').toList();
+          final hp = _hpChoices
+              .map((v) => v == .5
+                  ? '1/2'
+                  : v == .75
+                      ? '3/4'
+                      : v.toString().replaceFirst(RegExp(r'\.0$'), ''))
+              .toList();
+          final pf =
+              List.generate(10, (i) => ((i + 1) / 10).toStringAsFixed(1));
+          final eff = List.generate(11, (i) => '${50 + i * 5}%');
+          return Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 20,
+              runSpacing: 24,
+              children: [
+                if (_selectedGoal != 'Volts')
+                  bubble('Volts', _volts.toStringAsFixed(0), Icons.flash_on,
+                      items: volts,
+                      controller: _voltScroll,
+                      change: (i) =>
+                          setState(() => _volts = double.parse(volts[i]))),
+                if (_selectedGoal != 'Ohms')
+                  bubble('Load phase', _isThreePhase ? '3Ø' : '1Ø', Icons.loop,
+                      tap: _toggleLoadPhase),
+                if (_selectedGoal == 'Amps')
+                  SizedBox(
+                      width: constraints.maxWidth,
+                      child: Center(
+                          child: _buildPathToggle(
+                              'Solve via',
+                              _ampsPath,
+                              ['Watts', 'HP'],
+                              (v) => setState(() => _ampsPath = v)))),
+                if (_selectedGoal == 'Volts' ||
+                    (_selectedGoal == 'Amps' && _ampsPath == 'Watts'))
+                  bubble('Watts', _watts.toStringAsFixed(0), Icons.bolt,
+                      tap: () => _showInputOverlay('Watts')),
+                if (_selectedGoal == 'Amps' && _ampsPath == 'HP')
+                  SizedBox(
+                      width: constraints.maxWidth,
+                      child: Center(
+                          child: bubble('HP', _hp.toString(), Icons.settings,
+                              items: hp,
+                              controller: _hpScroll,
+                              change: (i) =>
+                                  setState(() => _hp = _hpChoices[i])))),
+                if (_selectedGoal != 'Amps')
+                  SizedBox(
+                      width:
+                          _selectedGoal == 'HP' ? constraints.maxWidth : width,
+                      child: Center(
+                          child: bubble('Amps', _amps.toStringAsFixed(1),
+                              Icons.electric_bolt,
+                              tap: () => _showInputOverlay('Amps')))),
+                if (['Amps', 'Volts', 'Watts', 'HP'].contains(_selectedGoal))
+                  bubble('P.F.', _pf.toStringAsFixed(1), Icons.trending_up,
+                      small: true,
+                      items: pf,
+                      controller: _pfScroll,
+                      change: (i) => setState(() => _pf = (i + 1) / 10)),
+                if (_selectedGoal == 'HP' ||
+                    (_selectedGoal == 'Amps' && _ampsPath == 'HP'))
+                  bubble('Eff.', '${(_efficiency * 100).round()}%', Icons.speed,
+                      small: true,
+                      items: eff,
+                      controller: _effScroll,
+                      change: (i) =>
+                          setState(() => _efficiency = (50 + i * 5) / 100)),
+              ]);
+        }));
+  }
+
   Widget _buildBottomPuzzleGrid() {
+    if (!_supportedBottomGoals.contains(_selectedBottomGoal)) {
+      return const SizedBox.shrink();
+    }
     final bool isZ = _selectedBottomGoal == "Z";
     final bool isX = _selectedBottomGoal == "X";
     final bool isL = _selectedBottomGoal == "L";
@@ -712,58 +1317,75 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
         children: [
           if (isZ) ...[
             Positioned(
-              left: 30, top: 10,
-              child: _buildUnitBubble("Resistance", _resistance.toStringAsFixed(0), Icons.straighten, true, isOffshoot: true,
-                scrollItems: resList,
-                controller: _resScroll,
-                onChanged: (i) => setState(() => _resistance = (i + 1) * 2.0)
-              ),
+              left: 30,
+              top: 10,
+              child: _buildUnitBubble("Resistance",
+                  _resistance.toStringAsFixed(0), Icons.straighten, true,
+                  isOffshoot: true,
+                  scrollItems: resList,
+                  controller: _resScroll,
+                  onChanged: (i) =>
+                      setState(() => _resistance = (i + 1) * 2.0)),
             ),
             Positioned(
-              right: 30, bottom: 20,
-              child: _buildUnitBubble("Reactance", _reactance.toStringAsFixed(0), Icons.waves, true, isOffshoot: true,
-                onTap: () => _showInputOverlay("Reactance")
-              ),
+              right: 30,
+              bottom: 20,
+              child: _buildUnitBubble(
+                  "Reactance", _reactance.toStringAsFixed(0), Icons.waves, true,
+                  isOffshoot: true,
+                  onTap: () => _showInputOverlay("Reactance")),
             ),
           ],
           if (isX || isL || isC) ...[
             Positioned(
-              left: 40, bottom: 180,
-              child: _buildUnitBubble("Freq.", _frequency.toStringAsFixed(0), Icons.speed, true, isSmall: true,
-                scrollItems: freqList,
-                controller: _freqScroll,
-                onChanged: (i) => setState(() => _frequency = double.tryParse(freqList[i]) ?? 60)
-              ),
+              left: 40,
+              bottom: 180,
+              child: _buildUnitBubble(
+                  "Freq.", _frequency.toStringAsFixed(0), Icons.speed, true,
+                  isSmall: true,
+                  scrollItems: freqList,
+                  controller: _freqScroll,
+                  onChanged: (i) => setState(
+                      () => _frequency = double.tryParse(freqList[i]) ?? 60)),
             ),
             if (isX)
               Positioned(
-                right: 40, bottom: 10,
-                child: _buildUnitBubble("Inductance", "${_inductance}H", Icons.mediation, true, isOffshoot: true,
-                  onTap: () => _showInputOverlay("Inductance")
-                ),
+                right: 40,
+                bottom: 10,
+                child: _buildUnitBubble(
+                    "Inductance", "${_inductance}H", Icons.mediation, true,
+                    isOffshoot: true,
+                    onTap: () => _showInputOverlay("Inductance")),
               ),
             if (isL || isC)
               Positioned(
-                right: 40, bottom: 10,
-                child: _buildUnitBubble("Reactance", "$_reactanceΩ", Icons.waves, true, isOffshoot: true,
-                  scrollItems: reactList,
-                  onChanged: (i) => setState(() => _reactance = (i + 1) * 5.0)
-                ),
+                right: 40,
+                bottom: 10,
+                child: _buildUnitBubble(
+                    "Reactance", "$_reactanceΩ", Icons.waves, true,
+                    isOffshoot: true,
+                    scrollItems: reactList,
+                    onChanged: (i) =>
+                        setState(() => _reactance = (i + 1) * 5.0)),
               ),
           ],
           if (isF) ...[
             Positioned(
-              left: 30, top: 10,
-              child: _buildUnitBubble("Reactance", "$_reactanceΩ", Icons.waves, true, isOffshoot: true,
-                scrollItems: reactList,
-                onChanged: (i) => setState(() => _reactance = (i + 1) * 5.0)
-              ),
+              left: 30,
+              top: 10,
+              child: _buildUnitBubble(
+                  "Reactance", "$_reactanceΩ", Icons.waves, true,
+                  isOffshoot: true,
+                  scrollItems: reactList,
+                  onChanged: (i) => setState(() => _reactance = (i + 1) * 5.0)),
             ),
             Positioned(
-              right: 30, bottom: 20,
-              child: _buildUnitBubble("Inductance", "${_inductance}H", Icons.mediation, true, isOffshoot: true,
-                onTap: () => _showInputOverlay("Inductance")
-              ),
+              right: 30,
+              bottom: 20,
+              child: _buildUnitBubble(
+                  "Inductance", "${_inductance}H", Icons.mediation, true,
+                  isOffshoot: true,
+                  onTap: () => _showInputOverlay("Inductance")),
             ),
           ],
         ],
@@ -771,11 +1393,19 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
     );
   }
 
-  Widget _buildUnitBubble(String label, String value, IconData icon, bool shouldPulse, 
-      {bool isOffshoot = false, bool isSmall = false, List<String>? scrollItems, FixedExtentScrollController? controller, ValueChanged<int>? onChanged, VoidCallback? onTap, double? sizeOverride}) {
+  Widget _buildUnitBubble(
+      String label, String value, IconData icon, bool shouldPulse,
+      {bool isOffshoot = false,
+      bool isSmall = false,
+      List<String>? scrollItems,
+      FixedExtentScrollController? controller,
+      ValueChanged<int>? onChanged,
+      VoidCallback? onTap,
+      double? sizeOverride}) {
+    _queueDialSync();
     final double size = sizeOverride ?? (isSmall ? 100 : 140);
     return TweenAnimationBuilder<double>(
-      key: ValueKey("$label-$isOffshoot"), 
+      key: ValueKey("$label-$isOffshoot"),
       duration: const Duration(milliseconds: 600),
       curve: Curves.elasticOut,
       tween: Tween(begin: 0.0, end: 1.0),
@@ -786,49 +1416,98 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
             animation: _pulseController,
             builder: (context, child) {
               return GestureDetector(
-                onTap: onTap ?? (scrollItems != null ? null : () => _showInputOverlay(label)),
+                onTap: onTap ??
+                    (scrollItems != null
+                        ? null
+                        : () => _showInputOverlay(label)),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: size, height: size,
+                      width: size,
+                      height: size,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isOffshoot ? const Color(0xFF252525) : const Color(0xFF1A1A1A),
+                        color: isOffshoot
+                            ? const Color(0xFF252525)
+                            : const Color(0xFF1A1A1A),
                         border: Border.all(
-                          color: shouldPulse 
-                            ? Colors.red.withValues(alpha: 0.3 + (0.7 * _pulseController.value))
-                            : const Color(0xFF3A3A3A),
+                          color: shouldPulse
+                              ? Colors.red.withValues(
+                                  alpha: 0.3 + (0.7 * _pulseController.value))
+                              : const Color(0xFF3A3A3A),
                           width: isSmall ? 2.0 : 3.0, // Thicker borders
                         ),
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           if (scrollItems != null && controller != null)
                             ListWheelScrollView.useDelegate(
-                              controller: controller, itemExtent: 34, perspective: 0.005, diameterRatio: 1.2,
+                              controller: controller,
+                              itemExtent: 34,
+                              perspective: 0.005,
+                              diameterRatio: 1.2,
+                              useMagnifier: true,
+                              magnification: 1.28,
+                              overAndUnderCenterOpacity: .42,
                               physics: const FixedExtentScrollPhysics(),
-                              onSelectedItemChanged: (i) { HapticFeedback.selectionClick(); onChanged?.call(i); },
+                              onSelectedItemChanged: (i) {
+                                HapticFeedback.selectionClick();
+                                onChanged?.call(i);
+                              },
                               childDelegate: ListWheelChildBuilderDelegate(
                                 childCount: scrollItems.length,
-                                builder: (context, index) => Center(child: Text(scrollItems[index], style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white))),
+                                builder: (context, index) => Center(
+                                    child: Text(scrollItems[index],
+                                        style: const TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white))),
                               ),
                             )
                           else
                             Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(icon, size: isSmall ? 22 : 32, color: shouldPulse ? Colors.redAccent : Colors.white54),
+                                Icon(icon,
+                                    size: isSmall ? 22 : 32,
+                                    color: shouldPulse
+                                        ? Colors.redAccent
+                                        : Colors.white54),
                                 const SizedBox(height: 4),
-                                Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white)),
+                                Flexible(
+                                    child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(value,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white))),
+                                )),
                               ],
                             ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Text(label, style: const TextStyle(fontSize: 14, color: Colors.white54, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+                    SizedBox(
+                        width: size,
+                        child: Text(
+                            label == 'Volts' && _isThreePhase
+                                ? 'Volts (L-L)'
+                                : label,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5))),
                   ],
                 ),
               );
@@ -839,99 +1518,116 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
     );
   }
 
-  Widget _buildPathToggle(String label, String current, List<String> options, ValueChanged<String> onSelect) {
-    return Container(
-      width: 120, height: 120, // ✅ Increased from 100
-      decoration: BoxDecoration(
-        shape: BoxShape.circle, 
-        color: const Color(0xFF151515), // Slightly lighter bg to stand out
-        border: Border.all(color: Colors.white24, width: 2.0) // Thicker, brighter border
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white54, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
-          const SizedBox(height: 6),
-          ...options.map((opt) {
-            final bool sel = opt == current;
-            return GestureDetector(
-              onTap: () { HapticFeedback.selectionClick(); onSelect(opt); },
-              child: Container(
-                width: 100, margin: const EdgeInsets.symmetric(vertical: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: sel ? kRed.withValues(alpha: 0.3) : Colors.black26,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: sel ? kRed : Colors.white10)
-                ),
-                child: Center(child: Text(opt, style: TextStyle(fontSize: 14, color: sel ? Colors.white : Colors.white38, fontWeight: sel ? FontWeight.w900 : FontWeight.normal))),
-              ),
-            );
-          }).toList(),
-        ],
-      ),
-    );
+  Widget _buildPathToggle(String label, String current, List<String> options,
+      ValueChanged<String> onSelect) {
+    return SizedBox(
+        width: 120,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label,
+                  style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold))),
+          const SizedBox(height: 8),
+          SizedBox(
+              width: 120,
+              height: 120,
+              child: Material(
+                key: const ValueKey('solve-via-circle'),
+                color: const Color(0xFF19191D),
+                shape: const CircleBorder(
+                    side: BorderSide(color: kSilver, width: 2)),
+                clipBehavior: Clip.antiAlias,
+                child: Column(children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, thickness: 1, color: kSilver),
+                    Expanded(
+                        child: Semantics(
+                            button: true,
+                            selected: options[i] == current,
+                            child: InkWell(
+                                key: ValueKey('solve-path-${options[i]}'),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  onSelect(options[i]);
+                                },
+                                child: Ink(
+                                    color: options[i] == current
+                                        ? kRed.withValues(alpha: .4)
+                                        : Colors.transparent,
+                                    child: Center(
+                                        child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 14),
+                                            child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(options[i],
+                                                    style: TextStyle(
+                                                        color: options[i] ==
+                                                                current
+                                                            ? Colors.white
+                                                            : Colors.white70,
+                                                        fontSize: 18,
+                                                        fontWeight: FontWeight
+                                                            .bold))))))))),
+                  ],
+                ]),
+              )),
+        ]));
   }
 
   void _showInputOverlay(String label) {
+    final initial = switch (label) {
+      'Watts' => _watts,
+      'Amps' => _amps,
+      'Reactance' => _reactance,
+      'Inductance' => _inductance,
+      _ => null,
+    };
+    if (initial == null) return;
     HapticFeedback.mediumImpact();
-    if (label == "Watts" || label == "Reactance" || label == "Inductance" || label == "Amps") {
-       showDialog(
-         context: context,
-         builder: (context) => AlertDialog(
-           backgroundColor: const Color(0xFF1F1F1F),
-           title: Text("Enter $label", style: const TextStyle(color: Colors.white)),
-           content: TextField(
-             keyboardType: TextInputType.number, autofocus: true,
-             onSubmitted: (val) {
-               setState(() {
-                 if (label == "Watts") _watts = double.tryParse(val) ?? 1500;
-                 if (label == "Amps") _amps = double.tryParse(val) ?? 20;
-                 if (label == "Reactance") _reactance = double.tryParse(val) ?? 5.0;
-                 if (label == "Inductance") _inductance = double.tryParse(val) ?? 0.05;
-               });
-               Navigator.pop(context);
-             },
-           ),
-         ),
-       );
-    }
+    showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => VoltDropKeypad(
+            title: 'Enter $label',
+            initialValue: initial.toString(),
+            heightFraction: .5,
+            onConfirm: (value) {
+              if (!value.isFinite || value <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Enter a number greater than zero.')));
+                return;
+              }
+              setState(() {
+                if (label == 'Watts') _watts = value;
+                if (label == 'Amps') _amps = value;
+                if (label == 'Reactance') _reactance = value;
+                if (label == 'Inductance') _inductance = value;
+              });
+              Navigator.pop(context);
+            }));
   }
 
-  Widget _buildMotorNameplateInputs() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: kSilver), borderRadius: BorderRadius.circular(6)),
-      child: Column(children: [
-        OutlinedButton(
-          onPressed: () => showModalBottomSheet<void>(
-            context: context, isScrollControlled: true,
-            builder: (context) => VoltDropKeypad(
-              title: 'Motor nameplate amps',
-              initialValue: _nameplateFLA?.toString() ?? '0',
-              onConfirm: (value) {
-                setState(() => _nameplateFLA = value > 0 && value.isFinite ? value : null);
-                Navigator.pop(context);
-              },
-            ),
-          ),
-          child: Text(_nameplateFLA == null ? 'Enter nameplate amps for overload'
-              : 'Nameplate amps: ${_nameplateFLA!.toStringAsFixed(2)} A'),
+  void _editNameplateAmps() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => VoltDropKeypad(
+          title: 'Motor nameplate amps',
+          initialValue: _nameplateFLA?.toString() ?? '0',
+          onConfirm: (value) {
+            setState(() {
+              _nameplateFLA = value > 0 && value.isFinite ? value : null;
+              if (_nameplateFLA != null)
+                _customNameplateValues.add(_nameplateFLA!);
+            });
+            Navigator.pop(context);
+          },
         ),
-        CheckboxListTile(
-          dense: true, contentPadding: EdgeInsets.zero,
-          activeColor: Colors.green,
-          title: const Text('Marked temperature rise 40°C or less'),
-          value: _lowTemperatureRise,
-          onChanged: (value) => setState(() => _lowTemperatureRise = value ?? false),
-        ),
-        const Text('Set S.F. from the nameplate above. These markings determine the separate overload limit.',
-            style: TextStyle(color: Colors.white70)),
-      ]),
-    );
-  }
+      );
 
   Widget _buildResultsArea() {
     final sol = _solve();
@@ -949,49 +1645,47 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(sol["label"] ?? "RESULT", 
-            style: const TextStyle(
-              color: Colors.white, 
-              letterSpacing: 1.5, 
-              fontSize: 14, 
-              fontWeight: FontWeight.w900
-            )
-          ),
+          Text(sol["label"] ?? "RESULT",
+              style: const TextStyle(
+                  color: Colors.white,
+                  letterSpacing: 1.5,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900)),
           const SizedBox(height: 12),
           if (sol['error'] != null)
             Text(sol['error']!, style: const TextStyle(color: Colors.amber))
           else if (isMotor) ...[
-            // Two-column layout for motor steps
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildMotorStep("Table FLC", sol["flc"]!, "NEC Table"),
-                      _buildMotorStep("Min ampacity", sol["wire"]!, "430.22: 125%"),
-                      _buildMotorStep("Disconnect min", sol["disconnect"]!, "430.110: 115%"),
-                    ],
-                  ),
-                ),
-                Container(width: 1, height: 100, color: Colors.white10, margin: const EdgeInsets.symmetric(horizontal: 12)),
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildMotorStep("Overload max", sol["overload"]!, sol['overloadRef']!),
-                      _buildMotorStep(sol["breakerLabel"]!, sol["breaker"]!, sol["breakerRef"]!),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const Text('NEC 430.248 / 430.250, 430.32 and 430.52. Protection is a maximum; conductor ampacity is a minimum. Check wire temperature/derating and disconnect HP/locked-rotor ratings.',
+            LayoutBuilder(builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 260 ? 2 : 1;
+              final width =
+                  (constraints.maxWidth - (columns - 1) * 12) / columns;
+              return Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final entry in [
+                  ('NEC table FLC', sol['flc']!, 'From HP, voltage and phase'),
+                  ('Wire min. ampacity', sol['wire']!, '430.22: 125%'),
+                  ('Disconnect minimum', sol['disconnect']!, '430.110: 115%'),
+                  ('Overload maximum', sol['overload']!, sol['overloadRef']!),
+                  (sol['breakerLabel']!, sol['breaker']!, sol['breakerRef']!),
+                ])
+                  SizedBox(
+                      width: width,
+                      child: _buildMotorStep(entry.$1, entry.$2, entry.$3)),
+              ]);
+            }),
+            const SizedBox(height: 12),
+            const Text(
+                'NEC 430.248 / 430.250, 430.32 and 430.52. Protection is a maximum; conductor ampacity is a minimum. Check wire temperature/derating and disconnect HP/locked-rotor ratings.',
                 style: TextStyle(color: Colors.white70, fontSize: 12)),
             if (_protectionType == 'Instantaneous Trip')
-              const Text('Instantaneous trip: listed combination motor controller required.',
+              const Text(
+                  'Instantaneous trip: listed combination motor controller required.',
                   style: TextStyle(color: Colors.amber, fontSize: 12)),
           ] else ...[
-            Text(sol["value"] ?? "0.0", style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w900, color: Colors.greenAccent)),
+            Text(sol["value"] ?? '—',
+                style: const TextStyle(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.greenAccent)),
           ],
         ],
       ),
@@ -999,23 +1693,29 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver> with Ticker
   }
 
   Widget _buildMotorStep(String label, String val, String reference) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start, 
-              children: [
-                Text(label, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13), overflow: TextOverflow.ellipsis),
-                Text(reference, style: const TextStyle(color: Colors.white38, fontSize: 10)),
-              ]
-            ),
-          ),
-          Text(val, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.greenAccent)),
-        ],
-      ),
+    final numeric = double.tryParse(val.replaceAll('A', '')) != null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+          color: const Color(0xFF202024),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                fontSize: 15)),
+        const SizedBox(height: 8),
+        Text(val,
+            style: TextStyle(
+                fontSize: numeric ? 26 : 18,
+                fontWeight: FontWeight.w900,
+                color: numeric ? Colors.greenAccent : Colors.amber)),
+        const SizedBox(height: 6),
+        Text(reference,
+            style: const TextStyle(color: Colors.white70, fontSize: 13)),
+      ]),
     );
   }
 }
@@ -1024,26 +1724,60 @@ class _StyledButton extends StatelessWidget {
   final VoidCallback onPressed;
   final String label;
   final bool isActive;
-  final bool isEnabled;
+  final bool comingSoon;
+  final double height;
+  final IconData? trailingIcon;
 
-  const _StyledButton({required this.onPressed, required this.label, this.isActive = false, this.isEnabled = true});
+  const _StyledButton(
+      {required this.onPressed,
+      required this.label,
+      this.isActive = false,
+      this.comingSoon = false,
+      this.height = 44,
+      this.trailingIcon});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: isEnabled ? onPressed : null,
-      child: Container(
-        height: 44,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: isEnabled ? (isActive ? [kRed, const Color(0xFFD43D37)] : [const Color(0xFF4E4E52), const Color(0xFF2C3030)]) : [Colors.grey[800]!, Colors.grey[850]!],
+    return Semantics(
+        button: true,
+        selected: isActive,
+        child: GestureDetector(
+          onTap: onPressed,
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: (isActive
+                    ? [kRed, const Color(0xFFD43D37)]
+                    : [const Color(0xFF4E4E52), const Color(0xFF2C3030)]),
+              ),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: kSilver.withAlpha(128), width: 1.1),
+            ),
+            child: Center(
+                child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(label,
+                                style: const TextStyle(
+                                    color: kLight,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700)),
+                            if (trailingIcon != null)
+                              Icon(trailingIcon, color: Colors.white, size: 20)
+                          ]),
+                          if (comingSoon)
+                            const Text('Coming Soon',
+                                style: TextStyle(
+                                    color: Colors.white70, fontSize: 10)),
+                        ])))),
           ),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: kSilver.withAlpha(128), width: 1.1),
-        ),
-        child: Center(child: Text(label, style: const TextStyle(color: kLight, fontSize: 14, fontWeight: FontWeight.w700), textAlign: TextAlign.center)),
-      ),
-    );
+        ));
   }
 }

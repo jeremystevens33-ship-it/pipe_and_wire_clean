@@ -165,7 +165,12 @@ class _JobInventoryScreenState extends State<JobInventoryScreen> {
                                       isExpanded: true,
                                       decoration: const InputDecoration(
                                           labelText: 'Category'),
-                                      items: materialCategories
+                                      items: <String>{
+                                        ...materialCategories,
+                                        category,
+                                        ...widget.remembered
+                                            .map((choice) => choice.category)
+                                      }
                                           .map((value) => DropdownMenuItem(
                                               value: value, child: Text(value)))
                                           .toList(),

@@ -8,10 +8,16 @@ const kGreen = Color(0xFF4CAF50);
 
 class NumericInputKeypad extends StatelessWidget {
   final Function(String) onTap;
+  final double padHeight;
+  final bool lengthOnly;
+  final String? selectedUnit;
 
   const NumericInputKeypad({
     super.key,
     required this.onTap,
+    this.padHeight = 250,
+    this.lengthOnly = false,
+    this.selectedUnit,
   });
 
   @override
@@ -31,7 +37,7 @@ class NumericInputKeypad extends StatelessWidget {
 
   Widget _buildPads() {
     return SizedBox(
-      height: 250, // Height for the main pads
+      height: padHeight,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -48,7 +54,7 @@ class NumericInputKeypad extends StatelessWidget {
                   _buildRow(['1', '2', '3']),
                   _buildRow(['4', '5', '6']),
                   _buildRow(['7', '8', '9']),
-                  _buildRow(['10', '11', '0']),
+                  _buildRow(lengthOnly ? ['IN', 'FT', '0'] : ['10', '11', '0']),
                   _buildRow(['12', '13', '14']),
                 ],
               ),
@@ -144,7 +150,8 @@ class NumericInputKeypad extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.white24, width: 1.0),
+        border: Border.all(
+            color: value == selectedUnit ? kGreen : Colors.white24, width: 1.0),
         borderRadius: BorderRadius.circular(6),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -157,7 +164,8 @@ class NumericInputKeypad extends StatelessWidget {
         child: InkWell(
           splashColor: splashColor,
           borderRadius: BorderRadius.circular(6.0),
-          onTap: () => onTap(outputValue),
+          onTap: lengthOnly && outputValue.endsWith('°')
+              ? null : () => onTap(outputValue),
           child: Center(
             child: isIcon
                 ? Icon(

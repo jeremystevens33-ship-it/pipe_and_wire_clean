@@ -1,3 +1,5 @@
+import 'neutral_settings_dialog.dart';
+import 'collapsible_tips_bar.dart';
 import 'package:flutter/material.dart';
 import 'dart:math';
 import 'dart:async'; // Added for Timer
@@ -582,13 +584,41 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
     });
   }
 
-  void _toggleNeutralCCC() {
+  bool get _activeNeutralCCC {
+    final neutrals = _activePipe.wires.where((wire) => wire.isNeutral);
+    return neutrals.isEmpty ? _isNeutralCCC : neutrals.any((wire) => wire.isCurrentCarrying);
+  }
+
+  Future<void> _editNeutralType() async {
+    final pipe = _activePipe;
+    final neutrals = pipe.wires.where((wire) => wire.isNeutral).toList();
+    final selection = await showDialog<NeutralSettingsSelection>(context: context,
+      builder: (_) => NeutralSettingsDialog(nextCounts: _isNeutralCCC,
+        labels: [for (final wire in neutrals)
+          '${wire.size} ${wire.material == ConductorMaterial.copper ? 'CU' : 'AL'} ${wire.insulation}'],
+        existingCounts: [for (final wire in neutrals) wire.isCurrentCarrying],
+        onLearnMore: () => Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const NeutralCccCodeScreen()))));
+    if (!mounted || selection == null) return;
     setState(() {
-      _isNeutralCCC = !_isNeutralCCC;
+      _isNeutralCCC = selection.nextCounts;
+      for (var i = 0; i < neutrals.length; i++) {
+        if (pipe.wires.contains(neutrals[i])) neutrals[i].isCurrentCarrying = selection.existingCounts[i];
+      }
+      _hasShownNeutralDialog = true;
     });
   }
 
+  void _applyNeutralType(bool counts, String size, String insulation) {
+    setState(() {
+      _isNeutralCCC = counts;
+      _activePipe.wires.add(Wire(size: size, insulation: insulation,
+          material: _selectedMaterial, isNeutral: true, isCurrentCarrying: counts));
+      _hasShownNeutralDialog = true;
+    });
+  }
   void _showOneTimeNeutralDialog(String size, String insulation) {
+    const bool? selected = null;
     showDialog(
       context: context,
       builder: (ctx) =>
@@ -598,12 +628,12 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                 "Select Neutral Type",
                 style: TextStyle(color: kLight, fontSize: 24)),
             // <--- Increased title font size
-            content: Column(
+            content: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(
-                      Icons.radio_button_unchecked, color: Colors.green),
+                  leading: Icon(
+                      selected == false ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
                   title: const Text(
                       "Shared Neutral (MWBC)",
                       style: TextStyle(color: kLight, fontSize: 18)),
@@ -612,21 +642,13 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                       style: TextStyle(color: Colors.white70, fontSize: 14)),
                   // <--- Increased subtitle font size
                   onTap: () {
-                    setState(() {
-                      _isNeutralCCC = false;
-                      _activePipe.wires.add(Wire(size: size,
-                          insulation: insulation,
-                          material: _selectedMaterial,
-                          isNeutral: true,
-                          isCurrentCarrying: false));
-                      _hasShownNeutralDialog = true;
-                    });
+                    _applyNeutralType(false, size, insulation);
                     Navigator.pop(ctx);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(
-                      Icons.radio_button_unchecked, color: Colors.green),
+                  leading: Icon(
+                      selected == true ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
                   title: const Text("Dedicated Neutral (2-Wire)",
                       style: TextStyle(color: kLight, fontSize: 18)),
                   // <--- Increased title font size
@@ -634,29 +656,23 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                       style: TextStyle(color: Colors.white70, fontSize: 14)),
                   // <--- Increased subtitle font size
                   onTap: () {
-                    setState(() {
-                      _isNeutralCCC = true;
-                      _activePipe.wires.add(Wire(size: size,
-                          insulation: insulation,
-                          material: _selectedMaterial,
-                          isNeutral: true,
-                          isCurrentCarrying: true));
-                      _hasShownNeutralDialog = true;
-                    });
+                    _applyNeutralType(true, size, insulation);
                     Navigator.pop(ctx);
                   },
                 ),
                 const Divider(color: Colors.white24),
                 Text( // <--- Made Text non-const to modify style
-                  "After this, use the 'CC' toggle on the stepper to change the neutral type.",
+                  "Tap CC to choose the next neutral or edit individual existing neutrals.",
                   style: TextStyle( // <--- Increased font size for this text
                       color: Colors.white70,
                       fontStyle: FontStyle.italic,
                       fontSize: 18),
                 ),
               ],
-            ),
+            )),
             actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: Colors.white))),
               TextButton(
                 child: const Text(
                     "NEC: Learn More",
@@ -2208,7 +2224,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                   : null,
               onRemove: () {
                 HapticFeedback.lightImpact();
-                _removeLastWireOfType('G_rounded');
+                _removeLastWireOfType('Ground');
               },
             ),
           ),
@@ -2223,23 +2239,24 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
     if (!_hasShownNeutralDialog) return const SizedBox.shrink();
 
     return GestureDetector(
-      onTap: _toggleNeutralCCC,
+      key: const ValueKey('neutral-cc-button'),
+      onTap: _editNeutralType,
       behavior: HitTestBehavior.translucent,
       child: Padding(
         padding: const EdgeInsets.all(12), // big invisible hit target
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.0),
           decoration: BoxDecoration(
-            color: _isNeutralCCC ? kRed : Colors.transparent,
+            color: _activeNeutralCCC ? kRed : Colors.transparent,
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: _isNeutralCCC ? kRed : Colors.white.withAlpha(128),
+              color: _activeNeutralCCC ? kRed : Colors.white.withAlpha(128),
             ),
           ),
           child: Text(
             "CC",
             style: TextStyle(
-              color: _isNeutralCCC ? kLight : Colors.white.withAlpha(128),
+              color: _activeNeutralCCC ? kLight : Colors.white.withAlpha(128),
               fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
@@ -2252,50 +2269,16 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
   // 3) Wrapper that pins CC in the "pocket" between Reset and the steppers.
   // IMPORTANT: This Stack wraps BOTH reset and steppers so the CC is inside hit-test bounds.
   Widget _buildResetAndSteppersWithCcOverlay() {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Keep reset from becoming full-width
-            Align(
-              alignment: const Alignment(.89, 0.0),
-              // adjust if you want it elsewhere
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 178),
-                // tune 160–220
-                child: _buildResetButton(),
-              ),
-            ),
-
-            _buildWireSteppers(),
-          ],
-        ),
-
-        // CC overlay: anchor to the CENTER of the steppers area, then nudge left
-        Positioned(
-          bottom: 48, // up/down
-          left: 48,
-          right: 0,
-          child: IgnorePointer(
-            ignoring: !_hasShownNeutralDialog,
-            child: Opacity(
-              opacity: _hasShownNeutralDialog ? 1.0 : 0.0,
-              child: Transform.translate(
-                offset: const Offset(-70, 0), // <-- move left (try -50 to -90)
-                child: Center(child: _buildCcToggle()),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+    // The badge lives inside the footer's hit-test bounds, directly above N.
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_hasShownNeutralDialog) SizedBox(height: 44,
+        child: Center(child: _buildCcToggle())),
+      _buildWireSteppers(),
+    ]);
   }
-
   Widget _buildVisualsColumn(Map<String, dynamic> results) {
     return Expanded(
-      child: Column(
+      child: SingleChildScrollView(child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _buildPipeVisual(results),
@@ -2305,7 +2288,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
             child: _buildBoxVisual(results),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -2590,20 +2573,8 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
       }
     }
 
-    return FadeTransition(
-      opacity: _infoBarAnimation,
-      child: Container(
-        height: 40,
-        width: double.infinity,
-        decoration: BoxDecoration(color: const Color(0xFF2C3030),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: kSilver.withAlpha(180))),
-        child: Center(child: Text(text, style: const TextStyle(color: kLight,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            fontStyle: FontStyle.italic))),
-      ),
-    );
+    return CollapsibleTipsBar(text: text, large: true);
+
   }
 
   Widget _buildDeratingData(Map<String, dynamic> results) {
@@ -2630,7 +2601,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
             color: const Color.fromRGBO(0, 0, 0, 0.75),
             borderRadius: BorderRadius.circular(6.0),
             border: Border.all(color: Colors.white54)),
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text("Derating", style: Theme
@@ -2724,7 +2695,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const Spacer(),
+            const SizedBox(height: 12),
             _buildTappableBox(
                 "Length (ft)", "${_length.toStringAsFixed(0)}'", () =>
                 _showVoltDropKeypad(type: 'Length',
@@ -2740,7 +2711,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
                         setState(() => _voltage = value),
                     title: "Enter Voltage")),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -2763,11 +2734,11 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(color: Colors.white70,
-                fontSize: 16,
-                fontWeight: FontWeight.w700)),
-            Text(value, style: const TextStyle(
-                color: kLight, fontSize: 16, fontWeight: FontWeight.w700)),
+            Expanded(child: Text(label, style: const TextStyle(color: Colors.white70,
+                fontSize: 16, fontWeight: FontWeight.w700))),
+            const SizedBox(width: 4),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(value,
+                style: const TextStyle(color: kLight, fontSize: 16, fontWeight: FontWeight.w700)))),
           ],
         ),
       ),
@@ -5112,12 +5083,12 @@ class _WireStepper extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(icon: const Icon(Icons.remove, color: kLight),
-                  onPressed: count > 0 ? onRemove : null),
+              Expanded(child: IconButton(icon: const Icon(Icons.remove, color: kLight),
+                  onPressed: count > 0 ? onRemove : null)),
               Text('$count', style: const TextStyle(
                   color: kLight, fontSize: 20, fontWeight: FontWeight.bold)),
-              IconButton(
-                  icon: const Icon(Icons.add, color: kLight), onPressed: onAdd),
+              Expanded(child: IconButton(
+                  icon: const Icon(Icons.add, color: kLight), onPressed: onAdd)),
             ],
           ),
           Positioned(
@@ -5176,16 +5147,16 @@ class _StyledButton extends StatelessWidget {
             ? Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Padding(
+            Expanded(child: Padding(
               padding: const EdgeInsets.only(left: 4.0),
               // Match dropdown padding
-              child: Text(
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
                 label,
                 style: TextStyle(color: isEnabled ? kLight : Colors.grey[600],
                     fontSize: 16,
                     fontWeight: FontWeight.w700),
-              ),
-            ),
+              )),
+            )),
             Icon(Icons.arrow_drop_down,
                 color: isEnabled ? kLight : Colors.grey[600]),
           ],

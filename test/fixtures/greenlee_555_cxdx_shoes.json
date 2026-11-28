@@ -1,0 +1,64 @@
+{
+  "singleSource": {
+    "document": "52065584 Rev 3 January 2019",
+    "pages": [
+      11,
+      12
+    ],
+    "url": "https://cdn.greenlee.com/resources/media?key=ef718feb-3f4e-434a-95f2-a90e3199e8df&languageCode=en&type=document",
+    "emtGroup": "13934",
+    "rigidGroup": "28008"
+  },
+  "comboSource": {
+    "document": "52055799 Rev 3 August 2013",
+    "pages": [
+      17,
+      18
+    ],
+    "url": "https://objects.eanixter.com/PD550326.PDF",
+    "deductRows": "COMBO SHOE EMT and COMBO SHOE RIGID/IMC",
+    "radiusTable": "Combo Shoe Group and Single-Shoe Groups"
+  },
+  "sizes": [
+    "0.5",
+    "0.75",
+    "1.0",
+    "1.25",
+    "1.5",
+    "2.0"
+  ],
+  "minimumMarkFromEnd": 2,
+  "note": "Both configurations publish the following nominal tables. Gain is calculated, not a manufacturer measured value.",
+  "emt": [
+    7.5,
+    9,
+    11,
+    13.625,
+    14.875,
+    16.375
+  ],
+  "emtClr": [
+    4.3125,
+    5.5,
+    7,
+    8.8125,
+    8.375,
+    9.25
+  ],
+  "rigid": [
+    7.5,
+    9,
+    11,
+    13.625,
+    14.875,
+    16.125
+  ],
+  "rigidClr": [
+    4.25,
+    5.4375,
+    6.9375,
+    8.75,
+    8.25,
+    9
+  ]
+}

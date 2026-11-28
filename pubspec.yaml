@@ -17,7 +17,10 @@ dependencies:
   animated_text_kit: ^4.2.2
   shared_preferences: ^2.2.3
   collection: ^1.17.0
-  sensors_plus: ^5.0.1
+  sensors_plus: ^7.1.1
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

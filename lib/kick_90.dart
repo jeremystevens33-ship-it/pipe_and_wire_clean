@@ -1,9 +1,12 @@
+import 'collapsible_tips_bar.dart';
 import 'kick_rack_handoff.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
+import 'bender_fit.dart' as fit;
+import 'bender_fit_notice.dart';
 import 'package:flutter/services.dart';
 import 'code_screen.dart';
 import 'package:pipe_and_wire_clean/keypad_6.dart';
@@ -12,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'remembered_bender_setup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +49,7 @@ class Kick90Screen extends StatefulWidget {
   State<Kick90Screen> createState() => _Kick90ScreenState();
 }
 
-class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMixin {
+class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMixin, RemembersBenderSetup<Kick90Screen> {
   // State management for workflow
   int _currentStep = 0;
   bool _isBenderExpanded = true;
@@ -54,8 +58,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   bool _showBendingMethodCard = false;
   bool _bendingMethodCardExpanded = false;
   bool _isCalculateReady = false;
-  bool get _isBenderSetupComplete =>
-      _selectedBrand != null && _selectedPipeSize != null;
+  bool get _isBenderSetupComplete => _resolvedBender != null;
   static const double _bottomMeasurementGraphicHeight = 110.0;
   static const double _measurementGraphicLift = 20.0;
 
@@ -66,14 +69,13 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   BoxLayoutConduitType _selectedConduitType = BoxLayoutConduitType.emt;
   String? _selectedPipeSize;
   String? _selectedBrand;
-  List<Map<String, String>> get _brands => bending_data.getGroupedBenderBrands();
+  bending_data.Bender? _resolvedBender;
   bending_data.BendingMethod _bendingMethod = bending_data.BendingMethod.notch; // Uses BendingMethod from bending_data.dart
 
   // --- NEW: Custom Bender State ---
   bool _isEditMode = false;
   bool _isNewBender = false; // Flag to distinguish between Creating and Editing
   final List<bending_data.Bender> _customBenders = []; // Uses Bender from bending_data.dart
-  List<Map<String, String>> _allBrands = []; // Combined list for dropdown
 
   // Controllers
   final stubCtrl = TextEditingController();
@@ -97,7 +99,6 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   double _rawMarkA = 0.0;
   double _rawMarkB = 0.0;
   double _rawCut = 0.0;
-  double _rawTakeUp = 0.0;
   double _rawGain = 0.0;
 
 
@@ -122,7 +123,6 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   void initState() {
     super.initState();
     _loadCustomBenders();
-    _updateBrandDropdown();
 
 
     final allInputCtrls = [
@@ -231,28 +231,12 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     super.dispose();
   }
 
-  void _updateBrandDropdown() {
-    final Set<String> uniqueCustomNames = _customBenders.map((b) => b.brand).toSet();
-
-    setState(() {
-      _allBrands = [
-        ..._brands,
-        {'type': 'header', 'name': 'SAVED BENDERS'},
-        ...uniqueCustomNames.map((name) => {
-          'type': 'custom_bender',
-          'name': name,
-        }),
-      ];
-    });
-  }
-
   void _updateCalculateButtonState() {
     final bool isReady = stubCtrl.text.isNotEmpty &&
         kickCtrl.text.isNotEmpty &&
         angleCtrl.text.isNotEmpty &&
         legCtrl.text.isNotEmpty &&
-        _selectedPipeSize != null &&
-        _selectedBrand != null;
+        _isBenderSetupComplete;
     if (isReady != _isCalculateReady) {
       setState(() {
         _isCalculateReady = isReady;
@@ -283,10 +267,18 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   void _updateBenderData() {
+    if (!_isEditMode) {
+      currentBenderSetup = null;
+      _selectedBrand = compatibleLastBender(brand: _selectedBrand, size: _selectedPipeSize,
+        type: _selectedConduitType == BoxLayoutConduitType.emt ? bending_data.ConduitType.emt : bending_data.ConduitType.rigid, custom: _customBenders)?.brand;
+    }
     if (_isEditMode) return; // Prevent clearing fields while user is typing in Edit Mode
 
-    if (_selectedBrand == null || _selectedPipeSize == null) {
+    final brand = _selectedBrand;
+    final size = _selectedPipeSize;
+    if (brand == null || size == null) {
       setState(() {
+        _resolvedBender = null;
         travelCtrl.text = '';
         takeUpCtrl.text = '';
         gainCtrl.text = '';
@@ -294,32 +286,23 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         _showTravelField = false;
         _isBenderExpanded = true;
       });
+      _updateCalculateButtonState();
       return;
     }
 
-    // Try to find a custom bender first
-    bending_data.Bender? bender = _customBenders.firstWhereOrNull(
-            (b) => b.brand == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-                _selectedConduitType == BoxLayoutConduitType.emt ? bending_data.ConduitType.emt :
-                bending_data.ConduitType.rigid
-            )
-            )
-    );
-
-    // If not found in custom benders, search the main benderDatabase (from bending_data.dart)
-    bender ??= bending_data.benderDatabase.firstWhereOrNull(
-            (b) => b.brand == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-                _selectedConduitType == BoxLayoutConduitType.emt ? bending_data.ConduitType.emt :
-                bending_data.ConduitType.rigid
-            )
-            )
-    );
+    final type = _selectedConduitType == BoxLayoutConduitType.emt
+        ? bending_data.ConduitType.emt
+        : bending_data.ConduitType.rigid;
+    final bender = _customBenders.firstWhereOrNull((b) =>
+            b.brand == brand && b.conduitSize == size && b.conduitType == type) ??
+        bending_data.matchingBenderModels(
+          brand: brand, conduitSize: size, conduitType: type,
+        ).singleOrNull;
 
     double calculatedGain = 0.0;
     double calculatedTravel = 0.0; // Declare calculatedTravel
     if (bender != null) {
+      rememberBenderSetup(bender);
       final double pipeOD = (_selectedConduitType == BoxLayoutConduitType.emt
           ? bending_data.emtOD[_getNumericalStringPipeSize(_selectedPipeSize!)] // Uses emtOD from bending_data.dart
           : bending_data.grcOD[_getNumericalStringPipeSize(_selectedPipeSize!)]) ?? 0.0; // Uses grcOD from bending_data.dart
@@ -331,7 +314,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     }
 
     setState(() {
-      _rawTakeUp = bender?.deduct ?? 0.0;
+      _resolvedBender = bender;
       _rawGain = calculatedGain;
 
       travelCtrl.text = bender != null ? fmtInches(calculatedTravel, addInchMark: false) : ''; // Display 90° Travel
@@ -342,7 +325,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       radiusCtrl.text = bender != null ? fmtInches(bender.clr, addInchMark: false) : '';
 
       _showTravelField = bending_data.mechanicalElectricBenderBrands.contains(bender?.brand ?? '');
-      _isBenderExpanded = _isBenderSetupComplete;
+      _isBenderExpanded = true;
       _updateSetback();
       if (_isEditMode) {
         _isEditMode = false;
@@ -386,6 +369,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       setbackCtrl.clear();
 
       _selectedBrand = null;
+      _resolvedBender = null;
       _selectedPipeSize = null;
       _selectedConduitType = BoxLayoutConduitType.emt;
       _bendingMethod = bending_data.BendingMethod.notch;
@@ -410,6 +394,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     });
 
     _hideKeypad();
+    _loadCustomBenders();
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -499,20 +484,17 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
     return _parseInches(cleaned);
   }
-  Map<String, String> _getFilteredPipeSizes() {
-    return bending_data.getFilteredPipeSizes(_selectedBrand);
-  }
-
   void calculate() {
-    if (!_isCalculateReady) return;
+    final bender = _resolvedBender;
+    if (!_isCalculateReady || bender == null) return;
 
     final stub = _parseInches(stubCtrl.text);
     final kickHeight = _parseInches(kickCtrl.text);
     final angleDeg = _parseAngle(angleCtrl.text);
     final leg = _parseInches(legCtrl.text);
 
-    final takeUp = _parseInches(takeUpCtrl.text);
-    final gain90 = _parseInches(gainCtrl.text);
+    final takeUp = bender.deduct;
+    final gain90 = _rawGain;
 
     final pipeOD = (_selectedConduitType == BoxLayoutConduitType.emt
         ? bending_data.emtOD[_getNumericalStringPipeSize(_selectedPipeSize!)]
@@ -521,7 +503,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
     if (stub == 0 || kickHeight == 0 || angleDeg == 0 || pipeOD == 0) return;
 
-    final clr = _parseInches(radiusCtrl.text);
+    final clr = bender.clr;
 
     final markA = bending_data.calculateKick90MarkA(
       stub: stub,
@@ -551,10 +533,15 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       stub: stub, kickHeight: kickHeight, angleDeg: angleDeg, gain90: gain90,
       pipeOD: pipeOD, clr: clr, deduct: takeUp,
       method: bending_data.BendingMethod.centerline);
-    final warning = bending_data.needsKickClearanceAdvisory(
+    final warnings = <String>[
+      if (fit.benderFitText(fit.checkKickBenderFit(bender: bender,
+          stub: stub, pipeOD: pipeOD, angle: angleDeg,
+          center: centerMark, pieceLength: olVal)) case final text?) text,
+      if (bending_data.needsKickClearanceAdvisory(
       centerMark: centerMark, stub: stub, clr: clr, pipeOD: pipeOD,
-      deduct: takeUp, angleDeg: angleDeg)
-        ? bending_data.kickClearanceAdvisory : null;
+      deduct: takeUp, angleDeg: angleDeg)) bending_data.kickClearanceAdvisory,
+    ];
+    final warning = warnings.isEmpty ? null : warnings.join('\n');
     setState(() {
       _rawMarkA = markA;
       _rawMarkB = markB;
@@ -570,10 +557,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         markA: markA, markB: markB, cut: olVal, method: _bendingMethod,
         clearanceWarning: warning,
         bender: bending_data.Bender(
-          brand: _selectedBrand!, model: _selectedBrand,
-          conduitSize: _getNumericalStringPipeSize(_selectedPipeSize!),
-          conduitType: _selectedConduitType == BoxLayoutConduitType.emt
-              ? bending_data.ConduitType.emt : bending_data.ConduitType.rigid,
+          brand: bender.brand, model: bender.model,
+          conduitSize: bender.conduitSize,
+          conduitType: bender.conduitType,
           clr: clr, deduct: takeUp, gain: gain90),
       );
 
@@ -811,12 +797,22 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
 
   Future<void> _loadCustomBenders() async {
+    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
+    if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
-      _updateBrandDropdown();
     });
+    final previous = await loadLastBenderSetup(_customBenders);
+    if (!mounted || revision != setupRevision || previous == null ||
+        _selectedPipeSize != null || _selectedBrand != null || _isEditMode) return;
+    setState(() {
+      _selectedPipeSize = previous.conduitSize;
+      _selectedBrand = previous.brand;
+      _selectedConduitType = previous.conduitType == bending_data.ConduitType.emt ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc;
+    });
+    _updateBenderData();
   }
 
 
@@ -846,7 +842,6 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
       _customBenders.add(newBender);
       bending_data.BenderStore.save(newBender);
-      _updateBrandDropdown();
       _selectedBrand = newBender.brand;
 
       _isEditMode = false;
@@ -894,6 +889,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       _isEditMode = true;
       _isNewBender = true;
       _selectedBrand = null; // Ensure brand is null to show "Editing: [Name]" correctly
+      _resolvedBender = null;
       _customBenderName = ''; // Reset name so it says "Custom" when creating new
 
       travelCtrl.clear();
@@ -1381,13 +1377,12 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               padding: const EdgeInsets.only(top: 6.0),
               child: Column(
                 children: [
-                  _buildBrandSelector(),
-                  const SizedBox(height: 6),
-
                   _buildConduitTypeSelector(),
                   const SizedBox(height: 6),
 
                   _buildPipeSizeSelector(),
+                  const SizedBox(height: 6),
+                  _buildBrandSelector(),
                   const SizedBox(height: 6),
 
                   // MODIFIED: This button now disappears once a bender is selected
@@ -1403,7 +1398,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                     const SizedBox(height: 10),
 
                     if (_showTravelField)
-                      _inlineField('90° Travel', travelCtrl, suffix: '"'),
+                      _inlineField('90° Arc Length', travelCtrl, suffix: '"'),
 
                     _inlineField('Take Up', takeUpCtrl, onTap: _isEditMode
                         ? () => _showKeypad(takeUpCtrl)
@@ -1466,7 +1461,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildMeasurementsSection() {
-    final bool canOpen = _selectedBrand != null && _selectedPipeSize != null;
+    final bool canOpen = _isBenderSetupComplete;
 
     return _buildGroupContainer(
       child: Column(
@@ -1677,25 +1672,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               child: Column(
                 children: [
                   if (_clearanceWarning != null)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3D2E00),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.amber, width: 1.5),
-                      ),
-                      child: Text(
-                        _clearanceWarning!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.amber,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+                    BenderFitNotice(message: _clearanceWarning!),
                   _resultRow('Mark A — Bend A', markAOut),
                   _resultRow('Mark B — Bend B', markBOut),
                   _resultRow('Mark C — Cut Length', markCOut),
@@ -1862,16 +1839,16 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       padding: const EdgeInsets.only(top: 12.0),
       child: Column(
         children: [
-          _buildBrandSelector(),
-          const SizedBox(height: 12),
           _buildConduitTypeSelector(),
           const SizedBox(height: 12),
           _buildPipeSizeSelector(),
+          const SizedBox(height: 12),
+          _buildBrandSelector(),
 
 
           const SizedBox(height: 12),
           if (_showTravelField) // Conditionally display the travel field
-            _inlineField('90° Travel', travelCtrl, suffix: '"'),
+            _inlineField('90° Arc Length', travelCtrl, suffix: '"'),
           _inlineField('Take Up', takeUpCtrl,
               onTap: _isEditMode ? () => _showKeypad(takeUpCtrl) : null, suffix: '"'),
           _inlineField('Gain90', gainCtrl,
@@ -1928,7 +1905,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             height: 40,
             isActive: _selectedConduitType == BoxLayoutConduitType.emt,
             onTap: () {
-              setState(() => _selectedConduitType = BoxLayoutConduitType.emt);
+              if (_selectedConduitType == BoxLayoutConduitType.emt) return;
+              setState(() {
+                _selectedConduitType = BoxLayoutConduitType.emt;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -1940,7 +1921,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             height: 40,
             isActive: _selectedConduitType == BoxLayoutConduitType.grc,
             onTap: () {
-              setState(() => _selectedConduitType = BoxLayoutConduitType.grc);
+              if (_selectedConduitType == BoxLayoutConduitType.grc) return;
+              setState(() {
+                _selectedConduitType = BoxLayoutConduitType.grc;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -1951,30 +1936,31 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
 
   void _showBrandPicker() {
+    final size = _selectedPipeSize;
+    if (size == null) return;
+    final type = _selectedConduitType == BoxLayoutConduitType.emt
+        ? bending_data.ConduitType.emt
+        : bending_data.ConduitType.rigid;
+    final customBenders = bending_data.bendersForConduit(
+      _customBenders,
+      conduitSize: size,
+      conduitType: type,
+    ).toList();
     showDialog(
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
-        allBrands: _allBrands,
+        allBrands: bending_data.getBenderPickerRows(
+          conduitSize: size, conduitType: type, customBenders: customBenders),
         selectedBrand: _selectedBrand,
         onSelected: (name) {
-          final custom = _customBenders.firstWhereOrNull((b) => b.brand == name);
-          setState(() {
-            _selectedBrand = name;
-            if (custom != null) {
-              _selectedPipeSize = custom.conduitSize;
-              _selectedConduitType = custom.conduitType == bending_data.ConduitType.emt
-                  ? BoxLayoutConduitType.emt
-                  : BoxLayoutConduitType.grc;
-            }
-          });
+          setState(() => _selectedBrand = name);
           _updateBenderData();
         },
         onDelete: (name) {
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             bending_data.BenderStore.delete(name);
-            _updateBrandDropdown();
             if (_selectedBrand == name) {
               _selectedBrand = null;
               _updateBenderData();
@@ -1982,12 +1968,13 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           });
         },
         onEdit: (name) {
-          final bender = _customBenders.firstWhereOrNull((b) => b.brand == name);
+          final bender = customBenders.firstWhereOrNull((b) => b.brand == name);
           if (bender != null) {
             setState(() {
               _isEditMode = true;
               _isNewBender = false;
               _selectedBrand = null; // Clear selection to show fields
+              _resolvedBender = null;
               _selectedPipeSize = bender.conduitSize;
               _selectedConduitType = bender.conduitType == bending_data.ConduitType.emt
                   ? BoxLayoutConduitType.emt
@@ -2012,8 +1999,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildBrandSelector() {
+    if (currentBenderSetup case final setup? when !_isEditMode) {
+      return CurrentBenderSetup(bender: setup, onChange: _showBrandPicker);
+    }
     return GestureDetector(
-      onTap: _showBrandPicker,
+      onTap: _selectedPipeSize == null ? null : _showBrandPicker,
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -2049,7 +2039,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildPipeSizeSelector() {
-    final bool needsPipeSize = (_selectedBrand != null || _isEditMode) && _selectedPipeSize == null;
+    final bool needsPipeSize = _selectedPipeSize == null;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -2065,14 +2055,18 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          setState(() => _selectedPipeSize = newValue);
+          if (_selectedPipeSize == newValue && !_isEditMode) return;
+          setState(() {
+            _selectedPipeSize = newValue;
+            _selectedBrand = null;
+          });
           _updateBenderData();
           if (_isEditMode) {
             _showKeypad(takeUpCtrl);
           }
         },
         itemBuilder: (context) {
-          return _getFilteredPipeSizes().keys.map((String value) {
+          return bending_data.pipeSizes.keys.map((String value) {
             final bool selected = value == _selectedPipeSize;
             return PopupMenuItem<String>(
               value: value,
@@ -2249,7 +2243,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       }
     } else if (_isBenderExpanded) {
       message =
-      'Select your bender, conduit type, and pipe size.\nYou can also create and save your own custom bender.';
+      'Choose conduit type and pipe size, then select your bender.\nYou can also create and save your own custom bender.';
     } else if (_isMeasurementsExpanded) {
       message = 'Enter stub height, kick height, kick angle, and leg length.';
     } else if (_currentStep == 2) {
@@ -2258,32 +2252,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       message = 'Start with your bender and conduit setup.';
     }
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      constraints: const BoxConstraints(
-        minHeight: 125,
-      ),
-      decoration: BoxDecoration(
-        color: kBlack,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFC0C0C0),
-          width: 1.4,
-        ),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: kLight,
-          fontSize: 18,
-          height: 1.35,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
+    return CollapsibleTipsBar(text: message, large: true);
+
   }
 
   Widget _buildGroupContainer({required Widget child}) {
@@ -2320,18 +2290,22 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         child: InkWell(
           onTap: onTap, borderRadius: BorderRadius.circular(12),
           child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(label, style: TextStyle(
-                    color: isEnabled ? Colors.white : Colors.grey.shade500,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w700)),
-                if (isCheckmark) ...[
-                  const SizedBox(width: 8),
-                  const Icon(Icons.check_circle, color: kGreen, size: 24)
-                ]
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label, style: TextStyle(
+                      color: isEnabled ? Colors.white : Colors.grey.shade500,
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w700)),
+                  if (isCheckmark) ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.check_circle, color: kGreen, size: 24)
+                  ]
+                ],
+              ),
             ),
           ),
         ),

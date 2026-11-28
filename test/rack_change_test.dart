@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(result!.sources, [1]);
     expect(result!.sizes, ['1"']);
-    expect(result!.strutLength, 4.25);
+    expect(result!.strutLength, 6);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(result, isNull);

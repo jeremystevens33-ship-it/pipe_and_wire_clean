@@ -1,3 +1,4 @@
+import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
@@ -10,6 +11,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'remembered_bender_setup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,13 +39,22 @@ enum BoxLayoutConduitType { emt, grc } // Local enum for UI selection
 
 
 class BenderStartingPointScreen extends StatefulWidget {
-  const BenderStartingPointScreen({super.key});
+  const BenderStartingPointScreen({super.key}) : customBenderSetup = null;
+
+  const BenderStartingPointScreen.customBender({
+    super.key,
+    required String conduitSize,
+    required bending_data.ConduitType conduitType,
+    bending_data.Bender? existing,
+  }) : customBenderSetup = (conduitSize, conduitType, existing);
+
+  final (String, bending_data.ConduitType, bending_data.Bender?)? customBenderSetup;
 
   @override
   State<BenderStartingPointScreen> createState() => _BenderStartingPointScreenState();
 }
 
-class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> with TickerProviderStateMixin {
+class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> with TickerProviderStateMixin, RemembersBenderSetup<BenderStartingPointScreen> {
   // State management for workflow
   int _currentStep = 0;
   bool _isBenderExpanded = true;
@@ -66,14 +77,13 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   BoxLayoutConduitType _selectedConduitType = BoxLayoutConduitType.emt;
   String? _selectedPipeSize;
   String? _selectedBrand;
-  List<Map<String, String>> get _brands => bending_data.getGroupedBenderBrands();
   bending_data.BendingMethod _bendingMethod = bending_data.BendingMethod.notch; // Uses BendingMethod from bending_data.dart
 
   // --- NEW: Custom Bender State ---
   bool _isEditMode = false;
   bool _isNewBender = false; // Flag to distinguish between Creating and Editing
+  bool _savingCustomBender = false;
   final List<bending_data.Bender> _customBenders = []; // Uses Bender from bending_data.dart
-  List<Map<String, String>> _allBrands = []; // Combined list for dropdown
 
   // Controllers
   final measurement1Ctrl = TextEditingController();
@@ -105,8 +115,30 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   @override
   void initState() {
     super.initState();
-    _loadCustomBenders();
-    _updateBrandDropdown();
+    _infoAnimCtrl = AnimationController(
+      duration: const Duration(seconds: 3),
+      vsync: this,
+    )..repeat();
+    final setup = widget.customBenderSetup;
+    if (setup == null) {
+      _loadCustomBenders();
+    } else {
+      final (size, type, existing) = setup;
+      _selectedPipeSize = size;
+      _selectedConduitType = type == bending_data.ConduitType.emt
+          ? BoxLayoutConduitType.emt
+          : BoxLayoutConduitType.grc;
+      _isEditMode = true;
+      _isNewBender = existing == null;
+      if (existing != null) {
+        _customBenderName = existing.brand;
+        takeUpCtrl.text = fmtInches(existing.deduct, addInchMark: false);
+        gainCtrl.text = fmtInches(existing.gain, addInchMark: false);
+        radiusCtrl.text = fmtInches(existing.clr, addInchMark: false);
+        setbackCtrl.text =
+            fmtInches(existing.deduct - existing.gain, addInchMark: false);
+      }
+    }
 
 
     final allInputCtrls = [
@@ -149,10 +181,6 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     // Also update travel
     travelCtrl.text = fmtInches((math.pi * radius) / 2, addInchMark: false);
 
-    _infoAnimCtrl = AnimationController(
-      duration: const Duration(seconds: 3),
-      vsync: this,
-    )..repeat();
   }
 
   @override
@@ -184,19 +212,6 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     super.dispose();
   }
 
-  void _updateBrandDropdown() {
-    setState(() {
-      _allBrands = [
-        ..._brands,
-        {'type': 'header', 'name': 'SAVED BENDERS'},
-        ..._customBenders.map((b) => {
-          'type': 'custom_bender',
-          'name': b.brand,
-        }),
-      ];
-    });
-  }
-
   void _updateCalculateButtonState() {
     final bool isReady = measurement1Ctrl.text.isNotEmpty &&
         measurement2Ctrl.text.isNotEmpty &&
@@ -211,30 +226,23 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   Future<void> _loadCustomBenders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('rack_custom_benders');
-
-    if (raw == null || raw.isEmpty) return;
-
-    final List decoded = jsonDecode(raw);
-
+    final revision = setupRevision;
+    final benders = await bending_data.BenderStore.load();
+    if (!mounted) return;
     setState(() {
       _customBenders.clear();
-      _customBenders.addAll(decoded.map((item) {
-        return bending_data.Bender(
-          brand: item['brand'],
-          model: item['model'] ?? item['brand'],
-          conduitSize: item['conduitSize'],
-          conduitType: item['conduitType'] == 'rigid'
-              ? bending_data.ConduitType.rigid
-              : bending_data.ConduitType.emt,
-          clr: (item['clr'] as num).toDouble(),
-          deduct: (item['deduct'] as num).toDouble(),
-          gain: (item['gain'] as num).toDouble(),
-        );
-      }));
-      _updateBrandDropdown();
+      _customBenders.addAll(benders);
     });
+    final previous = await loadLastBenderSetup(_customBenders);
+    if (!mounted || previous == null || revision != setupRevision ||
+        widget.customBenderSetup != null || _selectedPipeSize != null || _isEditMode) return;
+    setState(() {
+      _selectedPipeSize = previous.conduitSize;
+      _selectedBrand = previous.brand;
+      _selectedConduitType = previous.conduitType == bending_data.ConduitType.emt
+          ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc;
+    });
+    _updateBenderData();
   }
 
   Future<void> _saveCustomBendersToDevice() async {
@@ -303,6 +311,13 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   void _updateBenderData() {
+    if (!_isEditMode && widget.customBenderSetup == null) {
+      currentBenderSetup = null;
+      _selectedBrand = compatibleLastBender(brand: _selectedBrand, size: _selectedPipeSize,
+        type: _selectedConduitType == BoxLayoutConduitType.emt
+            ? bending_data.ConduitType.emt : bending_data.ConduitType.rigid,
+        custom: _customBenders)?.brand;
+    }
     if (_isEditMode) return; // Prevent clearing fields while user is typing in Edit Mode
 
     if (_selectedBrand == null || _selectedPipeSize == null) {
@@ -315,32 +330,28 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
         _showTravelField = false;
         _isBenderExpanded = true;
       });
+      _updateCalculateButtonState();
       return;
     }
 
-    // Try to find a custom bender first
-    bending_data.Bender? bender = _customBenders.firstWhereOrNull(
-            (b) => b.model == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-            _selectedConduitType == BoxLayoutConduitType.emt ? bending_data.ConduitType.emt :
-            bending_data.ConduitType.rigid // Only EMT or GRC (Rigid) allowed
-            )
-            )
-    );
-
-    // If not found in custom benders, search the main benderDatabase (from bending_data.dart)
-    bender ??= bending_data.benderDatabase.firstWhereOrNull(
-            (b) => b.brand == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-            _selectedConduitType == BoxLayoutConduitType.emt ? bending_data.ConduitType.emt :
-            bending_data.ConduitType.rigid // Only EMT or GRC (Rigid) allowed
-            )
-            )
-    );
+    final type = _selectedConduitType == BoxLayoutConduitType.emt
+        ? bending_data.ConduitType.emt
+        : bending_data.ConduitType.rigid;
+    final bender = bending_data.bendersForConduit(
+          _customBenders,
+          conduitSize: _selectedPipeSize!,
+          conduitType: type,
+        ).firstWhereOrNull((bender) => bender.brand == _selectedBrand) ??
+        bending_data.matchingBenderModels(
+          brand: _selectedBrand!,
+          conduitSize: _selectedPipeSize!,
+          conduitType: type,
+        ).singleOrNull;
 
     double calculatedGain = 0.0;
     double calculatedTravel = 0.0; // Declare calculatedTravel
     if (bender != null) {
+      if (widget.customBenderSetup == null) rememberBenderSetup(bender);
       final double pipeOD = (_selectedConduitType == BoxLayoutConduitType.emt
           ? bending_data.emtOD[_getNumericalStringPipeSize(_selectedPipeSize!)] // Uses emtOD from bending_data.dart
           : bending_data.grcOD[_getNumericalStringPipeSize(_selectedPipeSize!)]) ?? 0.0; // Uses grcOD from bending_data.dart
@@ -404,6 +415,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       _showBendingMethodCard = false;
     });
     _hideKeypad();
+    if (widget.customBenderSetup == null) _loadCustomBenders();
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -465,10 +477,6 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     } catch (e) {
       return 0.0;
     }
-  }
-
-  Map<String, String> _getFilteredPipeSizes() {
-    return bending_data.getFilteredPipeSizes(_selectedBrand);
   }
 
   void calculate() {
@@ -584,7 +592,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     }
   }
 
-  void _finishSaveCustomBender() {
+  Future<void> _finishSaveCustomBender() async {
     final name = _customBenderName.trim();
     if (name.isEmpty) return;
 
@@ -600,6 +608,20 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       gain: _parseInches(gainCtrl.text),
     );
 
+    if (widget.customBenderSetup != null) {
+      if (_savingCustomBender || newBender.clr <= 0) return;
+      _savingCustomBender = true;
+      try {
+        await bending_data.BenderStore.save(newBender);
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, newBender);
+        }
+      } finally {
+        _savingCustomBender = false;
+      }
+      return;
+    }
+
     setState(() {
       // Overwrite Logic:
       _customBenders.removeWhere((b) =>
@@ -609,8 +631,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
 
       _customBenders.add(newBender);
       _saveCustomBendersToDevice();
-      _updateBrandDropdown();
-      _selectedBrand = newBender.model;
+      _selectedBrand = newBender.brand;
 
       _isEditMode = false;
       _isNameEntryMode = false;
@@ -687,6 +708,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
 
   @override
   Widget build(BuildContext context) {
+    final customSetup = widget.customBenderSetup;
     return Scaffold(
       backgroundColor: kBlack,
       appBar: AppBar(
@@ -695,7 +717,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
         centerTitle: true,
         leadingWidth: 160,
         // Balanced for Home + Back Arrow + Reset
-        leading: Row(
+        leading: customSetup != null ? const BackButton() : Row(
           children: [
             IconButton(
               icon: const Icon(Icons.home),
@@ -741,11 +763,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             ),
           ],
         ),
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            'Starting Point',
-            style: TextStyle(fontWeight: FontWeight.w700),
+            customSetup == null ? 'Starting Point' : 'Custom Bender',
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
         actions: [
@@ -819,7 +841,9 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
               padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
               child: ListView(
                 children: [
-                  if (!_isResultsExpanded) ...[
+                  if (customSetup != null)
+                    _buildBenderSection()
+                  else if (!_isResultsExpanded) ...[
                     _buildBenderSection(),
                     const SizedBox(height: 6),
 
@@ -841,7 +865,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             ),
           ),
 
-          if (!_isKeypadVisible && !_isNameEntryMode)
+          if (customSetup == null && !_isKeypadVisible && !_isNameEntryMode)
             _buildInfoBar(),
 
           if (_isNameEntryMode)
@@ -940,15 +964,18 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   Widget _buildBenderSection() {
+    final customSetup = widget.customBenderSetup;
     return _buildGroupContainer(
       child: Column(
         children: [
           _buildSilverButton(
-            label: '1. BENDER & CONDUIT',
+            label: customSetup == null
+                ? '1. BENDER & CONDUIT'
+                : 'CUSTOM BENDER',
             fontSize: 19,
             height: 60,
             isActive: _currentStep == 0,
-            onTap: () {
+            onTap: customSetup != null ? null : () {
               setState(() {
                 _currentStep = 0;
                 _isBenderExpanded = !_isBenderExpanded;
@@ -964,14 +991,14 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
               padding: const EdgeInsets.only(top: 6.0),
               child: Column(
                 children: [
-                  _buildBrandSelector(),
-                  const SizedBox(height: 6),
-
-                  _buildConduitTypeSelector(),
-                  const SizedBox(height: 6),
-
-                  _buildPipeSizeSelector(),
-                  const SizedBox(height: 6),
+                  if (customSetup == null) ...[
+                    _buildConduitTypeSelector(),
+                    const SizedBox(height: 6),
+                    _buildPipeSizeSelector(),
+                    const SizedBox(height: 6),
+                    _buildBrandSelector(),
+                    const SizedBox(height: 6),
+                  ],
 
                   // MODIFIED: This button now disappears once a bender is selected
                   // It only shows if NO selection is made, or if we are actively editing
@@ -1031,10 +1058,13 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                               label: 'Save Custom Bender',
                               height: 40,
                               isActive: true,
-                              onTap: () {
+                              onTap: customSetup != null &&
+                                      _parseInches(radiusCtrl.text) <= 0
+                                  ? null
+                                  : () {
                                 setState(() {
                                   _isNameEntryMode = true;
-                                  _customBenderName = '';
+                                  _customBenderName = customSetup?.$3?.brand ?? '';
                                   _isKeypadVisible = false;
                                   _activeController = null;
                                 });
@@ -1045,7 +1075,9 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                           Expanded(
                             child: _buildSilverButton(label: 'Cancel',
                                 height: 40,
-                                onTap: _cancelEditMode),
+                                onTap: customSetup == null
+                                    ? _cancelEditMode
+                                    : () => Navigator.pop(context)),
                           ),
                         ],
                       )
@@ -1416,7 +1448,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             height: 40,
             isActive: _selectedConduitType == BoxLayoutConduitType.emt,
             onTap: () {
-              setState(() => _selectedConduitType = BoxLayoutConduitType.emt);
+              if (_selectedConduitType == BoxLayoutConduitType.emt) return;
+              setState(() {
+                _selectedConduitType = BoxLayoutConduitType.emt;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -1428,7 +1464,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             height: 40,
             isActive: _selectedConduitType == BoxLayoutConduitType.grc,
             onTap: () {
-              setState(() => _selectedConduitType = BoxLayoutConduitType.grc);
+              if (_selectedConduitType == BoxLayoutConduitType.grc) return;
+              setState(() {
+                _selectedConduitType = BoxLayoutConduitType.grc;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -1439,30 +1479,43 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
 
 
   void _showBrandPicker() {
+    final size = _selectedPipeSize;
+    if (size == null) return;
+    final type = _selectedConduitType == BoxLayoutConduitType.emt
+        ? bending_data.ConduitType.emt
+        : bending_data.ConduitType.rigid;
+    final customBenders = bending_data.bendersForConduit(
+      _customBenders,
+      conduitSize: size,
+      conduitType: type,
+    ).toList();
+    final builtIn = bending_data.bendersForConduit(
+      bending_data.benderDatabase,
+      conduitSize: size,
+      conduitType: type,
+    );
     showDialog(
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
-        allBrands: _allBrands,
+        allBrands: [
+          ...bending_data.getGroupedBenderBrands(compatibleBenders: builtIn),
+          if (customBenders.isNotEmpty)
+            {'type': 'header', 'name': 'SAVED BENDERS'},
+          for (final name in customBenders.map((bender) => bender.brand).toSet())
+            {'type': 'custom_bender', 'name': name},
+          if (builtIn.isEmpty && customBenders.isEmpty)
+            {'type': 'header', 'name': 'NO MATCHING BENDERS'},
+        ],
         selectedBrand: _selectedBrand,
         onSelected: (name) {
-          final custom = _customBenders.firstWhereOrNull((b) => b.brand == name);
-          setState(() {
-            _selectedBrand = name;
-            if (custom != null) {
-              _selectedPipeSize = custom.conduitSize;
-              _selectedConduitType = custom.conduitType == bending_data.ConduitType.emt
-                  ? BoxLayoutConduitType.emt
-                  : BoxLayoutConduitType.grc;
-            }
-          });
+          setState(() => _selectedBrand = name);
           _updateBenderData();
         },
         onDelete: (name) {
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             _saveCustomBendersToDevice();
-            _updateBrandDropdown();
             if (_selectedBrand == name) {
               _selectedBrand = null;
               _updateBenderData();
@@ -1470,7 +1523,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
           });
         },
         onEdit: (name) {
-          final bender = _customBenders.firstWhereOrNull((b) => b.brand == name);
+          final bender = customBenders.firstWhereOrNull((b) => b.brand == name);
           if (bender != null) {
             setState(() {
               _isEditMode = true;
@@ -1498,8 +1551,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   Widget _buildBrandSelector() {
+    if (currentBenderSetup case final setup? when !_isEditMode) {
+      return CurrentBenderSetup(bender: setup, onChange: _showBrandPicker);
+    }
     return GestureDetector(
-      onTap: _showBrandPicker,
+      onTap: _selectedPipeSize == null ? null : _showBrandPicker,
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1535,7 +1591,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   Widget _buildPipeSizeSelector() {
-    final bool needsPipeSize = (_selectedBrand != null || _isEditMode) && _selectedPipeSize == null;
+    final bool needsPipeSize = _selectedPipeSize == null;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -1551,14 +1607,18 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          setState(() => _selectedPipeSize = newValue);
+          if (_selectedPipeSize == newValue && !_isEditMode) return;
+          setState(() {
+            _selectedPipeSize = newValue;
+            _selectedBrand = null;
+          });
           _updateBenderData();
           if (_isEditMode) {
             _showKeypad(takeUpCtrl);
           }
         },
         itemBuilder: (context) {
-          return _getFilteredPipeSizes().keys.map((String value) {
+          return bending_data.pipeSizes.keys.map((String value) {
             final bool selected = value == _selectedPipeSize;
             return PopupMenuItem<String>(
               value: value,
@@ -1730,7 +1790,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     if (_isResultsExpanded) {
       message = 'Bender Starting Point complete. Marks are measured from one end.';
     } else if (_isBenderExpanded) {
-      message = 'Select your bender, conduit type, and pipe size.\nYou can also create and save your own custom bender.';
+      message = 'Choose conduit type and pipe size, then select your bender.\nYou can also create and save your own custom bender.';
     } else if (_showBendingMethodCard && _bendingMethodCardExpanded) {
       final bool isMachineBender =
           bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
@@ -1753,32 +1813,8 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       message = 'Start with your bender and conduit setup.';
     }
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      constraints: const BoxConstraints(
-        minHeight: 125,
-      ),
-      decoration: BoxDecoration(
-        color: kBlack,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFC0C0C0),
-          width: 1.4,
-        ),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: kLight,
-          fontSize: 18,
-          height: 1.35,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
+    return CollapsibleTipsBar(text: message, large: true);
+
   }
 
   Widget _buildGroupContainer({required Widget child}) {
@@ -1818,10 +1854,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(label, style: TextStyle(
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown,
+                  child: Text(label, style: TextStyle(
                     color: isEnabled ? Colors.white : Colors.grey.shade500,
                     fontSize: fontSize,
-                    fontWeight: FontWeight.w700)),
+                    fontWeight: FontWeight.w700)))),
                 if (isCheckmark) ...[
                   const SizedBox(width: 8),
                   const Icon(Icons.check_circle, color: kGreen, size: 24)

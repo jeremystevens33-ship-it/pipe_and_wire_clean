@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'circuit_phase_colors.dart';
 import 'package:flutter/services.dart';
 import 'main_menu_screen.dart';
 
@@ -467,9 +468,9 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
 
     return ListView(
       children: [
-        _buildColorPanel("120/208V PANEL", [Colors.black, Colors.red, Colors.blue], [phaseA, phaseB, phaseC]),
+        _buildColorPanel("120/208V PANEL", lowVoltagePhaseColors, [phaseA, phaseB, phaseC]),
         const SizedBox(height: 24),
-        _buildColorPanel("277/480V PANEL", [const Color(0xFF795548), Colors.orange, Colors.yellow], [phaseA, phaseB, phaseC]),
+        _buildColorPanel("277/480V PANEL", highVoltagePhaseColors, [phaseA, phaseB, phaseC]),
       ],
     );
   }

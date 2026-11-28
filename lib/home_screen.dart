@@ -22,22 +22,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // ============================================================
   static const double kPipesScale = 1.05;
   static const double kPipesDx = -0.135; // fraction of screen width
-  static const double kPipesDy = 0.33;  // fraction of screen height
+  static const double kPipesDy = 0.33; // fraction of screen height
   static const double kPipesBaseWidth = 1.25;
 
   // ============================================================
   // TEXT CONTROLS (relative fractions of image width)
   // ============================================================
   static const double kPipeLeftFrac = 0.23; // moved 2% right
-  static const double kAmpLeftFrac  = 0.48; // moved 2% left
+  static const double kAmpLeftFrac = 0.48; // moved 2% left
   static const double kWireLeftFrac = 0.56; // moved 4% left
 
-  static const double kPipeTopFrac = 0.25;  // top position
-  static const double kAmpTopFrac  = 0.40;  // top position
-  static const double kWireTopFrac = 0.45;  // top position
+  static const double kPipeTopFrac = 0.25; // top position
+  static const double kAmpTopFrac = 0.40; // top position
+  static const double kWireTopFrac = 0.45; // top position
 
   static const double kWordSize = 38;
-  static const double kAmpSize  = 28;
+  static const double kAmpSize = 28;
 
   // ============================================================
   // TEXT ANIMATION CONTROLS (Coordinated for a mellow, even flow)
@@ -183,6 +183,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                   child: Material(
                     color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () {
                         Navigator.push(
@@ -193,10 +195,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         );
                       },
                       borderRadius: BorderRadius.circular(12),
-                      splashColor: Colors.red.withAlpha(77),
-                      highlightColor: Colors.red.withAlpha(26),
+                      splashColor: Colors.white.withAlpha(24),
+                      highlightColor: Colors.white.withAlpha(10),
                       child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 50, vertical: 15),
                         child: Text(
                           'Enter',
                           style: TextStyle(
@@ -260,14 +263,17 @@ class _AnimatedGradientWord extends AnimatedWidget {
 
         // 2. Use a Gaussian function to create a smooth brightness pulse based on distance.
         // The pulse is at its peak when the distance is 0.
-        final activation = _gaussian(dist, 0.0, _HomeScreenState.kPulseWidth / 2);
+        final activation =
+            _gaussian(dist, 0.0, _HomeScreenState.kPulseWidth / 2);
 
         // 3. Map activation to brightness.
         final brightness = activation.clamp(0.0, 1.0);
 
         // 4. Calculate shimmer position. It moves across the word as 't' passes through the pulseCenter.
         // This value goes from -1 to 1 as the animation passes over the word.
-        final shimmerPosition = ((t - pulseCenter) / (_HomeScreenState.kPulseWidth / 2)).clamp(-1.0, 1.0);
+        final shimmerPosition =
+            ((t - pulseCenter) / (_HomeScreenState.kPulseWidth / 2))
+                .clamp(-1.0, 1.0);
 
         // 5. Calculate the actual pixel offset for the gradient.
         final dx = shimmerPosition * bounds.width / 2;
@@ -275,12 +281,17 @@ class _AnimatedGradientWord extends AnimatedWidget {
         // 6. Blend colors based on brightness.
         const baseRed = Colors.red;
         const activeColors = [
-          Colors.red, Colors.yellow, Colors.white, Colors.yellow, Colors.red,
+          Colors.red,
+          Colors.yellow,
+          Colors.white,
+          Colors.yellow,
+          Colors.red,
         ];
         const activeStops = [0.0, 0.4, 0.5, 0.6, 1.0];
 
-        final blendedColors =
-        activeColors.map((c) => Color.lerp(baseRed, c, brightness)!).toList();
+        final blendedColors = activeColors
+            .map((c) => Color.lerp(baseRed, c, brightness)!)
+            .toList();
 
         // 7. Create the final gradient with the calculated offset.
         return LinearGradient(
@@ -330,12 +341,16 @@ class _WireframePainter extends CustomPainter {
     const double waveHeight = 57.0;
 
     path.moveTo(20, arcY);
-    path.quadraticBezierTo(size.width * 0.20, arcY - waveHeight, size.width * 0.35, arcY);
-    path.quadraticBezierTo(size.width * 0.50, arcY + waveHeight, size.width * 0.65, arcY);
-    path.quadraticBezierTo(size.width * 0.80, arcY - waveHeight, size.width - 20, arcY);
+    path.quadraticBezierTo(
+        size.width * 0.20, arcY - waveHeight, size.width * 0.35, arcY);
+    path.quadraticBezierTo(
+        size.width * 0.50, arcY + waveHeight, size.width * 0.65, arcY);
+    path.quadraticBezierTo(
+        size.width * 0.80, arcY - waveHeight, size.width - 20, arcY);
 
     path.lineTo(size.width - 20, size.height - 20);
-    path.quadraticBezierTo(size.width - 20, size.height, size.width - 40, size.height);
+    path.quadraticBezierTo(
+        size.width - 20, size.height, size.width - 40, size.height);
 
     path.lineTo(40, size.height);
     path.quadraticBezierTo(20, size.height, 20, size.height - 20);

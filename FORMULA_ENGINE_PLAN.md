@@ -1,5 +1,7 @@
 # Shared formula engine plan
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
 Reviewed October 7, 2026. This records the current code and proposed structure;
 it does not certify the existing electrical tables or motor sizing rules.
 

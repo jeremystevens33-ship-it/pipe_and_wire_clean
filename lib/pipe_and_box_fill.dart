@@ -1,3 +1,13 @@
+import 'box_app_dialog.dart';
+import 'neutral_settings_dialog.dart';
+import 'box_conductor_uses.dart';
+import 'box_interior_view.dart';
+import 'box_fill_status.dart';
+import 'box_connection_plan.dart';
+import 'box_device.dart';
+import 'box_connection_workspace.dart';
+import 'collapsible_tips_bar.dart';
+import 'voltage_drop_dial.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'dart:math' as math;
@@ -12,6 +22,14 @@ import 'package:pipe_and_wire_clean/code_sections/conduit_fill_code_screen.dart'
 import 'package:pipe_and_wire_clean/code_sections/voltage_drop_code_screen.dart';
 import 'package:pipe_and_wire_clean/wire_data.dart';
 import 'main_menu_screen.dart';
+import 'dart:typed_data';
+import 'pipe_fill_file.dart';
+import 'pipe_fill_report.dart';
+import 'pw_file_button.dart';
+import 'pw_pdf_preview.dart';
+import 'pw_report.dart';
+import 'app_share.dart';
+import 'circuit_phase_colors.dart';
 
 void main() {
   runApp(
@@ -56,38 +74,57 @@ enum EntrySide {
 enum VoltDropField { none, length, voltage, load }
 
 class Wire {
-  final String id = UniqueKey().toString();
+  final String id;
   String size;
   String insulation;
   ConductorMaterial material;
   bool isGround;
   bool isNeutral;
   bool isCurrentCarrying;
+  BoxConductorUse boxUse = BoxConductorUse.spliceOrTermination;
+  String? boxPartnerId;
 
   Wire(
-      { required this.size, required this.insulation, this.material = ConductorMaterial
-          .copper, this.isGround = false, this.isNeutral = false, this.isCurrentCarrying = true });
+      { String? id, required this.size, required this.insulation, this.material = ConductorMaterial
+          .copper, this.isGround = false, this.isNeutral = false, this.isCurrentCarrying = true }) : id = id ?? UniqueKey().toString();
 }
 
 class Pipe {
-  final String id = UniqueKey().toString();
+  final String id;
   String? size;
   PullType pullType;
   EntrySide entrySide; // NEW: default to top, can be changed
   List<Wire> wires = [];
   PipeType pipeType;
 
-  Pipe({this.size, this.pullType = PullType.straight, this.pipeType = PipeType
-      .emt, this.entrySide = EntrySide.top});
+  Pipe({String? id, this.size, this.pullType = PullType.straight, this.pipeType = PipeType
+      .emt, this.entrySide = EntrySide.top}) : id = id ?? UniqueKey().toString();
 }
 
+List<BoxConductorEntry> _boxConductorEntries(List<Pipe> pipes) => [
+  for (var p = 0; p < pipes.length; p++)
+    for (var w = 0; w < pipes[p].wires.length; w++)
+      if (!pipes[p].wires[w].isGround)
+        BoxConductorEntry(
+          id: pipes[p].wires[w].id, pipeId: pipes[p].id,
+          label: 'Pipe ${p + 1} · ${pipes[p].wires[w].isNeutral ? 'N' : 'H'} ${w + 1} · ${pipes[p].wires[w].size}',
+          matchKey: '${pipes[p].wires[w].size}/${pipes[p].wires[w].material}/${pipes[p].wires[w].insulation}/${pipes[p].wires[w].isNeutral}',
+          volume: ConduitDB.wireVolumes[pipes[p].wires[w].size] ?? 0,
+          use: pipes[p].wires[w].boxUse, partnerId: pipes[p].wires[w].boxPartnerId,
+        ),
+];
+
 class PipeAndBoxFill extends StatefulWidget {
-  const PipeAndBoxFill({super.key});
+  const PipeAndBoxFill({super.key, this.initialFile});
+  final PipeFillFile? initialFile;
 
   @override
   State<PipeAndBoxFill> createState() =>
       _PipeAndBoxFillState();
 }
+
+Future<void> openPipeFillProject(BuildContext context, PipeFillFile file) => Navigator.of(context).push<void>(
+  MaterialPageRoute(builder: (_) => PipeAndBoxFill(initialFile: file)));
 
 class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     with TickerProviderStateMixin {
@@ -97,6 +134,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
 
   CalculatorStep _currentStep = CalculatorStep.pipe;
   bool _isInitialSetupComplete = false;
+  int _pipeHintRevision = 0;
   bool _hasInteractedWithPipeOrBoxInFreeState = false; // NEW: Controls glowing behavior after interaction
 
   bool _hasViewedInfo = false;
@@ -120,20 +158,18 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   final double _bottomDividerTopGap = 8.0;    // Space above bottom divider line
   final double _bottomDividerBottomGap = 2.0; // Space below bottom divider line (decrease to move line DOWN closer to steppers!)
   final double _stepperToInfoBarGap = 2.0;    // Gap between steppers and info bar (decrease for slim/professional look)
-  final double _pipeCircleSize = 170.0;       // Diameter of Pipe circle
-  final double _boxSquareSize = 160.0;        // Size of Box square
+  final double _pipeCircleSize = 204.0;       // Diameter of Pipe circle
+  final double _boxSquareSize = 192.0;        // Size of Box square
   final double _visualsGap = 40.0;            // Gap between Pipe circle and Box square
   final double _visualsTopOffset = 30.0;       // Nudge Pipe circle & Box square UP/DOWN
   final double _deratingCardTopOffset = 45.0;  // Nudge Derating/Voltage Drop card UP/DOWN
   final double _deratingLineSpacing = 8.0;    // Spacing between Derating line items (increase to grow card taller!)
-  final double _ccBadgeBottomOffset = 65.0;   // CC badge height (decrease e.g. to 32.0 to drop inside Neutral button)
-  final double _ccBadgeLeftOffset = -65.0;    // CC badge horizontal position (negative moves left)
   // -----------------------------------
 
   int _deviceCount = 0;
+  final _boxConnections = BoxConnectionPlan();
   int _clampCount = 0;
   int _supportFittingCount = 0;
-  int _pullThroughWireCount = 0;
   int _terminalBlockCount = 0; // NEW: For Terminal Blocks
   String? _selectedAmbientTempKey;
   bool _hasShownNeutralDialog = false;
@@ -149,9 +185,12 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   String? _voltageDropInfoMessage;
   Timer? _voltageDropInfoTimer;
   
-  final FixedExtentScrollController _voltageScrollController = FixedExtentScrollController();
-  final FixedExtentScrollController _lengthScrollController = FixedExtentScrollController();
-  final FixedExtentScrollController _loadScrollController = FixedExtentScrollController();
+  late final List<double> _voltageOptions;
+  late final List<double> _lengthOptions;
+  late final List<double> _loadOptions;
+  late final FixedExtentScrollController _voltageScrollController;
+  late final FixedExtentScrollController _lengthScrollController;
+  late final FixedExtentScrollController _loadScrollController;
 
   late AnimationController _borderAnimationController;
   late AnimationController _glowAnimationController;
@@ -227,10 +266,18 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     ]).animate(_stepperHighlightController);
 
     _infoBarAnimationController.forward();
+    if (widget.initialFile != null) _restoreFillFile(widget.initialFile!);
+    _voltageOptions = {120.0, 208.0, 240.0, 277.0, 480.0, _voltage}.toList()..sort();
+    _lengthOptions = {...voltageDropLengths.map((n) => n.toDouble()), _length}.toList()..sort();
+    _loadOptions = {...voltageDropLoads.map((n) => n.toDouble()), _loadAmps}.toList()..sort();
+    _voltageScrollController = FixedExtentScrollController(initialItem: _voltageOptions.indexOf(_voltage));
+    _lengthScrollController = FixedExtentScrollController(initialItem: _lengthOptions.indexOf(_length));
+    _loadScrollController = FixedExtentScrollController(initialItem: _loadOptions.indexOf(_loadAmps));
   }
 
   @override
   void dispose() {
+    _voltageDropInfoTimer?.cancel();
     _borderAnimationController.dispose();
     _glowAnimationController.dispose();
     _infoBarAnimationController.dispose();
@@ -248,7 +295,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   void _showVoltageDropScrollHint() {
     _voltageDropInfoTimer?.cancel();
     setState(() {
-      _voltageDropInfoMessage = "Scroll dials to test different voltage drop scenarios";
+      _voltageDropInfoMessage = "Swipe a wheel up/down to adjust voltage, length or load.";
     });
     _voltageDropInfoTimer = Timer(const Duration(seconds: 7), () {
       if (mounted) setState(() => _voltageDropInfoMessage = null);
@@ -321,13 +368,41 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     });
   }
 
-  void _toggleNeutralCCC() {
+  bool get _activeNeutralCCC {
+    final neutrals = _activePipe.wires.where((wire) => wire.isNeutral);
+    return neutrals.isEmpty ? _isNeutralCCC : neutrals.any((wire) => wire.isCurrentCarrying);
+  }
+
+  Future<void> _editNeutralType() async {
+    final pipe = _activePipe;
+    final neutrals = pipe.wires.where((wire) => wire.isNeutral).toList();
+    final selection = await showDialog<NeutralSettingsSelection>(context: context,
+      builder: (_) => NeutralSettingsDialog(nextCounts: _isNeutralCCC,
+        labels: [for (final wire in neutrals)
+          '${wire.size} ${wire.material == ConductorMaterial.copper ? 'CU' : 'AL'} ${wire.insulation}'],
+        existingCounts: [for (final wire in neutrals) wire.isCurrentCarrying],
+        onLearnMore: () => Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const NeutralCccCodeScreen()))));
+    if (!mounted || selection == null) return;
     setState(() {
-      _isNeutralCCC = !_isNeutralCCC;
+      _isNeutralCCC = selection.nextCounts;
+      for (var i = 0; i < neutrals.length; i++) {
+        if (pipe.wires.contains(neutrals[i])) neutrals[i].isCurrentCarrying = selection.existingCounts[i];
+      }
+      _hasShownNeutralDialog = true;
     });
   }
 
+  void _applyNeutralType(bool counts, String size, String insulation) {
+    setState(() {
+      _isNeutralCCC = counts;
+      _activePipe.wires.add(Wire(size: size, insulation: insulation,
+          material: _selectedMaterial, isNeutral: true, isCurrentCarrying: counts));
+      _hasShownNeutralDialog = true;
+    });
+  }
   void _showOneTimeNeutralDialog(String size, String insulation) {
+    const bool? selected = null;
     showDialog(
       context: context,
       builder: (ctx) =>
@@ -337,12 +412,12 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 "Select Neutral Type",
                 style: TextStyle(color: kLight, fontSize: 24)),
             // <--- Increased title font size
-            content: Column(
+            content: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(
-                      Icons.radio_button_unchecked, color: Colors.green),
+                  leading: Icon(
+                      selected == false ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
                   title: const Text(
                       "Shared Neutral (MWBC)",
                       style: TextStyle(color: kLight, fontSize: 18)),
@@ -351,21 +426,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                       style: TextStyle(color: Colors.white70, fontSize: 14)),
                   // <--- Increased subtitle font size
                   onTap: () {
-                    setState(() {
-                      _isNeutralCCC = false;
-                      _activePipe.wires.add(Wire(size: size,
-                          insulation: insulation,
-                          material: _selectedMaterial,
-                          isNeutral: true,
-                          isCurrentCarrying: false));
-                      _hasShownNeutralDialog = true;
-                    });
+                    _applyNeutralType(false, size, insulation);
                     Navigator.pop(ctx);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(
-                      Icons.radio_button_unchecked, color: Colors.green),
+                  leading: Icon(
+                      selected == true ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
                   title: const Text("Dedicated Neutral (2-Wire)",
                       style: TextStyle(color: kLight, fontSize: 18)),
                   // <--- Increased title font size
@@ -373,29 +440,23 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                       style: TextStyle(color: Colors.white70, fontSize: 14)),
                   // <--- Increased subtitle font size
                   onTap: () {
-                    setState(() {
-                      _isNeutralCCC = true;
-                      _activePipe.wires.add(Wire(size: size,
-                          insulation: insulation,
-                          material: _selectedMaterial,
-                          isNeutral: true,
-                          isCurrentCarrying: true));
-                      _hasShownNeutralDialog = true;
-                    });
+                    _applyNeutralType(true, size, insulation);
                     Navigator.pop(ctx);
                   },
                 ),
                 const Divider(color: Colors.white24),
                 Text( // <--- Made Text non-const to modify style
-                  "After this, use the 'CC' toggle on the stepper to change the neutral type.",
+                  "Tap CC to choose the next neutral or edit individual existing neutrals.",
                   style: TextStyle( // <--- Increased font size for this text
                       color: Colors.white70,
                       fontStyle: FontStyle.italic,
                       fontSize: 18),
                 ),
               ],
-            ),
+            )),
             actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: Colors.white))),
               TextButton(
                 child: const Text(
                     "NEC: Learn More",
@@ -488,41 +549,21 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     }
 
     // --- BOX FILL LOGIC ---
-    double conductorVolume = allWires.where((w) => !w.isGround).fold(
-        0.0, (sum, w) => sum + (ConduitDB.wireVolumes[w.size] ?? 0.0));
+    final conductorVolume = boxConductorVolume(_boxConductorEntries(_pipes));
     double clampVolume = 0;
     double supportFittingVolume = 0;
     double deviceVolume = 0;
     double groundingVolume = 0;
+    double terminalBlockVolume = 0;
 
-    // Determine the wire size to use for allowances (largest physical wire for volume)
-    Wire? largestNonGroundConductor = allWires
-        .where((w) => !w.isGround)
-        .toList()
-        .fold(
-        null, (largest, current) {
-      if (largest == null) return current;
-      final largestComparableSize = _getComparableWireSizeValue(largest.size);
-      final currentComparableSize = _getComparableWireSizeValue(current.size);
-      return currentComparableSize > largestComparableSize ? current : largest;
-    });
-
-    String? allowanceWireSize;
-    if (largestNonGroundConductor != null) {
-      allowanceWireSize = largestNonGroundConductor.size;
-    } else if (allWires.isEmpty && _selectedWireSize != null) {
-      allowanceWireSize = _selectedWireSize;
-    }
-
-    if (allowanceWireSize != null) {
-      final double? allowance = ConduitDB.wireVolumes[allowanceWireSize];
-      if (allowance != null) {
-        clampVolume = (_clampCount > 0 ? 1 : 0) * allowance; // NEC 314.16(B)(2) one or more = 1 allowance
-        supportFittingVolume = _supportFittingCount * allowance;
-        deviceVolume = _deviceCount * 2 * allowance;
-      }
-    }
-
+    // Conservative accessory basis: largest wire present until actual device
+    // and terminal connections are specified. Individual conductors use own sizes.
+    final allowance = allWires.fold<double>(0,
+      (largest, wire) => math.max(largest, ConduitDB.wireVolumes[wire.size] ?? 0));
+    clampVolume = (_clampCount > 0 ? 1 : 0) * allowance;
+    supportFittingVolume = math.min(_supportFittingCount, 2) * allowance;
+    deviceVolume = _deviceCount * 2 * allowance;
+    terminalBlockVolume = _terminalBlockCount * allowance;
     final groundWires = allWires.where((w) => w.isGround).toList();
     Wire? largestGround = groundWires.fold(null, (largest, current) {
       if (largest == null) return current;
@@ -606,7 +647,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       }
       totalBoxVolume =
           conductorVolume + clampVolume + supportFittingVolume + deviceVolume +
-              groundingVolume;
+              groundingVolume + terminalBlockVolume;
       boxFillPercent =
       totalBoxVolume.isFinite && maxBoxVolume > 0 ? (totalBoxVolume /
           maxBoxVolume) * 100 : 0.0;
@@ -854,30 +895,52 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
 
   void _addPipe() {
     setState(() {
-      _pipes.add(Pipe(size: _activePipe.size));
+      final previous = _activePipe;
+      _pipes = [..._pipes, Pipe(size: previous.size, pipeType: previous.pipeType)];
       _activePipeIndex = _pipes.length - 1;
-      // NEW: Show info bar message if a second pipe is added
-      if (_pipes.length > 1) {
-        _showPullThroughBoxInfoBar = true;
-        Future.delayed(const Duration(
-            seconds: 7), () { // Message disappears after 7 seconds
-          if (mounted && _showPullThroughBoxInfoBar) {
-            setState(() {
-              _showPullThroughBoxInfoBar = false;
-            });
-          }
-        });
-      }
+      _showPullThroughBoxInfoBar = false;
+      _voltageDropInfoMessage = null;
     });
   }
 
+  Future<void> _removeActivePipe() async {
+    if (_pipes.length <= 1) return;
+    if (_activePipe.wires.isNotEmpty) {
+      final remove = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Remove Pipe ${_activePipeIndex + 1}?'),
+          content: const Text('This also removes the wires in this pipe.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove pipe')),
+          ],
+        ),
+      );
+      if (remove != true || !mounted) return;
+    }
+    setState(() {
+      _pipes = List<Pipe>.of(_pipes)..removeAt(_activePipeIndex);
+      if (_activePipeIndex >= _pipes.length) _activePipeIndex = _pipes.length - 1;
+    });
+  }
   void _setActivePipe(int index) {
     if (index == _activePipeIndex) return;
     setState(() => _activePipeIndex = index);
   }
 
+  double _pipeSwipeDistance = 0;
+  void _switchPipeFromSwipe(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_pipeSwipeDistance.abs() < 28 && velocity.abs() < 250) return;
+    final direction = _pipeSwipeDistance.abs() >= 28 ? _pipeSwipeDistance : velocity;
+    final next = (_activePipeIndex + (direction < 0 ? 1 : -1)).clamp(0, _pipes.length - 1);
+    if (next == _activePipeIndex) return;
+    _setActivePipe(next);
+    HapticFeedback.selectionClick();
+  }
+
   void _toggleBox() async {
-    final bool wasTapOptionsStep = _currentStep == CalculatorStep.free;
 
     // NEW: Set interaction flag if in free state
     setState(() {
@@ -926,9 +989,9 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                   if (entrySide != null) pipeToUpdate.entrySide = entrySide;
                 });
               },
-              pullThroughWireCount: _pullThroughWireCount,
-              onPullThroughCountChanged: (c) =>
-                  setState(() => _pullThroughWireCount = c), // NEW
+              onConductorUsesChanged: () => setState(() {}),
+              connectionPlan: _boxConnections,
+              onFileAction: _pwFile,
             ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
@@ -936,21 +999,10 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       ),
     );
 
-    // After the box detail screen is closed, if we just finished the setup,
-    // start the timer to show the alternate "tap pipe" message.
-    if (wasTapOptionsStep) {
-      Future.delayed(const Duration(seconds: 10), () {
-        if (mounted && _currentStep == CalculatorStep.free) {
-          setState(() {
-            // _showAlternateInfoMessage = true; // REMOVED: No longer needed
-          });
-        }
-      });
-    }
   }
 
 
-  void _togglePipeUI() {
+  Future<void> _togglePipeUI() async {
     // NEW: Set interaction flag if in free state
     setState(() {
       if (_currentStep == CalculatorStep.free) {
@@ -958,7 +1010,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       }
     });
 
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 700),
         pageBuilder: (context, animation, secondaryAnimation) {
@@ -979,7 +1031,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
               void removePipeAndRefresh() {
                 if (_pipes.length <= 1) return;
 
-                _pipes.removeAt(_activePipeIndex);
+                _pipes = List<Pipe>.of(_pipes)..removeAt(_activePipeIndex);
 
                 if (_activePipeIndex >= _pipes.length) {
                   _activePipeIndex = _pipes.length - 1;
@@ -1089,9 +1141,159 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         },
       ),
     );
+    if (!mounted) return;
+    setState(() {
+      _pipeHintRevision++;
+    });
   }
 
 
+  bool _fileBusy = false;
+
+  void _commitFileDraft() {
+    final draft = _boxConnections.workingDraft;
+    if (draft == null) return;
+    for (final wire in _allWires) {
+      final choice = draft.uses[wire.id];
+      if (choice != null) { wire.boxUse = choice.use; wire.boxPartnerId = choice.partnerId; }
+    }
+    _boxConnections.system = draft.system;
+    _boxConnections.circuits = {for (final e in draft.circuits.entries) e.key: Set.of(e.value)};
+    _boxConnections.panels = Map.of(draft.panels);
+    _boxConnections.colors = Map.of(draft.colors);
+    _boxConnections.splices = [for (final g in draft.splices) Set.of(g)];
+    _boxConnections.groundBar = draft.groundBar;
+    _boxConnections.showDevices = draft.showDevices;
+    _boxConnections.deviceKinds = Map.of(draft.deviceKinds);
+    _boxConnections.deviceLinks = List.of(draft.deviceLinks);
+    _boxConnections.workingDraft = null;
+  }
+
+  PipeFillFile _captureFillFile() {
+    _commitFileDraft();
+    // Inventory can change on the main screen while Box View is closed.
+    final current = {for (final wire in _allWires) wire.id: wire};
+    for (final wire in current.values) {
+      final peer = current[wire.boxPartnerId];
+      if (wire.boxPartnerId != null && (wire.boxUse != BoxConductorUse.pullThrough || peer == null || peer.boxPartnerId != wire.id ||
+          peer.boxUse != BoxConductorUse.pullThrough || peer.size != wire.size ||
+          peer.material != wire.material || peer.insulation != wire.insulation ||
+          peer.isNeutral != wire.isNeutral || peer.isGround || wire.isGround)) {
+        wire.boxPartnerId = null;
+        if (wire.boxUse == BoxConductorUse.pullThrough) wire.boxUse = BoxConductorUse.spliceOrTermination;
+      }
+    }
+    _boxConnections.circuits.removeWhere((id, _) => !current.containsKey(id));
+    _boxConnections.panels.removeWhere((id, _) => !current.containsKey(id));
+    _boxConnections.colors.removeWhere((id, _) => !current.containsKey(id));
+    _boxConnections.splices = [for (final group in _boxConnections.splices)
+      group.where((id) => current[id]?.boxUse == BoxConductorUse.spliceOrTermination).toSet()]
+      ..removeWhere((group) => group.length < 2);
+    final pipeResults = <String, dynamic>{};
+    final deviceDraft = BoxConnectionDraft(
+      uses: {for (final w in current.values) w.id: BoxConductorChoice(w.boxUse, w.boxPartnerId)},
+      circuits: {}, splices: _boxConnections.splices, system: _boxConnections.system,
+      deviceKinds: Map.of(_boxConnections.deviceKinds), deviceLinks: List.of(_boxConnections.deviceLinks))
+      ..pruneDevices(current.keys.toSet(), current.values.where((w) => w.isGround).map((w) => w.id).toSet(), _deviceCount);
+    _boxConnections.deviceKinds = deviceDraft.deviceKinds;
+    _boxConnections.deviceLinks = deviceDraft.deviceLinks;
+    final active = _activePipeIndex;
+    try {
+      for (var i = 0; i < _pipes.length; i++) {
+        _activePipeIndex = i;
+        pipeResults[_pipes[i].id] = _calculateResults();
+      }
+    } finally { _activePipeIndex = active; }
+    return PipeFillFile.create({
+      'pipes': [for (final p in _pipes) {
+        'id': p.id, 'size': p.size, 'type': p.pipeType.name, 'pull': p.pullType.name, 'side': p.entrySide.name,
+        'wires': [for (final w in p.wires) {'id': w.id, 'size': w.size, 'insulation': w.insulation,
+          'material': w.material.name, 'role': w.isGround ? 'G' : w.isNeutral ? 'N' : 'H', 'cc': w.isCurrentCarrying,
+          'use': w.boxUse.name, 'partner': w.boxPartnerId}],
+      }],
+      'settings': {'active': _activePipeIndex, 'box': _selectedBoxSize, 'volumes': _dynamicBoxVolumes,
+        'wire': _selectedWireSize, 'material': _selectedMaterial.name, 'insulation': _selectedInsulation,
+        'mud': _selectedMudRing, 'extension': _selectedExtensionRingType, 'extensionCount': _extensionRingCount,
+        'devices': _deviceCount, 'clamps': _clampCount, 'supports': _supportFittingCount, 'terminals': _terminalBlockCount,
+        'ambient': _selectedAmbientTempKey, 'length': _length, 'voltage': _voltage, 'load': _loadAmps, 'threePhase': _isThreePhase,
+        'step': _currentStep.name, 'setup': _isInitialSetupComplete, 'neutralPrompt': _hasShownNeutralDialog, 'neutralCC': _isNeutralCCC},
+      'connections': {'system': _boxConnections.system.name, 'groundBar': _boxConnections.groundBar,
+        'showInterior': _boxConnections.showInterior, 'circuits': {for (final e in _boxConnections.circuits.entries) e.key: e.value.toList()},
+        'panels': _boxConnections.panels, 'colors': _boxConnections.colors,
+        'splices': _boxConnections.splices.map((g) => g.toList()).toList(),
+        'showDevices': _boxConnections.showDevices,
+        'deviceKinds': {for (final e in _boxConnections.deviceKinds.entries) e.key.toString(): e.value.name},
+        'deviceLinks': _boxConnections.deviceLinks.map((link) => link.toJson()).toList()},
+      'results': _calculateResults(), 'pipeResults': pipeResults,
+    });
+  }
+
+  void _restoreFillFile(PipeFillFile file) {
+    final d = file.data, s = d['settings'] as Map, c = d['connections'] as Map;
+    _pipes = [for (final p in d['pipes']) Pipe(id: p['id'], size: p['size'],
+      pipeType: PipeType.values.byName(p['type']), pullType: PullType.values.byName(p['pull']),
+      entrySide: EntrySide.values.byName(p['side']))..wires = [for (final w in p['wires'])
+        Wire(id: w['id'], size: w['size'], insulation: w['insulation'], material: ConductorMaterial.values.byName(w['material']),
+          isGround: w['role'] == 'G', isNeutral: w['role'] == 'N', isCurrentCarrying: w['cc'])
+          ..boxUse = BoxConductorUse.values.byName(w['use'])..boxPartnerId = w['partner']]];
+    _activePipeIndex = s['active']; _selectedBoxSize = s['box'];
+    _dynamicBoxVolumes = (s['volumes'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));
+    _selectedWireSize = s['wire']; _selectedMaterial = ConductorMaterial.values.byName(s['material']); _selectedInsulation = s['insulation'];
+    _selectedMudRing = s['mud']; _selectedExtensionRingType = s['extension']; _extensionRingCount = s['extensionCount'];
+    _deviceCount = s['devices']; _clampCount = s['clamps']; _supportFittingCount = s['supports']; _terminalBlockCount = s['terminals'];
+    _selectedAmbientTempKey = s['ambient']; _length = (s['length'] as num).toDouble(); _voltage = (s['voltage'] as num).toDouble();
+    _loadAmps = (s['load'] as num).toDouble(); _isThreePhase = s['threePhase']; _currentStep = CalculatorStep.values.byName(s['step']);
+    _isInitialSetupComplete = s['setup']; _hasShownNeutralDialog = s['neutralPrompt']; _isNeutralCCC = s['neutralCC'];
+    _hasInteractedWithPipeOrBoxInFreeState = true;
+    _boxConnections.clear(); _boxConnections.system = CircuitColorSystem.values.byName(c['system']);
+    _boxConnections.groundBar = c['groundBar']; _boxConnections.showInterior = c['showInterior'];
+    _boxConnections.circuits = (c['circuits'] as Map).map((k, v) => MapEntry(k as String, (v as List).cast<int>().toSet()));
+    _boxConnections.panels = Map<String, String>.from(c['panels']); _boxConnections.colors = Map<String, int>.from(c['colors']);
+    _boxConnections.splices = [for (final group in c['splices']) (group as List).cast<String>().toSet()];
+    _boxConnections.showDevices = c['showDevices'];
+    _boxConnections.deviceKinds = (c['deviceKinds'] as Map).map((k, v) => MapEntry(int.parse(k), BoxDeviceKind.values.byName(v)));
+    _boxConnections.deviceLinks = [for (final link in c['deviceLinks']) BoxDeviceLink.fromJson(link)];
+  }
+
+  Future<void> _pwFile(PwFileAction action, [Uint8List? diagram]) async {
+    if (_fileBusy) return;
+    _fileBusy = true;
+    try {
+      if (action == PwFileAction.open) {
+        final text = await AppShare.openFile();
+        if (text != null && mounted) await openPipeFillProject(context, PipeFillFile.decode(text));
+      } else if (action == PwFileAction.recall) {
+        final files = await PipeFillStore.load();
+        if (!mounted) return;
+        final file = await showDialog<PipeFillFile>(context: context, builder: (dialog) => SimpleDialog(
+          title: const Text('Saved Pipe & Box Fill'), children: [
+            if (files.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('No saved files yet.')),
+            for (final file in files) SimpleDialogOption(onPressed: () => Navigator.pop(dialog, file),
+              child: Text('${file.label}\n${file.created.toLocal().toString().split('.').first}')),
+          ]));
+        if (file != null && mounted) await openPipeFillProject(context, file);
+      } else {
+        final file = _captureFillFile();
+        if (mounted) setState(() {});
+        if (action == PwFileAction.share) {
+          await AppShare.file(filename: file.filename, contents: file.encode());
+        } else if (action == PwFileAction.save) {
+          await PipeFillStore.save(file);
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pipe & Box Fill saved on this device.')));
+        } else {
+          final bytes = await buildPwReport('Pipe & Box Fill', pipeFillReportSections(file),
+            subtitle: 'Prepared ${file.created.toLocal().toString().split('.').first}', diagram: diagram);
+          if (!mounted) return;
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PwPdfPreview(bytes: bytes, filename: 'pipe-box-fill.pdf')));
+        }
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is FormatException ? error.message : 'Could not save, open or export this file. Please try again.';
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(title: const Text('PW Files'), content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('OK'))]));
+    } finally { _fileBusy = false; }
+  }
   void _reset() {
     setState(() {
       _pipes = [Pipe()];
@@ -1108,6 +1310,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       _hasInteractedWithPipeOrBoxInFreeState =
       false; // NEW: Reset interaction flag
       _deviceCount = 0;
+      _boxConnections.clear();
       _clampCount = 0;
       _supportFittingCount = 0;
       _terminalBlockCount = 0; // NEW: Reset terminal block count
@@ -1121,9 +1324,9 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       _isDeratingExpanded = true;
       _isVoltageDropExpanded = false;
       _voltageDropInfoMessage = null;
-      _voltageScrollController.jumpToItem(0);
-      _lengthScrollController.jumpToItem(0);
-      _loadScrollController.jumpToItem(0);
+      if (_voltageScrollController.hasClients) _voltageScrollController.jumpToItem(_voltageOptions.indexOf(120));
+      if (_lengthScrollController.hasClients) _lengthScrollController.jumpToItem(0);
+      if (_loadScrollController.hasClients) _loadScrollController.jumpToItem(0);
     });
   }
 
@@ -1459,7 +1662,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                           bullet('View all conductors currently contributing to box fill.'),
                           bullet('Define pull types.'),
                           bullet('Perform junction box sizing for #4 AWG and larger conductors.'),
-                          bullet('After adding multiple pipes, the Pull-Through Wires stepper becomes available.'),
+                          bullet('Use Add/Edit beside Pull-through wires for the same continuous wire in two pipes. Show tips contains long-loop options and counting guidance.'),
                         ],
                       ),
 
@@ -1710,12 +1913,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         appBar: AppBar(
           backgroundColor: const Color(0xFF1F1F1F),
           foregroundColor: kLight,
-          leadingWidth: 110,
+          leadingWidth: 150,
           leading: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.home),
+                icon: Icon(widget.initialFile == null ? Icons.home : Icons.arrow_back),
                 onPressed: () {
+                  if (widget.initialFile != null) { Navigator.pop(context); return; }
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (context) => const MainMenuScreen()),
@@ -1730,10 +1934,11 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                   _reset();
                 },
               ),
+              PwFileButton(key: const ValueKey('pipe-fill-pw'), onSelected: (action) => _pwFile(action)),
             ],
           ),
-          title: const Text('Pipe and Box Fill',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Pipe and Box Fill',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
           centerTitle: true,
           elevation: 0.5,
           actions: [
@@ -2074,7 +2279,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                     : null,
                 onRemove: () {
                   HapticFeedback.lightImpact();
-                  _removeLastWireOfType('G_rounded');
+                  _removeLastWireOfType('Ground');
                 },
               ),
             ),
@@ -2090,23 +2295,24 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     if (!_hasShownNeutralDialog) return const SizedBox.shrink();
 
     return GestureDetector(
-      onTap: _toggleNeutralCCC,
+      key: const ValueKey('neutral-cc-button'),
+      onTap: _editNeutralType,
       behavior: HitTestBehavior.translucent,
       child: Padding(
         padding: const EdgeInsets.all(12), // big invisible hit target
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.0),
           decoration: BoxDecoration(
-            color: _isNeutralCCC ? kRed : Colors.transparent,
+            color: _activeNeutralCCC ? kRed : Colors.transparent,
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: _isNeutralCCC ? kRed : Colors.white.withAlpha(128),
+              color: _activeNeutralCCC ? kRed : Colors.white.withAlpha(128),
             ),
           ),
           child: Text(
             "CC",
             style: TextStyle(
-              color: _isNeutralCCC ? kLight : Colors.white.withAlpha(128),
+              color: _activeNeutralCCC ? kLight : Colors.white.withAlpha(128),
               fontSize: 12,
               fontWeight: FontWeight.bold,
             ),
@@ -2119,36 +2325,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   // 3) Wrapper that pins CC in the "pocket" between Reset and the steppers.
   // IMPORTANT: This Stack wraps BOTH reset and steppers so the CC is inside hit-test bounds.
   Widget _buildResetAndSteppersWithCcOverlay() {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildWireSteppers(),
-          ],
-        ),
-
-        // CC overlay: anchor to the CENTER of the steppers area, then nudge left
-        Positioned(
-          bottom: _ccBadgeBottomOffset,
-          left: 48,
-          right: 0,
-          child: IgnorePointer(
-            ignoring: !_hasShownNeutralDialog,
-            child: Opacity(
-              opacity: _hasShownNeutralDialog ? 1.0 : 0.0,
-              child: Transform.translate(
-                offset: Offset(_ccBadgeLeftOffset, 0),
-                child: Center(child: _buildCcToggle()),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+    // The badge lives inside the footer's hit-test bounds, directly above N.
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_hasShownNeutralDialog) SizedBox(height: 44,
+        child: Center(child: _buildCcToggle())),
+      _buildWireSteppers(),
+    ]);
   }
-
   Widget _buildVisualsColumn(Map<String, dynamic> results) {
     return Expanded(
       child: LayoutBuilder(
@@ -2156,12 +2339,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
           final double maxH = constraints.maxHeight;
           final double topOffset = _visualsTopOffset > 0 ? _visualsTopOffset : 0;
           final double availH = (maxH - topOffset - _visualsGap - 20.0).clamp(0.0, maxH);
+          final double widthLimit = (constraints.maxWidth - 16).clamp(96.0, _pipeCircleSize);
           final double pipeSize = maxH > 0
-              ? (availH / 2.2).clamp(50.0, _pipeCircleSize)
-              : _pipeCircleSize;
+              ? (availH / 2.2 * 1.2).clamp(96.0, widthLimit)
+              : widthLimit;
           final double boxSize = pipeSize * (_boxSquareSize / _pipeCircleSize);
 
-          return Padding(
+          return SingleChildScrollView(child: Padding(
             padding: EdgeInsets.only(top: topOffset),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -2173,7 +2357,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 ),
               ],
             ),
-          );
+          ));
         },
       ),
     );
@@ -2196,7 +2380,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     final bool shouldGlowPipe = _currentStep == CalculatorStep.free &&
         !_hasInteractedWithPipeOrBoxInFreeState && canPipeGlowMeaningfully;
 
-    final double innerDim = (size - 10.0).clamp(110.0, 170.0);
+    final double innerDim = (size - 10.0).clamp(80.0, 194.0);
 
     final pipeContent = Container(
       width: innerDim,
@@ -2226,7 +2410,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                   textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.w700,
                       color: isConduitViolation ? kRed : kLight,
-                      fontSize: 16),
+                      fontSize: size < 140 ? 13 : 16),
                 ),
                 if (isReady && showMaxWires && maxWires > 0) ...[
                   const SizedBox(height: 4),
@@ -2242,10 +2426,18 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       ),
     );
 
+    final visualWidth = size < 96 ? 96.0 : size;
     return SizedBox(
-      width: size,
+      width: visualWidth,
       height: size,
-      child: GestureDetector(
+      child: Stack(
+        children: [
+        Positioned(top: 0, left: (visualWidth - size) / 2,
+          width: size, height: size, child: GestureDetector(
+        key: const ValueKey('main-pipe-switch'),
+        onVerticalDragStart: _pipes.length > 1 ? (_) => _pipeSwipeDistance = 0 : null,
+        onVerticalDragUpdate: _pipes.length > 1 ? (details) => _pipeSwipeDistance += details.delta.dy : null,
+        onVerticalDragEnd: _pipes.length > 1 ? _switchPipeFromSwipe : null,
         onTap: () {
           HapticFeedback.mediumImpact();
           _togglePipeUI();
@@ -2285,7 +2477,47 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
 
           ),
         ),
+      )),
+        if (_pipes.length > 1) ...[
+          Positioned(top: 2, left: 0, right: 0,
+            child: IgnorePointer(child: Icon(Icons.keyboard_arrow_up_rounded,
+              key: const ValueKey('main-pipe-swipe-up'), size: 24,
+              color: _activePipeIndex < _pipes.length - 1 ? Colors.white70 : Colors.white24))),
+          Positioned(bottom: 2, left: 0, right: 0,
+            child: IgnorePointer(child: Icon(Icons.keyboard_arrow_down_rounded,
+              key: const ValueKey('main-pipe-swipe-down'), size: 24,
+              color: _activePipeIndex > 0 ? Colors.white70 : Colors.white24))),
+        ],
+        if (_activePipe.size != null) ...[
+          Positioned(left: 0, top: size / 2 - 22, child: _mainPipeButton(
+            key: const ValueKey('main-pipe-remove'),
+            icon: Icons.remove, label: 'Remove current pipe',
+            onTap: _pipes.length > 1 ? _removeActivePipe : null,
+          )),
+          Positioned(right: 0, top: size / 2 - 22, child: _mainPipeButton(
+            key: const ValueKey('main-pipe-add'),
+            icon: Icons.add, label: 'Add pipe to current box', onTap: _addPipe,
+          )),
+        ],
+        ],
       ),
+    );
+  }
+
+  Widget _mainPipeButton({required Key key, required IconData icon,
+    required String label, required VoidCallback? onTap}) {
+    return Semantics(
+      button: true, enabled: onTap != null, label: label,
+      child: Tooltip(message: label, child: GestureDetector(
+        key: key, behavior: HitTestBehavior.opaque, onTap: onTap,
+        child: SizedBox(width: 44, height: 44, child: Center(
+          child: Container(width: 23, height: 23,
+            decoration: BoxDecoration(shape: BoxShape.circle,
+              color: Colors.transparent,
+              border: Border.all(color: onTap == null ? Colors.white24 : Colors.white70, width: 1)),
+            child: Icon(icon, color: onTap == null ? Colors.white24 : Colors.white, size: 18)),
+        )),
+      )),
     );
   }
 
@@ -2294,13 +2526,10 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     final double boxFill = results['boxFillPercent'] ?? 0.0;
     final bool isBoxViolation = results['isBoxFillViolation'] ?? false;
     final int maxBoxWires = results['maxBoxWires'] ?? 0;
-    final bool isBoxWarning = boxFill > 90.0 && !isBoxViolation;
 
     final Color boxStatusColor = !isReady || _selectedBoxSize == null
         ? Colors.grey
-        : (isBoxViolation
-        ? kRed
-        : (isBoxWarning ? Colors.yellow : Colors.green));
+        : (isBoxViolation ? kRed : boxFillStatusColor(boxFill));
 
     final int boxWireAllowanceCount = results['boxWireAllowanceCount'] ?? 0;
     final wireTypes = _allWires.map((w) => '${w.size}-${w.insulation}').toSet();
@@ -2311,7 +2540,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     final bool shouldGlowBox = _currentStep == CalculatorStep.free &&
         !_hasInteractedWithPipeOrBoxInFreeState && canBoxGlowMeaningfully;
 
-    final double dim = (size - 10.0).clamp(110.0, 170.0);
+    final double dim = (size - 10.0).clamp(80.0, 182.0);
 
     final boxContent = SizedBox(
       width: dim,
@@ -2430,8 +2659,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     String text = "";
     if (_voltageDropInfoMessage != null) {
       text = _voltageDropInfoMessage!;
+    } else if (_activePipe.wires.isEmpty && _pipes.length > 1) {
+      text = '${_activePipe.size}" ${_activePipe.pipeType.name.toUpperCase()} feeds '
+          '${_selectedBoxSize == null ? 'the current box' : 'the $_selectedBoxSize box'}. '
+          'Change Wire Size or '
+          'Insulation if needed. Tap the pipe to review its wire sizes in Pipe Dashboard.';
     } else if (_showPullThroughBoxInfoBar) {
-      text = "Tap the Box to add Pull-Through Wires!";
+      text = "Tap the Box to review conductor use / splices.";
     } else {
       switch (_currentStep) {
         case CalculatorStep.pipe:
@@ -2453,49 +2687,23 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
           text = "Add Wires to See Calculations";
           break;
         case CalculatorStep.free:
-          text = "Tap Pipe or Box for more options";
+          text = "Change Wire Size to add another size. Tap the pipe to review its wire sizes, or the box for options.";
           break;
       }
     }
 
-    return FadeTransition(
-      opacity: _infoBarAnimationController.drive(CurveTween(curve: const Interval(0.0, 0.5))), // Fade in early
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(-0.08, 0), // Slightly longer slide distance
-          end: Offset.zero,
-        ).animate(_infoBarAnimation),
-        child: AnimatedBuilder(
-          animation: _infoBarBorderColorAnimation,
-          builder: (context, child) {
-            return Container(
-              height: 53,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFF2C3030),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: _infoBarBorderColorAnimation.value ?? kSilver.withAlpha(180),
-                  width: _infoBarBorderColorAnimation.value == kLight ? 1.5 : 1.0, // Slight thicken during flash
-                ),
-              ),
-              child: child,
-            );
-          },
-          child: Center(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: kLight,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    final hint = _activePipe.wires.isEmpty && _pipes.length > 1
+        ? 'Pipe ${_activePipeIndex + 1} is ready. Add wires with H / N / G below.'
+        : _currentStep == CalculatorStep.free || _currentStep == CalculatorStep.boxSetup
+          ? 'Add wires below. Tap the pipe or box for options.' : text;
+    return CollapsibleTipsBar(key: ValueKey('pipe-hint-${_activePipe.id}-$_pipeHintRevision'),
+      text: _pipes.length > 1 ? '$text\n\nSwipe up on the pipe for the next pipe, or down for the previous one. H / N / G edits the displayed pipe.' : text,
+      summary: _pipes.length > 1
+        ? (_activePipe.wires.isEmpty
+          ? 'Pipe ${_activePipeIndex + 1} is ready. Swipe pipe up/down to switch; add wires below.'
+          : 'Swipe pipe up/down to switch. Tap pipe or box for options.')
+        : hint, large: true);
+
   }
 
   Widget _buildDeratingData(Map<String, dynamic> results) {
@@ -2514,10 +2722,14 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         .where((w) => w.isCurrentCarrying)
         .isNotEmpty;
 
+    if (_isVoltageDropExpanded) {
+      return _buildVoltageDropPanel(voltageDrop, voltageDropPercent, isVoltageDropViolation);
+    }
     return Expanded(
       child: Padding(
         padding: EdgeInsets.only(top: _deratingCardTopOffset > 0 ? _deratingCardTopOffset : 0),
         child: Container(
+          key: const ValueKey('derating-panel'),
           margin: const EdgeInsets.fromLTRB(4, 2, 4, 6),
           padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 6.0),
           decoration: BoxDecoration(
@@ -2543,9 +2755,9 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
+                    Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Row(
                       children: [
-                        Text("Derating", style: Theme
+                        Text("DERATING", style: Theme
                             .of(context)
                             .textTheme
                             .titleLarge
@@ -2559,7 +2771,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                           size: 24,
                         ),
                       ],
-                    ),
+                    ))),
                   ],
                 ),
               ),
@@ -2664,13 +2876,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
+                    Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Row(
                       children: [
-                        Text("Voltage Drop", style: Theme
+                        Text("VOLTAGE DROP", style: Theme
                             .of(context)
                             .textTheme
                             .titleLarge
-                            ?.copyWith(color: kLight, fontWeight: FontWeight.bold, fontSize: 18)),
+                            ?.copyWith(color: kLight, fontWeight: FontWeight.bold, fontSize: 20)),
                         const SizedBox(width: 2),
                         Icon(
                           _isVoltageDropExpanded
@@ -2680,7 +2892,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                           size: 24,
                         ),
                       ],
-                    ),
+                    ))),
                     GestureDetector(
                       onTap: () {
                         HapticFeedback.lightImpact();
@@ -2719,42 +2931,6 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                   maxLines: 1,
                 ),
               ),
-              if (_isVoltageDropExpanded) ...[
-                const SizedBox(height: 12),
-                _buildInlineDial(
-                  label: "Voltage",
-                  unit: "Volts",
-                  controller: _voltageScrollController,
-                  items: ["120", "208", "240", "277", "480"],
-                  onChanged: (val) {
-                    final list = [120.0, 208.0, 240.0, 277.0, 480.0];
-                    setState(() => _voltage = list[val]);
-                    _showVoltageDropScrollHint();
-                  },
-                ),
-                const SizedBox(height: 10),
-                _buildInlineDial(
-                  label: "Length",
-                  unit: "ft",
-                  controller: _lengthScrollController,
-                  items: List.generate(101, (i) => (i * 5).toString()),
-                  onChanged: (val) {
-                    setState(() => _length = val.toDouble() * 5);
-                    _showVoltageDropScrollHint();
-                  },
-                ),
-                const SizedBox(height: 10),
-                _buildInlineDial(
-                  label: "Load",
-                  unit: "Amps",
-                  controller: _loadScrollController,
-                  items: List.generate(201, (i) => i == 0 ? "Auto" : i.toString()),
-                  onChanged: (val) {
-                    setState(() => _loadAmps = val.toDouble());
-                    _showVoltageDropScrollHint();
-                  },
-                ),
-              ],
               const SizedBox(height: 4),
             ],
           ),
@@ -2764,79 +2940,67 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   );
   }
 
-  Widget _buildInlineDial({
-    required String label,
-    required String unit,
-    required FixedExtentScrollController controller,
-    required List<String> items,
-    required ValueChanged<int> onChanged,
-  }) {
-    return GestureDetector(
-      onTap: _showVoltageDropScrollHint,
-      child: Container(
-        height: 68,
-        decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white24, width: 1.2),
-        ),
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: SizedBox(
-                width: 45,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
-                    Text(unit, style: const TextStyle(color: Colors.white54, fontSize: 10)),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListWheelScrollView.useDelegate(
-                controller: controller,
-                itemExtent: 28,
-                perspective: 0.008,
-                diameterRatio: 1.0,
-                physics: const FixedExtentScrollPhysics(),
-                onSelectedItemChanged: (index) {
-                  HapticFeedback.selectionClick();
-                  onChanged(index);
-                },
-                childDelegate: ListWheelChildBuilderDelegate(
-                  childCount: items.length,
-                  builder: (context, index) {
-                    return Center(
-                      child: Text(
-                        items[index],
-                        style: const TextStyle(color: kLight, fontSize: 18, fontWeight: FontWeight.w900),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.arrow_drop_up, color: Colors.white, size: 16),
-                  Icon(Icons.arrow_drop_down, color: Colors.white, size: 16),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Widget _buildVoltageDropPanel(double drop, double percent, bool violation) {
+    Widget header(String text, VoidCallback onTap) => SizedBox(height: 28,
+      child: InkWell(onTap: onTap, child: Row(children: [
+        Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+          child: Text(text, style: const TextStyle(color: Colors.white,
+            fontSize: 17, fontWeight: FontWeight.w900)))),
+        Icon(text == 'DERATING' ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+          color: Colors.white, size: 20),
+      ])));
+    return Expanded(child: Container(
+      key: const ValueKey('voltage-drop-panel'),
+      margin: const EdgeInsets.fromLTRB(4, 2, 4, 6), padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: const Color.fromRGBO(0, 0, 0, .75),
+        borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.white54)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        header('DERATING', () => setState(() {
+          _isVoltageDropExpanded = false; _isDeratingExpanded = true;
+        })),
+        const Divider(color: Colors.white38, height: 6),
+        Row(children: [
+          Expanded(child: header('VOLTAGE DROP', () => setState(() => _isVoltageDropExpanded = false))),
+          const SizedBox(width: 3),
+          InkWell(onTap: () => setState(() => _isThreePhase = !_isThreePhase),
+            child: Container(width: 28, height: 28, alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                color: _isThreePhase ? const Color(0xFFE53935) : Colors.grey[850],
+                border: Border.all(color: Colors.white54)),
+              child: Text(_isThreePhase ? '3Ø' : '1Ø',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)))),
+        ]),
+        SizedBox(height: 32, child: Row(children: [
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+            child: Text('${drop.toStringAsFixed(1)}V (${percent.toStringAsFixed(1)}%)',
+              style: TextStyle(color: violation ? kRed : Colors.green,
+                fontSize: 18, fontWeight: FontWeight.bold)))),
+          const SizedBox(width: 4),
+          const Row(key: ValueKey('voltage-drop-swipe-cue'), mainAxisSize: MainAxisSize.min,
+            children: [Text('Swipe', style: TextStyle(color: Colors.white, fontSize: 14)),
+              SizedBox(width: 3), Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.expand_less, color: Colors.white, size: 12),
+                Icon(Icons.expand_more, color: Colors.white, size: 12),
+              ])]),
+        ])),
+        const SizedBox(height: 4),
+        Flexible(child: VoltageDropDial(label: 'Voltage', unit: 'Volts',
+          controller: _voltageScrollController, items: _voltageOptions.map((v) => '${v.round()}').toList(),
+          onChanged: (i) { setState(() => _voltage = _voltageOptions[i]); _showVoltageDropScrollHint(); })),
+        const SizedBox(height: 4),
+        Flexible(child: VoltageDropDial(label: 'Length', unit: 'ft',
+          longRangeFling: true,
+          controller: _lengthScrollController, items: _lengthOptions.map((value) => value == value.roundToDouble() ? '${value.round()}' : '$value').toList(),
+          onChanged: (i) { setState(() => _length = _lengthOptions[i]); _showVoltageDropScrollHint(); })),
+        const SizedBox(height: 4),
+        Flexible(child: VoltageDropDial(label: 'Load', unit: 'Amps',
+          longRangeFling: true,
+          controller: _loadScrollController, items: _loadOptions.map((value) => value == 0 ? 'Auto' : value == value.roundToDouble() ? '${value.round()}' : '$value').toList(),
+          onChanged: (i) { setState(() => _loadAmps = _loadOptions[i]); _showVoltageDropScrollHint(); })),
+      ]),
+    ));
   }
 }
-
 class _PipeUIDetailView extends StatefulWidget {
   final List<Pipe> pipes;
   final int activePipeIndex;
@@ -2877,22 +3041,22 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
   bool _hasViewedInfo = false;
 
   // --- VERTICAL POSITIONING CONTROLS ---
-  // Adjust these numbers to move groups up and down within the circle.
+  // Matched to the accepted June 29 phone screenshot (November 24 review).
   
   // 1. PUSH ALL GROUPS DOWN: Increase to move everything away from the top arc.
-  final double _pushEverythingDownFactor = 0.24;
+  final double _pushEverythingDownFactor = 0.25;
 
   // 2. TOP SECTION GAP: Space between the Pipe Info and the Top Line.
-  final double _gapInsideTopSection = 8.0;
+  final double _gapInsideTopSection = 10.0;
 
   // 3. MIDDLE GAP: Space between the Top Line and the Wire Summary wheel.
-  final double _gapAboveMiddleSection = 8.0;
+  final double _gapAboveMiddleSection = 10.0;
 
   // 4. BOTTOM GAP: Space between the Summary wheel and the Bottom Line.
-  final double _gapAboveBottomSection = 25.0;
+  final double _gapAboveBottomSection = 30.0;
 
   // 5. FOOTER GAP: Space between the Bottom Line and the Conduit Fill text.
-  final double _gapInsideBottomSection = 16.0;
+  final double _gapInsideBottomSection = 24.0;
   // -------------------------------------
 
   final PageController _wireSummaryPageController = PageController(
@@ -2967,7 +3131,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('• ', style: bodyStyle),
-                    Expanded(child: Text("Add or remove wires from the current selection.", style: bodyStyle)),
+                    Expanded(child: Text("Review wire sizes and adjust existing quantities here. To start wiring an empty pipe, return to the main dashboard and choose Wire Size and Insulation.", style: bodyStyle)),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -3428,7 +3592,9 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
                   // --- GROUP C: BOTTOM SECTION (Bottom Line + Fill Results) ---
                   _buildDivider(),
                   SizedBox(height: _gapInsideBottomSection),
-                  Row(
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Padding(
@@ -3456,6 +3622,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
                       ),
                     ],
                   ),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     "${fillPercent.toStringAsFixed(1)}%",
@@ -3470,10 +3637,11 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
         Padding(
           padding: const EdgeInsets.only(bottom: 32.0),
           child: SizedBox(
-            width: 200,
+            key: const ValueKey('pipe-dashboard-return'),
+            width: double.infinity,
             child: _StyledButton(
               onPressed: () => Navigator.of(context).pop(),
-              label: "Done",
+              label: _activePipe.wires.isEmpty ? 'Add wires on main dashboard' : 'Back to main dashboard',
             ),
           ),
         ),
@@ -3493,48 +3661,43 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
       infoText += " to $boxSize (Box Fill: ${boxFill.toStringAsFixed(1)}%)";
     }
 
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        FittedBox(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _buildSummaryButton(
-                icon: Icons.remove,
-                onTap: widget.pipes.length > 1 ? widget.onRemovePipe : null,
-              ),
-
-              const SizedBox(width: 8),
-
-              _buildSummaryButton(
-                icon: Icons.add,
-                onTap: widget.onAddPipe,
-              ),
-
-              const SizedBox(width: 12),
-
-              SizedBox(width: 140, child: _buildPipeSelectorDropdown()),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          infoText,
-          style: const TextStyle(color: Colors.white70, fontSize: 18),
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
+    // Visuals and hit regions must share the FittedBox coordinate space.
+    // Screen-level overlays drift when this row is scaled on a phone.
+    return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      FittedBox(child: SizedBox(width: 220, height: 44, child: Stack(children: [
+        Positioned(top: 0, left: 0, child: Row(children: [
+          _buildSummaryButton(icon: Icons.remove,
+            onTap: widget.pipes.length > 1 ? widget.onRemovePipe : null,
+            key: const ValueKey('pipe-dashboard-remove')),
+          const SizedBox(width: 8),
+          _buildSummaryButton(icon: Icons.add, onTap: widget.onAddPipe,
+            key: const ValueKey('pipe-dashboard-add')),
+          const SizedBox(width: 12),
+          SizedBox(width: 140, child: _buildPipeSelectorDropdown()),
+        ])),
+        Positioned(top: 0, left: 0, child: GestureDetector(
+          key: const ValueKey('pipe-dashboard-remove-target'),
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.pipes.length > 1 ? widget.onRemovePipe : null,
+          child: const SizedBox(width: 34, height: 44))),
+        Positioned(top: 0, left: 34, child: GestureDetector(
+          key: const ValueKey('pipe-dashboard-add-target'),
+          behavior: HitTestBehavior.opaque, onTap: widget.onAddPipe,
+          child: const SizedBox(width: 38, height: 44))),
+      ]))),
+      const SizedBox(height: 6),
+      Text(infoText, style: const TextStyle(color: Colors.white70, fontSize: 18), textAlign: TextAlign.center),
+    ]);
   }
-
   Widget _buildSummaryButton({
     required IconData icon,
+    Key? key,
     required VoidCallback? onTap,
   }) {
     final bool isEnabled = onTap != null;
     return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
       onTap: isEnabled ? onTap : null,
       child: Opacity(
         opacity: isEnabled ? 1.0 : 0.35,
@@ -3914,6 +4077,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
 }
 
 class _BoxUIDetailView extends StatefulWidget {
+  final Future<void> Function(PwFileAction, Uint8List?)? onFileAction;
   final Map<String, dynamic> results;
   final int deviceCount;
   final int clampCount;
@@ -3934,10 +4098,11 @@ class _BoxUIDetailView extends StatefulWidget {
   final Function(String pipeId, PullType pullType, EntrySide? entrySide) onPullTypeChanged; // Updated signature
   final int terminalBlockCount; // NEW
   final ValueChanged<int> onTerminalBlockCountChanged; // NEW
-  final int pullThroughWireCount; // NEW
-  final ValueChanged<int> onPullThroughCountChanged; // NEW
+  final VoidCallback onConductorUsesChanged;
+  final BoxConnectionPlan connectionPlan;
   const _BoxUIDetailView({
     super.key,
+    this.onFileAction,
     required this.results,
     required this.deviceCount,
     required this.clampCount,
@@ -3957,8 +4122,8 @@ class _BoxUIDetailView extends StatefulWidget {
     required this.onPullTypeChanged,
     required this.terminalBlockCount, // NEW
     required this.onTerminalBlockCountChanged, // NEW
-    required this.pullThroughWireCount, // NEW
-    required this.onPullThroughCountChanged, // NEW
+    required this.onConductorUsesChanged,
+    required this.connectionPlan,
   });
 
   @override
@@ -3966,13 +4131,60 @@ class _BoxUIDetailView extends StatefulWidget {
 }
 
 class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
+  late bool _showBoxInterior = widget.connectionPlan.showInterior;
+  final _boxWorkspace = BoxWorkspaceController();
+
+  @override
+  void dispose() {
+    _boxWorkspace.guidance.dispose();
+    super.dispose();
+  }
+
+  void _saveBoxConnections(BoxConnectionDraft draft) {
+    setState(() {
+      for (final wire in widget.allWires.where((wire) => !wire.isGround)) {
+        final choice = draft.uses[wire.id];
+        if (choice == null) continue;
+        wire.boxUse = choice.use;
+        wire.boxPartnerId = choice.partnerId;
+      }
+      final continuous = widget.allWires.where((wire) =>
+        wire.boxUse != BoxConductorUse.spliceOrTermination).map((wire) => wire.id).toSet();
+      widget.connectionPlan.splices = [for (final group in widget.connectionPlan.splices)
+        group.difference(continuous)]..removeWhere((group) => group.length < 2);
+    });
+    widget.onConductorUsesChanged();
+  }
+
+  Future<void> _editConductorUses({bool pullThroughOnly = false, String? focusPipeId}) async {
+    final choices = await showDialog<Map<String, BoxConductorChoice>>(
+      context: context,
+      builder: (_) => BoxConductorUsesDialog(entries: _boxConductorEntries(widget.pipes),
+        pullThroughOnly: pullThroughOnly, focusPipeId: focusPipeId),
+    );
+    if (!mounted || choices == null) return;
+    setState(() {
+      widget.connectionPlan.workingDraft?.uses.addAll(choices);
+      for (final wire in widget.allWires.where((wire) => !wire.isGround)) {
+        final choice = choices[wire.id];
+        if (choice == null) continue;
+        wire.boxUse = choice.use;
+        wire.boxPartnerId = choice.partnerId;
+      }
+      final continuous = widget.allWires.where((wire) =>
+        wire.boxUse != BoxConductorUse.spliceOrTermination).map((wire) => wire.id).toSet();
+      widget.connectionPlan.splices = [for (final group in widget.connectionPlan.splices)
+        group.difference(continuous)]..removeWhere((group) => group.length < 2);
+    });
+    widget.onConductorUsesChanged();
+  }
+
   late int _deviceCount;
   late int _clampCount;
   late int _supportFittingCount;
   String? _selectedMudRing;
   String? _selectedExtensionRingType; // Updated
   late int _extensionRingCount; // Updated
-  late int _pullThroughWireCountLocal; // NEW
   late int _terminalBlockCountLocal; // NEW
   // --- NEW: State for Expansion Tiles ---
   late bool _isVolumeDetailsExpanded; // Renamed from _isDetailedVolumeExpanded
@@ -4021,7 +4233,6 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
     _selectedMudRing = widget.selectedMudRing;
     _selectedExtensionRingType = widget.selectedExtensionRingType; // Updated
     _extensionRingCount = widget.extensionRingCount; // Updated
-    _pullThroughWireCountLocal = widget.pullThroughWireCount;
     _terminalBlockCountLocal =
         widget.terminalBlockCount; // NEW: Initialize local terminal block count
     // --- NEW: Initialize Expansion States based on wire size AND box size ---
@@ -4044,7 +4255,6 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
     _selectedMudRing = widget.selectedMudRing;
     _selectedExtensionRingType = widget.selectedExtensionRingType;
     _extensionRingCount = widget.extensionRingCount;
-    _pullThroughWireCountLocal = widget.pullThroughWireCount;
     _terminalBlockCountLocal =
         widget.terminalBlockCount; // NEW: Update local terminal block count
 
@@ -4289,37 +4499,19 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
         .where((w) => !w.isGround)
         .length;
 
-    // Determine the allowance volume per non-ground wire based on the largest non-ground conductor
-    Wire? largestNonGroundConductor = allWires
-        .where((w) => !w.isGround)
-        .toList()
-        .fold(
-        null,
-            (largest, current) {
-          if (largest == null) return current;
-          final largestSize = int.tryParse(
-              largest.size.replaceAll(RegExp(r' AWG| KCMIL'), '')) ??
-              0;
-          final currentSize = int.tryParse(
-              current.size.replaceAll(RegExp(r' AWG| KCMIL'), '')) ??
-              0;
-          return currentSize < largestSize ? current : largest;
-        });
-
-    double allowanceVolumePerWire = 0;
-    if (largestNonGroundConductor != null) {
-      allowanceVolumePerWire =
-          ConduitDB.wireVolumes[largestNonGroundConductor.size] ?? 0.0;
-    }
-
-    // Calculate conductor volume: only "spliced/device" wires contribute 1 allowance.
-    // "Pull-through" wires (up to the total non-ground wires) contribute 0 allowances.
-    final int effectivePullThroughCount = math.min(
-        _pullThroughWireCountLocal, totalNonGroundWires); // Use local state
-    final int splicedWiresCount = totalNonGroundWires -
-        effectivePullThroughCount;
-    final double conductorVolume = splicedWiresCount * allowanceVolumePerWire;
-
+    final double allowanceVolumePerWire = allWires.fold<double>(0,
+      (largest, wire) => math.max(largest, ConduitDB.wireVolumes[wire.size] ?? 0));
+    // Preview confirmed connection edits immediately; inventory is committed
+    // only by Done, so Undo/Cancel can restore the saved conductor uses.
+    final choices = widget.connectionPlan.workingDraft?.uses;
+    final double conductorVolume = boxConductorVolume(
+      _boxConductorEntries(widget.pipes).map((entry) {
+        final choice = choices?[entry.id];
+        return choice == null ? entry : BoxConductorEntry(
+          id: entry.id, pipeId: entry.pipeId, label: entry.label,
+          matchKey: entry.matchKey, volume: entry.volume,
+          use: choice.use, partnerId: choice.partnerId);
+      }));
     // Calculate grounding volume based on the largest ground wire (one allowance)
     double groundingVolume = 0.0;
     final groundWires = allWires.where((w) => w.isGround).toList();
@@ -4350,12 +4542,12 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
     // Calculate allowance volumes for devices, clamps, support fittings
     final double clampVolume = (_clampCount > 0 ? 1 : 0) *
         allowanceVolumePerWire; // NEC 314.16(B)(2) one or more = 1 allowance
-    final double supportFittingVolume = _supportFittingCount *
+    final double supportFittingVolume = math.min(_supportFittingCount, 2) *
         allowanceVolumePerWire; // NEC 314.16(B)(3)
     final double deviceVolume = _deviceCount * 2 *
         allowanceVolumePerWire; // NEC 314.16(B)(4) (2 allowances per yoke)
     final double terminalBlockVolume = _terminalBlockCountLocal *
-        allowanceVolumePerWire; // NEW: NEC 314.16(B)(1) (1 allowance per terminal block)
+        allowanceVolumePerWire; // NEC 314.16(B)(6): one allowance per terminal block assembly
 
 
     // Calculate max box volume including mud rings and extension rings
@@ -4494,11 +4686,12 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                             style: bodyStyle,
                           ),
                           gap(),
-                          bullet('1 allowance per conductor (#14-#6 AWG).'),
+                          bullet('Each entering spliced/terminated end counts once at its own wire size. Each unbroken pull-through conductor also counts once: it is not free space.'),
+                          bullet('An unbroken loop or coil at least 12 inches long counts twice. Pigtails wholly inside the box do not add conductor fill.'),
                           bullet('1 allowance (largest ground) for the first 4 grounds; 1/4 allowance for each extra ground.'),
-                          bullet('2 allowances for each device yoke.'),
+                          bullet('2 allowances for each ordinary single-gang device yoke. This screen uses the largest wire in the box as a conservative accessory basis; review actual device/terminal connections and multi-gang equipment separately.'),
                           bullet('1 allowance for internal clamps (one or more).'),
-                          bullet('1 allowance for each terminal block.'),
+                          bullet('1 allowance for each terminal block assembly, not each pole — 314.16(B)(6).'),
                         ],
                       ),
                       sectionTile(
@@ -4507,7 +4700,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                         children: [
                           bullet('Mud Rings: Adds specific volume to the total available.'),
                           bullet('Extension Rings: Stacks volume; specific to box type (4S vs 5S).'),
-                          bullet('Pull-Through Wires: When wires pass through without splice, they count as 0 volume allowances in this calculator.'),
+                          bullet('Pull-through wires: Add/Edit links matching entries only for the same continuous conductor. Separate spliced ends count separately. Long loops and wire details are under Show tips.'),
                         ],
                       ),
                     ],
@@ -4559,9 +4752,11 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
         0.0;
 
     final bool isJunctionViolation = _hasLargeWires && _isJunctionBoxViolation();
-    final int totalNonGroundWires = widget.allWires
-        .where((w) => !w.isGround)
-        .length; // NEW
+
+    final fillPercent = maxBoxVolume > 0 ? totalVolume / maxBoxVolume * 100 : 0.0;
+    final Color fillStatusColor = (_hasLargeWires ? isJunctionViolation : isViolation)
+        ? kRed : _hasLargeWires ? Colors.green : maxBoxVolume <= 0 ? kSilver
+        : boxFillStatusColor(fillPercent);
 
     const screenBg = Color(0xFF0E0E0E);
     const appBarBg = Colors.black;
@@ -4581,14 +4776,81 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
         foregroundColor: kLight,
         elevation: 0,
         centerTitle: true,
-        title: const Text('Box Design', style: titleTextStyle),
+        leadingWidth: widget.onFileAction != null ? 96 : 56,
+        leading: Row(children: [
+          const BackButton(),
+          if (widget.onFileAction != null) PwFileButton(key: const ValueKey('box-design-pw'), onSelected: (action) async {
+            if (action == PwFileAction.pdf || action == PwFileAction.share || action == PwFileAction.save) {
+              _boxWorkspace.finish?.call();
+              await WidgetsBinding.instance.endOfFrame;
+            }
+            Uint8List? diagram;
+            if (action == PwFileAction.pdf) {
+              try { diagram = await _boxWorkspace.capture?.call(); } catch (_) { /* Inventory PDF remains available. */ }
+            }
+            if (mounted) await widget.onFileAction!(action, diagram);
+          }),
+        ]),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Box Design', style: titleTextStyle)),
         actions: [
+          if (_showBoxInterior) IconButton(key: const ValueKey('box-view-reset'), tooltip: 'Reset Box View',
+            icon: const Icon(Icons.restart_alt), onPressed: () async {
+              final reset = await showDialog<bool>(context: context, builder: (context) => BoxAppDialog(
+                title: const Text('Reset Box View?'),
+                content: const Text('Clear colors, circuit assignments and connections. Keep the pipes, wires and devices.'),
+                actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Reset'))]));
+              if (reset == true && mounted) _boxWorkspace.reset?.call();
+            }),
           IconButton(
             icon: const Icon(Icons.info_outline),
             onPressed: () => _showBoxDesignInfoDialog(context),
           ),
         ],
       ),
+      bottomNavigationBar: _showBoxInterior ? ValueListenableBuilder<String>(
+        valueListenable: _boxWorkspace.guidance,
+        builder: (context, message, _) => CollapsibleTipsBar(
+          key: const ValueKey('box-flow-tip-bar'), summary: message,
+          text: 'Choose voltage, method and pipe, then tap Set up. Select a wire and its matching end. '
+            'Splice is the default; Options offers pass-through, undo and cancel. Done saves. '
+            'Shared neutral: tap its splice → Circuit / panel and select every circuit it serves, such as 1/3/5. '
+            'For a loose neutral end, select it → Options → Assign circuit. These labels do not change its derating setting. '
+            'Small boxes with a device: select a wire → Options → Connect to device. '
+            'Tap a splice → Connect to device for a drawn pigtail. Tap a device to change its symbol. '
+            'Hide device / Show device beside Fit keeps the drawing optional and preserves connections. '
+            'Splicing separate ends does not reduce fill. A continuous wire linked across two conduits counts once.'),
+      ) : CollapsibleTipsBar(
+                          key: const ValueKey('box-design-tips'),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min, children: [
+                              const Text('Pull-through: link the two pipe entries only when they '
+                                'are the same unbroken wire. It counts once; separate spliced ends '
+                                'count separately. A pipe wire landing directly on a device still counts once. '
+                                'An outgoing switch-leg wire also counts once. Inside-only pigtails add no conductor allowance; do not add them as pipe wires. '
+                                'The device/yoke allowance is separate.\n\n'
+                                'Long loops (at least 12 inches) count twice. Accessory allowances use '
+                                'the largest wire present as a conservative basis; review actual '
+                                'device/terminal connections and wider multi-gang equipment separately. '
+                                'Support types: 1 = stud or hickey, 2 = both.\n\n'
+                                'Box connections: choose voltage, method and pipe, then Set up. Choose colors or '
+                                'circuits in one setup window; pairing a neutral is optional. Tap a set-up '
+                                'wire, then an unassigned matching end to copy its color/circuit. Tap blank '
+                                'space to start a different selection. Splice joins selected ends; Pass through links two matching '
+                                'entries of one unbroken conductor. Done saves and arranges; Cancel discards '
+                                'the draft. H/N/G identity and circuit compatibility remain your assignments. '
+                                'Shared neutrals/grounds can have multiple circuit labels; neutral CCC settings '
+                                'are unchanged. Hot phase colors use the Digital Reference Hub presets. '
+                                'Tap a splice point for panel/circuit details. Grounds are drawn together at '
+                                'the corner; Ground bar changes the drawing only, not terminal allowances. '
+                                'Only splice points join wires; crossing lines alone are not splices. '
+                                'Connection sketches are retained in this calculator session.',
+                                style: TextStyle(color: Colors.white70, fontSize: 14)),
+                              TextButton(onPressed: () => _editConductorUses(),
+                                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                                child: const Text('Long loops / wire details')),
+                            ]),
+                        ),
       body: SafeArea(
         child: Center(
           child: Hero(
@@ -4597,11 +4859,16 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
             // ... keep your margin and dimensions exactly as you already have ...
             child: Material(
               color: Colors.transparent, // IMPORTANT: we paint our own card
-              child: Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
+              child: AnimatedContainer(
+                key: const ValueKey('box-design-status-card'),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                decoration: _showBoxInterior ? const BoxDecoration() : BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.bottomRight, end: Alignment.topLeft,
+                    colors: [Color.lerp(fillStatusColor, cardBg, .78)!, cardBg, const Color(0xFF1B1D1E)],
+                    stops: const [0, .6, 1]),
                   borderRadius: BorderRadius.circular(cardRadius),
-                  border: Border.all(color: const Color(0xFF5A5A5A), width: 2),
+                  border: Border.all(color: fillStatusColor, width: 2),
                   boxShadow: const [
                     BoxShadow(
                       blurRadius: 24,
@@ -4616,17 +4883,69 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       // keeps bottom of card always reachable/visible
-                      maxHeight: MediaQuery
+                      maxHeight: _showBoxInterior ? double.infinity : MediaQuery
                           .of(context)
                           .size
                           .height * 0.76,
-                      maxWidth: 560, // optional: keeps it from getting too wide on tablets
+                      maxWidth: _showBoxInterior ? double.infinity : 560,
                     ),
                     child: Column(
                       children: [
+                        Padding(padding: const EdgeInsets.all(10), child: Row(children: [
+                          for (final interior in [false, true]) Expanded(child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: KeyedSubtree(
+                              key: ValueKey(interior ? 'box-design-view-box' : 'box-design-view-details'),
+                              child: _StyledButton(
+                              label: interior ? 'Box View' : 'Details',
+                              onPressed: () {
+                                final firstView = interior && !widget.connectionPlan.presented;
+                                if (!interior) _boxWorkspace.clearSelection?.call();
+                                setState(() { _showBoxInterior = interior; widget.connectionPlan.showInterior = interior;
+                                  if (interior) widget.connectionPlan.presented = true;
+                                });
+                                if (firstView) WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted) _boxWorkspace.fit?.call();
+                                });
+                              },
+                              isActive: _showBoxInterior == interior,
+                            )),
+                          )),
+                        ])),
+                        Expanded(child: Stack(fit: StackFit.expand, children: [
+                          Visibility(visible: _showBoxInterior, maintainState: true, child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: BoxInteriorView(
+                              fillAvailableSpace: true,
+                              connectionPlan: widget.connectionPlan,
+                              workspaceController: _boxWorkspace,
+                              onSaveConnections: _saveBoxConnections,
+                              onDraftChanged: () => setState(() {}),
+                              onEditingChanged: (_) => setState(() {}),
+                              onEditPullThrough: widget.pipes.length >= 2
+                                ? (pipeId) => _editConductorUses(pullThroughOnly: true, focusPipeId: pipeId)
+                                : null,
+                              pipes: [for (var p = 0; p < widget.pipes.length; p++)
+                                BoxInteriorPipe(id: widget.pipes[p].id,
+                                  label: 'Pipe ${p + 1} · ${widget.pipes[p].size ?? "—"}"',
+                                  wires: [for (final wire in widget.pipes[p].wires)
+                                    BoxInteriorWire(id: wire.id, role: wire.isGround ? 'G' : wire.isNeutral ? 'N' : 'H',
+                                      matchKey: '${wire.size}/${wire.material}/${wire.insulation}/${wire.isNeutral}',
+                                      use: wire.boxUse, partnerId: wire.boxPartnerId,
+                                      label: '${wire.size} ${wire.material == ConductorMaterial.copper ? "CU" : "AL"} ${wire.insulation}')],
+                                )],
+                              deviceCount: _deviceCount,
+                              boxLabel: widget.selectedBoxSize ?? 'Box',
+                              displayFillLabel: _hasLargeWires ? 'Sizing · Details' : '${fillPercent.toStringAsFixed(1)}% full',
+                              fillLabel: _hasLargeWires ? 'Dimensional sizing · see Details'
+                                : '${totalVolume.toStringAsFixed(2)} / ${maxBoxVolume.toStringAsFixed(2)} in³',
+                              statusColor: fillStatusColor,
+                            ),
+                          )),
                         // SCROLLING CONTENT (everything except Done)
-                        Expanded(
+                        Visibility(visible: !_showBoxInterior, maintainState: true,
                           child: SingleChildScrollView(
+                            key: const PageStorageKey('box-details-scroll'),
                             padding: const EdgeInsets.all(12.0),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -4634,13 +4953,14 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                               children: [
                                 // --- Box Fill Summary (Always Visible) ---
                                 Container(
+                                  key: const ValueKey('box-design-summary-card'),
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
                                     gradient: const LinearGradient(
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: [
-                                        Color(0xFF242424), // slightly lighter top
+                                        Color(0xFF242424), // neutral charcoal behind the status readout
                                         Color(0xFF181818), // darker bottom
                                       ],
                                     ),
@@ -4661,7 +4981,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
 
 
                                     border: Border.all(
-                                      color: const Color(0xFF2E2E2E),
+                                      color: const Color(0xFF484848),
                                       width: 1,
                                     ),
                                   ),
@@ -4672,7 +4992,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                       Container(
                                         width: 1,
                                         decoration: BoxDecoration(
-                                          color: Colors.green,
+                                          color: const Color(0xFF484848),
                                           borderRadius: BorderRadius.circular(14),
                                         ),
                                       ),
@@ -4683,10 +5003,12 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Row(
+                                            Wrap(
+                                              alignment: WrapAlignment.spaceBetween,
+                                              spacing: 10,
+                                              runSpacing: 6,
                                               children: [
-                                                Expanded(
-                                                  child: Text(
+                                                Text(
                                                     _hasLargeWires
                                                         ? "Sizing: Dimensional (314.28)"
                                                         : "Box Fill: ${widget.selectedBoxSize ?? 'N/A'}",
@@ -4698,9 +5020,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                                       fontWeight: FontWeight.bold,
                                                       fontSize: 18,
                                                     ),
-                                                  ),
                                                 ),
-                                                const SizedBox(width: 10),
                                                 Text(
                                                   _hasLargeWires
                                                       ? (isJunctionViolation ? "VIOLATION" : "Compliant")
@@ -4709,7 +5029,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                                   overflow: TextOverflow.ellipsis,
                                                   softWrap: false,
                                                   style: TextStyle(
-                                                    color: (_hasLargeWires ? isJunctionViolation : isViolation) ? kRed : Colors.green,
+                                                    color: fillStatusColor,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 18,
                                                   ),
@@ -4897,41 +5217,6 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                   ),
                                   children: (!_hasLargeWires && _isSmallBox)
                                       ? [
-                                    // Pull-Through Wires (only if multiple pipes)
-                                    if (totalNonGroundWires > 0 &&
-                                        widget.pipes.length > 1)
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                            12, 6, 12, 0),
-                                        child: _buildAllowanceStepper(
-                                          "Pull-Through Wires (total non-ground: $totalNonGroundWires)",
-                                          _pullThroughWireCountLocal,
-                                              (c) {
-                                            setState(() =>
-                                            _pullThroughWireCountLocal = c);
-                                            widget
-                                                .onPullThroughCountChanged(
-                                                c);
-                                          },
-                                          max: totalNonGroundWires,
-                                          isEnabled: true,
-                                        ),
-                                      ),
-                                    if (totalNonGroundWires > 0 &&
-                                        widget.pipes.length > 1)
-                                      const Padding(
-                                        padding: EdgeInsets.fromLTRB(
-                                            16, 0, 16, 10),
-                                        child: Text(
-                                          "Use this when conductors pass through without splice or termination.",
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                            fontStyle: FontStyle.italic,
-                                          ),
-                                        ),
-                                      ),
-
                                     Padding(
                                       padding: const EdgeInsets.fromLTRB(
                                           12, 0, 12, 0),
@@ -4957,6 +5242,30 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                         isEnabled: true,
                                       ),
                                     ),
+                                    for (var i = 0; i < _deviceCount; i++)
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(24, 0, 12, 10),
+                                        child: DropdownButtonFormField<BoxDeviceKind>(
+                                          key: ValueKey('box-details-device-$i-${(widget.connectionPlan.deviceKinds[i] ?? BoxDeviceKind.light).name}'),
+                                          initialValue: widget.connectionPlan.deviceKinds[i] ?? BoxDeviceKind.light,
+                                          isExpanded: true,
+                                          dropdownColor: const Color(0xFF303030),
+                                          style: const TextStyle(color: Colors.white, fontSize: 16),
+                                          decoration: InputDecoration(
+                                            labelText: _deviceCount == 1 ? 'Device type' : 'Device ${i + 1} type',
+                                            labelStyle: const TextStyle(color: Colors.white70),
+                                            border: const OutlineInputBorder(),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                          ),
+                                          items: [for (final kind in BoxDeviceKind.values)
+                                            DropdownMenuItem(value: kind, child: Text(kind.label))],
+                                          onChanged: (kind) {
+                                            if (kind == null) return;
+                                            _boxWorkspace.finish?.call();
+                                            setState(() => widget.connectionPlan.deviceKinds[i] = kind);
+                                          },
+                                        ),
+                                      ),
                                     Padding(
                                       padding: const EdgeInsets.fromLTRB(
                                           12, 0, 12, 0),
@@ -4975,7 +5284,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                       padding: const EdgeInsets.fromLTRB(
                                           12, 0, 12, 0),
                                       child: _buildAllowanceStepper(
-                                        "Support Fittings (studs/hickeys)",
+                                        "Support fitting types (stud / hickey)",
                                         _supportFittingCount,
                                             (c) {
                                           setState(() =>
@@ -4984,6 +5293,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                               .onSupportFittingCountChanged(
                                               c);
                                         },
+                                        max: 2,
                                         isEnabled: true,
                                       ),
                                     ),
@@ -4991,7 +5301,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                       padding: const EdgeInsets.fromLTRB(
                                           12, 0, 12, 12),
                                       child: _buildAllowanceStepper(
-                                        "Terminal Blocks",
+                                        "Terminal Block Assemblies",
                                         _terminalBlockCountLocal,
                                             (c) {
                                           setState(() =>
@@ -5014,8 +5324,9 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                         ),
 
 
+                        ])),
                         // PINNED BOTTOM EDGE + DONE BUTTON (ALWAYS VISIBLE)
-                        Container(
+                        if (!_showBoxInterior) Container(
                           decoration: const BoxDecoration(
                             color: Color(0xFF1E1E1E),
                             border: Border(
@@ -5029,7 +5340,13 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                             child: SizedBox(
                               width: double.infinity,
                               child: _StyledButton(
-                                onPressed: () => Navigator.of(context).pop(),
+                                onPressed: () {
+                                  if (_showBoxInterior && _boxWorkspace.editing) {
+                                    _boxWorkspace.finish?.call();
+                                  } else {
+                                    Navigator.of(context).pop();
+                                  }
+                                },
                                 label: "Done",
                               ),
                             ),
@@ -5325,14 +5642,19 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                     child: _StyledDropdown(
                       value: _selectedExtensionRingType,
                       hint: "Select Type",
-                      items: filteredItems,
+                      items: [
+                        const DropdownMenuItem<String>(
+                          value: '', child: Text('None')),
+                        ...filteredItems,
+                      ],
                       onChanged: isEnabled ? (v) {
+                        final ring = v == '' ? null : v;
                         setState(() {
-                          _selectedExtensionRingType = v;
+                          _selectedExtensionRingType = ring;
                           // If type changes, reset count to 1, or 0 if null
-                          _extensionRingCount = (v != null) ? 1 : 0;
+                          _extensionRingCount = (ring != null) ? 1 : 0;
                         });
-                        widget.onExtensionRingTypeChanged(v); // Notify parent
+                        widget.onExtensionRingTypeChanged(ring); // Notify parent
                         widget.onExtensionRingCountChanged(
                             _extensionRingCount); // Notify parent
                       } : null,
@@ -5609,12 +5931,12 @@ class _WireStepper extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(icon: const Icon(Icons.remove, color: kLight),
-                  onPressed: count > 0 ? onRemove : null),
+              Expanded(child: IconButton(icon: const Icon(Icons.remove, color: kLight),
+                  onPressed: count > 0 ? onRemove : null)),
               Text('$count', style: const TextStyle(
                   color: kLight, fontSize: 20, fontWeight: FontWeight.bold)),
-              IconButton(
-                  icon: const Icon(Icons.add, color: kLight), onPressed: onAdd),
+              Expanded(child: IconButton(
+                  icon: const Icon(Icons.add, color: kLight), onPressed: onAdd)),
             ],
           ),
           Positioned(
@@ -5636,6 +5958,7 @@ class _WireStepper extends StatelessWidget {
 class _StyledButton extends StatelessWidget {
   final VoidCallback onPressed;
   final String label;
+  final double height;
   final bool isActive;
   final bool isDropdownStyle;
   final bool isEnabled;
@@ -5643,6 +5966,7 @@ class _StyledButton extends StatelessWidget {
   const _StyledButton({
     required this.onPressed,
     required this.label,
+    this.height = 44,
     this.isActive = false,
     this.isDropdownStyle = false,
     this.isEnabled = true,
@@ -5654,7 +5978,7 @@ class _StyledButton extends StatelessWidget {
     return GestureDetector(
       onTap: effectiveOnPressed,
       child: Container(
-        height: 44,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -5673,16 +5997,16 @@ class _StyledButton extends StatelessWidget {
             ? Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Padding(
+            Expanded(child: Padding(
               padding: const EdgeInsets.only(left: 4.0),
               // Match dropdown padding
-              child: Text(
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
                 label,
                 style: TextStyle(color: isEnabled ? kLight : Colors.grey[600],
                     fontSize: 16,
                     fontWeight: FontWeight.w700),
-              ),
-            ),
+              )),
+            )),
             Icon(Icons.arrow_drop_down,
                 color: isEnabled ? kLight : Colors.grey[600]),
           ],

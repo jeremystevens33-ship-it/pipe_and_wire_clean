@@ -49,6 +49,9 @@ void main() {
         rack.allConduits[i].markA = 30.0 + i;
         rack.allConduits[i].markB = 50.0 + i;
         rack.allConduits[i].ol = 100.0 + i;
+        if (mode == RackCalcMode.parallel90) {
+          rack.allConduits[i].measureFromTail = i == 5;
+        }
       }
       final saved = rack.captureResult(presentation(mode == RackCalcMode.parallel90
         ? 'parallel90' : mode == RackCalcMode.kick90 ? 'kick90' : 'offset'));
@@ -57,6 +60,12 @@ void main() {
         child: RackBuilderScreen(savedResult: saved))));
       await tester.pumpAndSettle();
       expect(find.text('Saved results • Read-only'), findsOneWidget);
+      final measureArrow = find.byKey(const ValueKey('rack-measuring-end-arrow'));
+      double? stubArrowX;
+      if (mode == RackCalcMode.parallel90) {
+        expect(find.text('Mark A'), findsOneWidget);
+        stubArrowX = tester.getCenter(measureArrow).dx;
+      }
       if (mode == RackCalcMode.kick90) {
         // Legacy snapshots keep their marks but display the renamed Kick style.
         expect(find.text('Saved Kick 90 — Parallel'), findsOneWidget);
@@ -65,10 +74,51 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, 'Pipe 6'));
       await tester.pumpAndSettle();
       expect(find.text('105"'), findsWidgets);
+      if (stubArrowX != null) {
+        expect(find.text('Mark A'), findsOneWidget);
+        expect(tester.getCenter(measureArrow).dx, lessThan(stubArrowX));
+      }
       expect(rack.selectedPipeIndex, 0);
       expect(rack.runSequence, isEmpty);
 
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final direction in ['up', 'down']) {
+    testWidgets('Saved wall 90 $direction cycles its photo dots for six pipes', (tester) async {
+      final rack = RackState()
+        ..setPipeProgressionOffsets(List.generate(6, (i) => i * 4.0),
+            sizes: List.filled(6, '2"'))
+        ..setParallel90Direction(direction)
+        ..setStubLength(60)
+        ..setLegLength(40);
+      addTearDown(rack.dispose);
+      final inside = direction == 'down' ? 0 : 5;
+      final saved = rack.captureResult({
+        ...presentation('parallel90'),
+        'wall90InsidePipe': '$inside',
+        'wall90FeedDirection': 'left',
+      });
+      await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider(
+        create: (_) => RackState.fromSavedResult(saved),
+        child: RackBuilderScreen(savedResult: saved),
+      )));
+      await tester.pumpAndSettle();
+      for (var distance = 0; distance < 6; distance++) {
+        final pipe = direction == 'down' ? distance : 5 - distance;
+        final chip = find.widgetWithText(ChoiceChip, 'Pipe ${pipe + 1}');
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        final active = direction == 'down' ? 2 - distance % 3 : distance % 3;
+        for (var slot = 0; slot < 3; slot++) {
+          final dot = tester.widget<Container>(find.byKey(ValueKey('rack-result-photo-dot-$slot')));
+          expect((dot.decoration! as BoxDecoration).color,
+              slot == active ? const Color(0xFFE53935) : Colors.white38);
+        }
+      }
       await tester.pumpWidget(const SizedBox());
     });
   }

@@ -1,5 +1,25 @@
 # Job Board — first layout pass, October 9, 2026
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+November 26 closeout: feature work stays closed. Current iPhone speech/field checks
+and two-phone file exchange remain pending; use CURRENT_FINISH_LIST.md's evening
+handoff queue. Older dated “tomorrow” directions below are historical.
+
+## Current closeout — October 15, 2026
+
+Current menu entry is directly Menu → Job Board. This file's older first-pass
+notes below are historical. Current feature status is in JOB_BOARD_PLAN.md;
+the short October 16 restart list is in TODO.md. User screenshots confirm the
+selected worker appears first with an assigned-task summary above the actions.
+Foreman management has Task List/Workers/Location/Materials shortcuts and a
+uniform file/report action stack. Start/end date entry, wire color/construction
+and bulk crew entry are implemented; targeted acceptance remains with the user.
+User is satisfied with tonight's direction. No commit/push tonight; full
+Mac/iPhone build and two-device .pw round trip remain pending. Android Kotlin/
+sensor migration completed; preserve the working Mac CocoaPods installation.
+
+
 Entry: Menu → Tools & Reference → Job Board.
 
 Master feature/idea list: [JOB_BOARD_PLAN.md](JOB_BOARD_PLAN.md). Use that list
@@ -339,3 +359,18 @@ Focused analysis found no errors/warnings; existing informational style and
 deprecated callback notes remain. No broad automated UI rounds were run.
 Tomorrow's short list is in TODO.md; Power Hub source review is POWER_HUB_PLAN.md.
 Private Cloudflare hosting remains planned only, with no upload/policy changes.
+# October 13 — first crew attachments
+
+Implemented local Crew Roster & Files under home-screen By Workers. Profiles,
+phone-number reference roster, freeform named reports, foreman Job Update files,
+explicit native file-picker import, preview, duplicate IDs, and pre-import board
+backup/restore. Job Updates replace board/stock rather than adding balances.
+Reports are read/reviewed manually; no automatic task/stock merge, automatic
+message recipients, authenticated membership, hosted sync, or attachment launching.
+
+Instructions/format: CREW_FILES.md. Four focused packet tests pass. Final Android
+debug APK builds successfully, including Kotlin FileProvider/picker source.
+iOS share-file/picker delegate source added but not compiled on Windows. A full
+native rebuild is required on each phone; hot restart alone is insufficient.
+No installation or push was performed. Latest material/input refinements remain
+in the same local working tree. Generated android/.kotlin cache is ignored.

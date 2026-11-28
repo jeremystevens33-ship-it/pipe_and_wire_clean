@@ -1,12 +1,16 @@
+import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data; // Using alias for clarity
+import 'bender_fit.dart' as fit;
+import 'bender_fit_notice.dart';
 import 'package:flutter/services.dart'; // Added for SystemChrome
 import 'package:pipe_and_wire_clean/keypad_6.dart';
 import 'code_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'remembered_bender_setup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +41,7 @@ class BackToBack90ScreenV2 extends StatefulWidget {
   State<BackToBack90ScreenV2> createState() => _BackToBack90ScreenV2State();
 }
 
-class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with TickerProviderStateMixin {
+class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with TickerProviderStateMixin, RemembersBenderSetup<BackToBack90ScreenV2> {
   static const double _resultsGraphicBlockHeight = 315.0;
   static const double _topPipeImageHeight = 200.0;
   static const double _topPipeImageTopPadding = 2.0;
@@ -50,8 +54,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   bool _isMeasurementsExpanded = false;
   bool _isResultsExpanded = false;
   bool _isCalculateReady = false;
-  bool get _isBenderSetupComplete =>
-      _selectedBrand != null && _selectedPipeSize != null;
+  bool get _isBenderSetupComplete => _resolvedBender != null;
 
   late final AnimationController _infoAnimCtrl;
   bool _hasViewedInfo = false;
@@ -66,7 +69,6 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   bool _isEditMode = false;
   bool _isNewBender = false; // Flag to distinguish between Creating and Editing
   final List<bending_data.Bender> _customBenders = []; // Uses Bender from bending_data
-  List<Map<String, String>> _allBrands = []; // Combined list for dropdown
 
   // Controllers
   final stub1Ctrl = TextEditingController();
@@ -105,7 +107,6 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   void initState() {
     super.initState();
     _loadCustomBenders();
-    _updateBrandDropdown();
 
     final allInputCtrls = [
       stub1Ctrl,
@@ -159,26 +160,11 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     super.dispose();
   }
 
-  void _updateBrandDropdown() {
-    setState(() {
-      _allBrands = [
-        ...bending_data.getGroupedBenderBrands(),
-        {'type': 'header', 'name': 'SAVED BENDERS'},
-        ..._customBenders.map((b) => {'type': 'custom_bender', 'name': b.brand}),
-      ];
-    });
-  }
-
-  Map<String, String> _getFilteredPipeSizes() {
-    return bending_data.getFilteredPipeSizes(_selectedBrand);
-  }
-
   void _updateCalculateButtonState() {
     final bool isReady = stub1Ctrl.text.isNotEmpty &&
         stub2Ctrl.text.isNotEmpty &&
         backToBackDistanceCtrl.text.isNotEmpty &&
-        _selectedPipeSize != null &&
-        _selectedBrand != null;
+        _isBenderSetupComplete;
     if (isReady != _isCalculateReady) {
       setState(() {
         _isCalculateReady = isReady;
@@ -257,7 +243,29 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     travelCtrl.text = fmtInches(bending_data.calculateTravel90(clr), addInchMark: false);
   }
 
+  bending_data.Bender? get _resolvedBender {
+    final brand = _selectedBrand;
+    final size = _selectedPipeSize;
+    if (brand == null || size == null) return null;
+
+    return bending_data.bendersForConduit(
+          _customBenders,
+          conduitSize: size,
+          conduitType: _selectedConduitType,
+        ).firstWhereOrNull((bender) => bender.brand == brand) ??
+        bending_data.matchingBenderModels(
+          brand: brand,
+          conduitSize: size,
+          conduitType: _selectedConduitType,
+        ).singleOrNull;
+  }
+
   void _updateBenderData() {
+    if (!_isEditMode) {
+      currentBenderSetup = null;
+      _selectedBrand = compatibleLastBender(brand: _selectedBrand, size: _selectedPipeSize,
+        type: _selectedConduitType, custom: _customBenders)?.brand;
+    }
     if (_isEditMode) return; // Prevent clearing fields while user is typing in Edit Mode
 
     if (_selectedBrand == null || _selectedPipeSize == null) {
@@ -268,33 +276,19 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
         setbackCtrl.text = '';
         radiusCtrl.text = '';
         _showTravelField = false;
+        _rawTakeUp = 0;
+        _rawGain = 0;
       });
+      _updateCalculateButtonState();
       return;
     }
 
-    // Try to find a custom bender first
-    bending_data.Bender? bender = _customBenders.firstWhereOrNull(
-            (b) => b.model == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-                _selectedConduitType == bending_data.ConduitType.emt ? bending_data.ConduitType.emt :
-                bending_data.ConduitType.rigid
-            )
-            )
-    );
-
-    // If not found in custom benders, search the main benderDatabase
-    bender ??= bending_data.benderDatabase.firstWhereOrNull(
-            (b) => b.brand == _selectedBrand && b.conduitSize == _selectedPipeSize &&
-            (b.conduitType == (
-                _selectedConduitType == bending_data.ConduitType.emt ? bending_data.ConduitType.emt :
-                bending_data.ConduitType.rigid
-            )
-            )
-    );
+    final bender = _resolvedBender;
 
     double calculatedGain = 0.0;
     double calculatedTravel = 0.0;
     if (bender != null) {
+      rememberBenderSetup(bender);
       final double pipeOD = (_selectedConduitType == bending_data.ConduitType.emt
           ? bending_data.emtOD[_selectedPipeSize]
           : bending_data.grcOD[_selectedPipeSize]) ?? 0.0;
@@ -318,7 +312,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
       _showTravelField = bending_data.mechanicalElectricBenderBrands.contains(bender?.brand ?? '');
 
-      _isBenderExpanded = _isBenderSetupComplete;
+      _isBenderExpanded = true;
       _updateSetback();
       if (_isEditMode) {
         _isEditMode = false;
@@ -381,6 +375,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
       _parallelEffectiveOffset = 0.0;
     });
     _hideKeypad();
+    _loadCustomBenders();
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -451,6 +446,17 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
         ? bending_data.emtOD[_selectedPipeSize]
         : bending_data.grcOD[_selectedPipeSize]) ??
         0.0;
+  }
+
+  String? get _benderFitWarning {
+    final bender = _resolvedBender;
+    if (bender == null) return null;
+    final offset = _isParallelMode ? _parallelEffectiveOffset : 0.0;
+    return fit.benderFitText(fit.checkBackToBackBenderFit(bender: bender,
+      stub1: _parseInches(stub1Ctrl.text) + offset,
+      stub2: _parseInches(stub2Ctrl.text) + offset,
+      distance: _parseInches(backToBackDistanceCtrl.text) + 2 * offset,
+      pipeOD: _selectedPipeOD()));
   }
 
   Map<String, double>? _buildResultValues() {
@@ -655,12 +661,22 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   Future<void> _loadCustomBenders() async {
+    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
+    if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
-      _updateBrandDropdown();
     });
+    final previous = await loadLastBenderSetup(_customBenders);
+    if (!mounted || revision != setupRevision || previous == null ||
+        _selectedPipeSize != null || _selectedBrand != null || _isEditMode) return;
+    setState(() {
+      _selectedPipeSize = previous.conduitSize;
+      _selectedBrand = previous.brand;
+      _selectedConduitType = previous.conduitType;
+    });
+    _updateBenderData();
   }
 
   void _finishSaveCustomBender() {
@@ -688,8 +704,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
       _customBenders.add(newBender);
       bending_data.BenderStore.save(newBender);
-      _updateBrandDropdown();
-      _selectedBrand = newBender.model;
+      _selectedBrand = newBender.brand;
 
       _isEditMode = false;
       _isNameEntryMode = false;
@@ -1008,12 +1023,12 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                     ),
                   ),
                 ),
-                AlphaInputKeypad(onTap: _onNameKeyTap),
+                SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
               ],
             ),
 
           if (_isKeypadVisible)
-            NumericInputKeypad(onTap: _onKeypadTap),
+            SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
       ),
     );
@@ -1046,13 +1061,12 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
               padding: const EdgeInsets.only(top: 6.0),
               child: Column(
                 children: [
-                  _buildBrandSelector(),
-                  const SizedBox(height: 6),
-
                   _buildConduitTypeSelector(),
                   const SizedBox(height: 6),
 
                   _buildPipeSizeSelector(),
+                  const SizedBox(height: 6),
+                  _buildBrandSelector(),
 
                   if (!_isEditMode && !_isBenderSetupComplete) ...[
                     const SizedBox(height: 6),
@@ -1070,20 +1084,13 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                     _inlineField(
                       'Bender Model',
                       TextEditingController(
-                        text: bending_data.benderDatabase.firstWhereOrNull(
-                              (b) => b.brand == _selectedBrand &&
-                                  b.conduitSize == _selectedPipeSize &&
-                                  b.conduitType == (
-                                  _selectedConduitType == bending_data.ConduitType.emt ? bending_data.ConduitType.emt :
-                                  bending_data.ConduitType.rigid
-                                  ),
-                        )?.model ?? 'Custom',
+                        text: _resolvedBender?.model ?? 'Custom',
                       ),
                       onTap: null, // Read-only
                     ),
 
                     if (_showTravelField) ...[
-                      _inlineField('90° Travel', travelCtrl),
+                      _inlineField('90° Arc Length', travelCtrl),
                     ],
 
                     _inlineField(
@@ -1164,7 +1171,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   Widget _buildMeasurementsSection() {
-    final bool canOpen = _selectedBrand != null && _selectedPipeSize != null;
+    final bool canOpen = _isBenderSetupComplete;
 
     return _buildGroupContainer(
       child: Column(
@@ -1290,6 +1297,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                   _resultRow('Mark A — First Bend', markAOut),
                   _resultRow('Mark B — Second Bend', markBOut),
                   _resultRow('Mark C — Cut Length', markCOut),
+                  if (_benderFitWarning case final warning?)
+                    BenderFitNotice(message: warning),
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -1478,7 +1487,11 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
             height: 40,
             isActive: _selectedConduitType == bending_data.ConduitType.emt,
             onTap: () {
-              setState(() => _selectedConduitType = bending_data.ConduitType.emt);
+              if (_selectedConduitType == bending_data.ConduitType.emt) return;
+              setState(() {
+                _selectedConduitType = bending_data.ConduitType.emt;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             })),
         const SizedBox(width: 10),
@@ -1486,7 +1499,11 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
             height: 40,
             isActive: _selectedConduitType == bending_data.ConduitType.rigid,
             onTap: () {
-              setState(() => _selectedConduitType = bending_data.ConduitType.rigid);
+              if (_selectedConduitType == bending_data.ConduitType.rigid) return;
+              setState(() {
+                _selectedConduitType = bending_data.ConduitType.rigid;
+                _selectedBrand = null;
+              });
               _updateBenderData();
             })),
       ],
@@ -1494,28 +1511,29 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   void _showBenderPicker() {
+    final size = _selectedPipeSize;
+    if (size == null) return;
+    final type = _selectedConduitType;
+    final customBenders = bending_data.bendersForConduit(
+      _customBenders,
+      conduitSize: size,
+      conduitType: type,
+    ).toList();
     showDialog(
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
-        allBrands: _allBrands,
+        allBrands: bending_data.getBenderPickerRows(
+          conduitSize: size, conduitType: type, customBenders: customBenders),
         selectedBrand: _selectedBrand,
         onSelected: (name) {
-          final custom = _customBenders.firstWhereOrNull((b) => b.brand == name);
-          setState(() {
-            _selectedBrand = name;
-            if (custom != null) {
-              _selectedPipeSize = custom.conduitSize;
-              _selectedConduitType = custom.conduitType;
-            }
-          });
+          setState(() => _selectedBrand = name);
           _updateBenderData();
         },
         onDelete: (name) {
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             bending_data.BenderStore.delete(name);
-            _updateBrandDropdown();
             if (_selectedBrand == name) {
               _selectedBrand = null;
               _updateBenderData();
@@ -1523,7 +1541,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           });
         },
         onEdit: (name) {
-          final bender = _customBenders.firstWhereOrNull((b) => b.brand == name);
+          final bender = customBenders.firstWhereOrNull((b) => b.brand == name);
           if (bender != null) {
             setState(() {
               _isEditMode = true;
@@ -1549,8 +1567,11 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   Widget _buildBrandSelector() {
+    if (currentBenderSetup case final setup? when !_isEditMode) {
+      return CurrentBenderSetup(bender: setup, onChange: _showBenderPicker);
+    }
     return GestureDetector(
-      onTap: _showBenderPicker,
+      onTap: _selectedPipeSize == null ? null : _showBenderPicker,
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1586,7 +1607,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   Widget _buildPipeSizeSelector() {
-    final bool needsPipeSize = (_selectedBrand != null || _isEditMode) && _selectedPipeSize == null;
+    final bool needsPipeSize = _selectedPipeSize == null;
 
     return Theme(
       data: Theme.of(context).copyWith(
@@ -1602,14 +1623,18 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          setState(() => _selectedPipeSize = newValue);
+          if (_selectedPipeSize == newValue && !_isEditMode) return;
+          setState(() {
+            _selectedPipeSize = newValue;
+            _selectedBrand = null;
+          });
           _updateBenderData();
           if (_isEditMode) {
             _showKeypad(takeUpCtrl);
           }
         },
         itemBuilder: (context) {
-          return _getFilteredPipeSizes().keys.map((String value) {
+          return bending_data.pipeSizes.keys.map((String value) {
             final bool selected = value == _selectedPipeSize;
             return PopupMenuItem<String>(
               value: value,
@@ -1745,7 +1770,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     String infoText;
 
     if (_currentStep == 0 && !_isBenderSetupComplete) {
-      infoText = "Step 1: Select your bender, conduit, and pipe size.";
+      infoText = "Step 1: Choose conduit type and pipe size, then select your bender.";
     } else if (_currentStep == 0 && _isBenderSetupComplete) {
       infoText =
       'Step 1: Review the loaded bender values. Press "Done" to continue, or create a custom bender to match your setup.';
@@ -1763,26 +1788,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
         'All bends use the arrow. Layout marks and cut length in one pull. Reverse bender when second bend is near the end.';
       }
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-      child: Container(
-        height: 118,
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: kBlack.withAlpha(128),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
-        ),
-        child: Center(
-          child: Text(
-            infoText,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: kLight, fontSize: 20),
-          ),
-        ),
-      ),
-    );
+    return CollapsibleTipsBar(text: infoText, large: true);
+
   }
 
   Widget _buildGroupContainer({required Widget child}) {
@@ -1827,22 +1834,26 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: isEnabled ? Colors.white : Colors.grey.shade500,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w700,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: isEnabled ? Colors.white : Colors.grey.shade500,
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                if (isCheckmark) ...[
-                  const SizedBox(width: 8),
-                  const Icon(Icons.check_circle, color: kGreen, size: 24),
+                  if (isCheckmark) ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.check_circle, color: kGreen, size: 24),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -39,6 +39,26 @@ double _longestCut(RackState rack) => rack.allConduits
     .fold<double>(0.0, math.max);
 
 void main() {
+  test('Rack bender groups follow the selected conduit size and type', () {
+    List<String> names(String size, bending_data.ConduitType type) =>
+        bending_data.getGroupedBenderBrands(
+          compatibleBenders: bending_data.bendersForConduit(
+            bending_data.benderDatabase,
+            conduitSize: size,
+            conduitType: type,
+          ),
+        ).map((entry) => entry['name']!).toList();
+
+    const angleSetter = 'Klein (Angle Setter) 51606';
+    expect(names('0.5', bending_data.ConduitType.emt), contains(angleSetter));
+    expect(names('0.5', bending_data.ConduitType.rigid),
+        isNot(contains(angleSetter)));
+    final oneInch = names('1.0', bending_data.ConduitType.emt);
+    expect(oneInch, containsAll(['Greenlee 1818', bending_data.greenlee555ClassicBrand]));
+    expect(oneInch, isNot(contains(angleSetter)));
+    expect(oneInch, isNot(contains('HYDRAULIC BENDERS')));
+  });
+
   test('Forward outward shifts preserve perpendicular center spacing', () {
     for (final angle in [7.0, 15.0, 30.0, 45.0, 60.0]) {
       final radians = angle * math.pi / 180;

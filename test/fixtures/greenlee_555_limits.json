@@ -1,0 +1,17 @@
+{
+  "sources": [
+    {"document": "99936372 / IM1448 Rev14 April 2025", "pages": [15, 16], "setup": "555C Classic"},
+    {"document": "52065584 Rev3 January 2019", "pages": [11, 12], "setup": "CX/DX Single Shoe"},
+    {"document": "52055799 Rev3 August 2013", "pages": [17, 18], "setup": "CX/DX Combo Shoes"}
+  ],
+  "units": "inches",
+  "sizes": ["0.5", "0.75", "1.0", "1.25", "1.5", "2.0"],
+  "minimumStubBeyondDeduct": 2,
+  "offsetHeightByAngle": {
+    "15": [2, 2, 4, 4, 4, 6],
+    "30": [4, 4, 6, 8, 8, 10],
+    "45": [6, 8, 8, 10, 12, 14]
+  },
+  "scope": "EMT and rigid; minimum offset HEIGHT from explicit maximum-conduit-size capacity rows, not mark spacing. Do not interpolate other angles or reuse for a kick.",
+  "unknown": ["partial-bend end grip", "kick-to-90 shoe/roller clearance", "back-to-back feed-order clearance", "offset minimum at 10, 22.5, 60 degrees"]
+}

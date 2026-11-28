@@ -1,5 +1,7 @@
 # Job Board field feedback
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
 Keep small changes organized here; the user opens and tests each installed build.
 
 October 11 reconciliation: the active remaining checklist is now at the top of

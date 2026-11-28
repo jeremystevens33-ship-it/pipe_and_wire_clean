@@ -1,0 +1,21 @@
+{
+  "publication": "99936372 / IM 1448 REV 14",
+  "revisionDate": "2025-04",
+  "model": "555C Classic; serial codes AFB and ADE",
+  "page": 15,
+  "source": "https://cdn.greenlee.com/resources/media?key=c621b4f4-74d7-4f13-9e55-148f75359848&languageCode=en&type=document",
+  "units": "inches",
+  "alignment": "Front edge of hook",
+  "minimumStubBeyondDeduct": 2.0,
+  "sizes": ["0.5", "0.75", "1.0", "1.25", "1.5", "2.0"],
+  "emt": [7.0, 8.875, 10.75, 13.125, 13.875, 15.375],
+  "rigid": [7.5, 9.0, 11.0, 14.0, 14.25, 16.125],
+  "imc": [7.5, 9.0, 11.0, 14.0, 13.75, 15.25],
+  "pvcCoatedRigid": [7.5, 9.0, 11.0, 14.0, 14.25, 16.125],
+  "radiusSource": "https://assets.usesi.com/product-media/catalogs/USESI_912067_catalog.pdf",
+  "radiusTable": "555C BENDING RADII, printed page 156, PDF page 158; corroborated by 52065584 Rev 3 p12",
+  "emtClr": [4.3125, 5.5, 7.0, 8.8125, 8.375, 9.25],
+  "rigidClr": [4.25, 5.4375, 6.9375, 8.75, 8.25, 9.0],
+  "gainDefinition": "Calculated outside-dimension 90 gain: (2 - pi/2) * nominal CLR + conduit OD, rounded to 0.001 inch; not a measured manufacturer gain table",
+  "scope": "Model-specific take-up and nominal radius verification. IMC and PVC-coated rigid rows are recorded for audit; Rack Builder offers EMT and RMC. PVC-coated rigid is not ordinary PVC conduit. Excludes CX/DX and SG4 configurations."
+}

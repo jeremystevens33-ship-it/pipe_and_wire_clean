@@ -1,5 +1,19 @@
 # Job Board project list
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+## November 26 evening reconciliation
+
+- [x] Current foreman/worker UI, help/date copy and local/manual file workflow
+  are implemented. October 16 help changes supersede the October 15 copy request.
+- [x] Earlier phone confirmation covers repeated worker dictation, clipboard,
+  task scrolling and saved-entry restart/reopen; do not reopen those old reports.
+- [ ] Current iPhone field/speech checks and real two-phone board/update/report
+  exchange, repeat import and restore remain unclaimed.
+
+Use CURRENT_FINISH_LIST.md's evening queue. Unchecked historical proposals below
+are not all first-beta requirements; no further Job Board expansion is planned.
+
 Updated October 12, 2026. This is the master feature and idea list for Job Board.
 Implementation status and verification context: [JOB_BOARD_HANDOFF.md](JOB_BOARD_HANDOFF.md).
 Unchecked entries are proposed or pending, not existing functionality.
@@ -7,6 +21,72 @@ Unchecked entries are proposed or pending, not existing functionality.
 Layout direction for this and future screens:
 [LAYOUT_GUIDELINES.md](LAYOUT_GUIDELINES.md). Start with compact phones, bound
 vertical scaling, and let expanding lists scroll naturally on every phone size.
+
+## October 16 — final help controls
+
+- [x] Keep full Workers guidance; hide/show control collapses the sticky info bar
+  and remembers that preference across Job Board/role screens.
+- [x] Foreman sharing and restore instructions are under SHARING & RESTORE HELP.
+- [x] Use Due Date in Add/Edit Task and start/due guidance; correct singular
+  scheduled task count. No accordion behavior changes.
+- [x] Focused help-bar hide/show/persistence test passes.
+- [ ] User visual review after hot restart. Commit/push remains deferred while
+  reviewing this and the new Load Calculator saved-circuit step.
+
+## October 15 closeout — tomorrow's scope
+
+The user is satisfied with tonight's direction and is stopping for the night.
+Screenshots show active worker first with an assignment above actions, and the
+Foreman shortcut/report layout. The beta closeout sequence is in
+[TODO.md](TODO.md), under October 16. Older unchecked items below include future
+ideas and superseded proposals; they are not all required for this beta.
+
+- [x] Copy/help pass: October 16 completed singular scheduled-task and Due Date
+  wording, collapsible Workers guidance and Foreman sharing/restore help.
+- [ ] Targeted new-field check and real two-device .pw round trip.
+- [ ] Commit/push the whole project when requested, then full Mac/iPhone build
+  and sensor/native-sharing review with the working CocoaPods installation.
+- [ ] Choose invited phone beta / private web testing route, then return to Load
+  Calculator. No further broad Job Board expansion planned in this closeout.
+
+## October 15 — contextual info bar
+
+- [x] Workers guidance explains assignments/dates, progress/material requests, Send Update, Open File and Restore; no obsolete Profile-button prompt.
+- [x] Task List now sets its own guidance on opening, including direct Foreman navigation, instead of retaining Materials text.
+- [x] Opening an individual worker retains Workers guidance. Accordion behavior kept unchanged after user confirmation.
+
+## October 15 — worker assignment card follow-up
+
+- [x] After selecting a Worker identity, the top Worker button becomes My Assignments and opens that worker's card directly.
+- [x] Worker cards show full task summaries above actions, unfinished tasks first and completed tasks afterward.
+- [x] Empty cards explicitly say no tasks are assigned; matching ignores case and extra whitespace.
+- [x] Worker card contents use equal eight-pixel gaps and padding; action buttons fill their rows.
+- [ ] User check: confirm the selected name has its assigned tasks displayed, with the desired spacing.
+
+## October 15 — Foreman shortcuts and task scheduling
+
+- [x] Foreman shortcuts: Task List / Workers, then Location / Materials, with direct section navigation.
+- [x] Add/Edit Task has optional Start Date and End Date pickers below Location. End Date uses the existing due-date field and feeds Calendar & Due Dates.
+- [x] Dates can be cleared and edited later; saving rejects an end date earlier than the start date.
+- [ ] User check: create a dated task, reopen it, and confirm it appears in Calendar & Due Dates.
+
+## October 15 — final button and roster polish
+
+- [x] Task Add and Location Add/Remove use dark fills with red borders.
+- [x] Foreman/Worker entry buttons have matching heights, icons and spacing.
+- [x] Foreman Task List/Workers and file/report actions share red outlines and consistent heights; file/report buttons are grouped with equal gaps.
+- [x] Add Crew Members accepts comma-separated typed or spoken names, skips duplicates, and keeps phone editing per person.
+- [ ] User review before committing; changes remain uncommitted as requested.
+
+## October 15 — direct role entry and text-field follow-up
+
+- [x] Job Board now has equal Foreman and Worker buttons; each opens its own page without a second role picker.
+- [x] Saved identity is shown compactly. Choose Name and Create/Edit are tucked under Change Profile once a name is saved.
+- [x] Foreman page keeps Task List, Workers, roster management, reports and board sharing; Worker page links to assignments and existing card actions.
+- [x] Management buttons use dark fills, silver outlines and consistent rectangular shapes.
+- [x] Shared text fields expand by default; standalone text keyboard preview no longer stops at three lines. Numeric fields remain compact.
+- [ ] User check after hot restart: long Details text wraps while typing/dictating. The existing Add Task multiline configuration passed a focused widget check; the reported one-line behavior was not reproduced there.
+- [ ] Continue phone checks and the two-device .pw exchange, then push the full project for Mac/iPhone review when requested.
 
 ## October 12 night closeout — user-confirmed acceptance
 
@@ -25,6 +105,153 @@ supersede them. No claim is made about airplane-mode speech or every numerical
 measurement phrase; investigate those only as specifically reported.
 
 ## Finish this version — current remaining work
+
+October 15 role/navigation update: identity/role entry is now at the top of the
+board, showing Choose Name & Role or the saved name and Foreman/Worker role.
+Workers is strictly View tasks by worker; its Profile button is removed. Add is
+inside the expanded Task List, above filters, with View and edit tasks / Five
+tasks per page guidance. Foreman Profile offers direct Task List and Workers
+jumps. Choosing a foreman name stays in the management screen; worker selection
+returns to/open its assignments. Foreman names do not receive worker-only Send
+Update/Request Material shortcuts. Foreman labels distinguish Send Report from
+Share Job Board, with an explanation of report versus full-board transfer.
+
+Final October 13 Profile split: Worker / Foreman choices at the top. Worker view
+focuses on name selection; Foreman view has Manage Crew Roster first plus report,
+sharing and backup tools. That's Me preserves the selected role, returns to the
+board and opens/scrolls to the active worker card. Green means the selected local
+profile, not attendance. APP/JW and dated job/location photos are future ideas.
+Tomorrow's closeout, Mac/iPhone transfer, private web beta and TestFlight planning
+are recorded in TODO.md. Source checks have no errors; latest phone checks pending.
+
+Night closeout UI: worker assignment cards appear above their actions; the worker
+header shows the first unfinished assignment title (plus a count for more).
+Active local profile uses a green person icon instead of Active profile / Your
+assignments wording. Profile and worker actions use dark fills and thin red
+borders; actions have equal 8px gaps. Latest appearance awaits phone review.
+
+Latest worker flow: one full-width PROFILE button above the worker list. Name
+management (+ / −) moved beside CHOOSE YOUR NAME in Profile. That's Me returns
+to the board; the active worker's card exposes Send Update, Open File, Request
+Material and Restore. Assignments open task cards instead of Edit Task; the
+checkbox marks complete/reopens. Source check passed; latest phone review pending.
+
+Task view controls now use up/down arrows: up hides summaries, down shows them.
+Left/right arrows still page through tasks. An opened task always shows the
+complete header (workers, location, progress, due date, title size and spacing);
+only closed tasks use the compact style when summaries are hidden.
+
+October 13 UI follow-up: Workers has equal-width ADD / PROFILE buttons; bulk
+comma-separated names are saved to the roster, and task-assigned names are
+available for That's Me selection. Location has matching ADD / REMOVE buttons
+with uniform spacing; removing a location retains its tasks, clearing their
+location only after confirmation. Foreman wording restored. Home menu order is
+Pipe, Calculators, Tools & Reference, Job Board, Code; Job Board and Code open
+their screens directly. These latest adjustments await user phone review.
+
+October 13: SEND UPDATE now collects new tasks, status changes and material-list
+changes in a persistent outbox. Preview, share a .pw attachment, then explicitly
+mark shared. Imported reports offer APPLY CHANGES with before-value conflict
+checks; inventory quantities are not changed. Phone-to-phone sharing/import
+acceptance remains pending. Inventory takes/returns, assignment/deletion changes
+and hosted sync stay on the next-phase list. See CREW_FILES.md for the workflow.
+
+Profile/title simplification: main cards are now 3. Location and 4. Workers.
+Workers exposes PROFILE. Within Profile, an existing roster provides CHOOSE
+PROFILE → tap name / THAT'S ME; selection is saved and used as report sender.
+Creating/editing a profile remains available; foreman edits names/phone numbers
+under Manage Crew Roster. Roster entries now retain local IDs for selection;
+old entries receive IDs when loaded/imported. New identity selection defaults to
+Worker, while choosing the existing name preserves its current manager role.
+This is local profile selection, not authenticated login or crew permissions.
+
+Latest accordion follow-up: the six home-screen Job Board sections now allow
+one open section at a time, including the custom sliver Task List. Opening a new
+main section collapses the old section and scrolls the new one to the top.
+Task-detail accordion remains in place. Main sections use explicit IDs rather
+than parsing arbitrary task titles. User will check the home-screen flow.
+The recent .pw export extension change also needs a full native rebuild; earlier
+Android APK build predates that extension change. No installation/push here.
+
+### October 13 first manual crew-file implementation
+
+- [x] By Workers → Crew Roster & Files; local profile/job name and foreman/worker
+  role, editable roster names/optional phone numbers (reference only).
+- [x] Named Crew Report .pw attachments and Received Reports imports.
+  Reports are messages for manager review, not automatic stock/task operations.
+- [x] Foreman Job Update attachment includes board, inventory, locations, saved
+  material options/sizes, and roster. Import previews sender/job/counts and
+  explicitly replaces current board/stock; preserves a previous-board backup.
+- [x] Restore previous board, duplicate file-ID checks, 1 MB/format/version limits,
+  native Android/iOS share-file and explicit system file-picker import sources.
+- [x] Four focused packet tests pass; Android debug build passed. No installation.
+- [ ] Full native rebuild and exchange a report/update between actual phones.
+  iOS source is not compiled on Windows. Latest changes have not been pushed.
+- [ ] Later: structured report/stock-operation approval/merge, automatic attachment
+  launching, targeted crew messaging, and hosted synchronization.
+
+First-version instructions and boundaries: [CREW_FILES.md](CREW_FILES.md).
+Earlier notes saying all sharing is text-only are historical for this new build.
+Job Updates are manually accepted snapshots, not live sync; identity is not
+authenticated and phone numbers do not automatically target the native share sheet.
+
+### October 13 iPhone review
+
+Third review: fit material-button labels with scale-down layout inside existing
+dimensions to prevent clipped second lines; Add Custom Material / Inventory use
+solid full-width material-style backgrounds. New saved groups with one quick
+size apply it by default. When a saved group has several configured sizes, the
+material entry must choose/enter one before Add; optional-size generic categories
+remain optional. User confirmed the new Drill Bits group/options workflow works.
+The reported missing request size still needs phone review of this refinement;
+existing entries are not rewritten with guessed sizes.
+
+Crew inventory next phase (planned, not implemented): export an app-readable
+inventory update containing project/source identity, revision/date, saved material
+buttons/options/sizes, item identities, units, balances, and low-stock thresholds.
+Recipient uses Import Inventory Update and previews changes before applying.
+Use authoritative stock snapshots from one designated material manager; never
+add a received balance to the current count or apply the same revision twice.
+Keep local task requests distinct from inventory. Automatic delivery/updates need
+crew membership, shared storage/service, offline queueing, and conflict handling
+as a separate later phase. Current share remains readable text only.
+
+Second review implementation, user check pending:
+- Expanded Compact tasks show the same workers/location/progress/due summary
+  as Roomy; closing returns to the one-line Compact header.
+- Board outer padding reduced to 6 pixels, with 6-pixel task-list/category
+  internal gutters and expanded-section content padding to reclaim width.
+- Material + ADD is an actual action: opens the shared material capture screen
+  with the app keyboard ready, while the microphone still starts voice directly.
+- Material capture includes Clear without leaving the screen. App backspace
+  repeats while held and stops on release/cancel/keyboard disposal.
+- Save a material button opens a separate editor with main-button name, optional
+  comma-separated options, quick sizes, and a quantity basis. No category or
+  request quantity is required. Drill Bits can contain Hole Saw, Spade Bit,
+  Masonry Bit, and Twist Bit; option names are user-entered, not hard-coded.
+- New button groups appear alongside the built-in categories in normal picker
+  order/paging. Their options/sizes persist; existing Custom buttons stay intact.
+  Add requests/inventory through those choices later. Dropdowns accept dynamic
+  categories. General is the fallback option when no subtype is needed.
+- Copy/paste and held deletion share the existing cursor/selection behavior.
+  Focused source analysis found no errors/warnings; no device install or iOS
+  compilation here, and changes have not been pushed yet.
+
+- User approves current horizontal space, vertical flow, and bottom info-bar fit.
+- [x] Remove the three-example-task action and its unused generator.
+- [x] Increase task form guidance 13→16, field labels 14→17, and entered text
+  to 20. Keep one-line starting heights and dynamic wrapping/spacing.
+- [x] Material voice capture shows two equal visible choices: Add to material
+  list / Save a material button. Replace the hidden dropdown; selected mode is red.
+- [x] Material voice/review dialogs use 4-pixel internal side padding plus the
+  existing 6-pixel outer inset, preserving small-phone safety while widening keys.
+- [ ] Resolve newly reported iPhone speech authorization failure. The message
+  originates from SFSpeechRecognizer authorization before microphone recording;
+  Microphone and Speech Recognition permissions are separate. User asked to
+  check Settings → Privacy & Security → Speech Recognition. User confirmed the
+  app's Speech Recognition switch was off. Enable it and retry; successful
+  recovery is not yet confirmed. No native source changes in this pass.
+- [ ] User review of today's typography, material modes, and keyboard width.
 
 Inventory category ordering refinement: populated categories first, alphabetized;
 empty categories follow, also alphabetized. Items remain alphabetized inside each
@@ -196,6 +423,40 @@ features still depend on user phone acceptance; iOS speech is implemented in
 source but awaits Mac build and physical iPhone verification.
 
 ## Later ideas — preserved, outside this closeout
+
+### Crew identity and stock updates — October 13 direction
+
+Planned only. Start with a worker profile (display name plus stable internal ID)
+and an explicitly selected/joined job. A typed name alone is not authenticated
+crew membership and does not provide a messaging destination.
+
+- [ ] Worker setup: “What's your name?” and choose/join a job. Reuse the profile
+  on requests and stock history so workers do not enter their name each time.
+- [ ] Clear stock actions: Take material, Return unused material, Request
+  material. Log worker ID/name, item ID/size, quantity/unit, job, timestamp, and
+  a unique operation ID. Keep request quantities separate from stock balances.
+- [ ] Support an explicit package count: one box of 25 connectors returns
+  25 pieces once pack size is known, not one piece. Avoid guessing pack sizes.
+- [ ] Update Job action with last-update time and visible pending changes.
+  First phase: worker sends a changes packet to the material manager; manager
+  previews/applies it and sends an authoritative inventory update back to crew.
+  This is manual sharing/import, not automatic refresh or live inventory.
+- [ ] Apply each operation once. Returns add stock; takes subtract stock;
+  duplicate packets must not repeat either change. Preview conflicting takes
+  or corrections instead of silently allowing a negative shared balance.
+- [ ] Later shared-service phase: crew permissions, reliable sync on opening
+  the job/Update Job, offline operation queue, and reconciliation when connected.
+  Show stale/pending inventory status; offline devices cannot immediately know
+  about another worker's return.
+- [ ] Crew activity/messages: “Jeremy returned 25 half-inch EMT connectors.”
+  Route to actual crew member IDs or selected share recipients, not display
+  names alone. Notification preferences and accounts/messaging transport are
+  separate decisions; no messages are sent by this planning entry.
+
+Example: worker returns a box with 25 connectors → return is recorded with their
+profile → manager/shared service applies it once → crew receives the updated
+available count and can see who returned it. One shared job inventory remains
+the source of stock balances; it is not a sum of every worker's copied inventory.
 
 - Material refinements: package quantities, dedicated quick-button rename/edit,
   favorites/recents, broader box-dimension dictation, multi-item voice capture,

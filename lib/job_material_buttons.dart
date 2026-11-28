@@ -103,12 +103,20 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
                   child: Padding(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 8),
-                      child: Text(button.label,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: style.copyWith(
-                              color: button.selected
-                                  ? Colors.black
-                                  : Colors.white)))))));
+                      child: _fittedLabel(button, style))))));
+
+  Widget _fittedLabel(MaterialPickerButton button, TextStyle style) =>
+      LayoutBuilder(
+          builder: (context, constraints) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Text(button.label,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: style.copyWith(
+                          color: button.selected
+                              ? Colors.black
+                              : Colors.white)))));
 }

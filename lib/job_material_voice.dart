@@ -274,7 +274,11 @@ VoiceMaterialDraft parseMaterialCommand(
 
 class VoiceMaterialDialog extends StatefulWidget {
   const VoiceMaterialDialog(
-      {super.key, required this.remembered, this.autoListen = false});
+      {super.key,
+      required this.remembered,
+      this.autoListen = false,
+      this.autoType = false});
+  final bool autoType;
   final List<MaterialChoice> remembered;
   final bool autoListen;
   @override
@@ -282,6 +286,17 @@ class VoiceMaterialDialog extends StatefulWidget {
 }
 
 class _VoiceMaterialDialogState extends State<VoiceMaterialDialog> {
+  Widget _modeButton(bool buttonOnly, String label) => OutlinedButton(
+      style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 64),
+          backgroundColor: _buttonOnly == buttonOnly
+              ? const Color(0xFFE53935)
+              : const Color(0xFF212121),
+          foregroundColor: Colors.white,
+          textStyle:
+              const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      onPressed: () => setState(() => _buttonOnly = buttonOnly),
+      child: Text(label, textAlign: TextAlign.center));
   final _text = TextEditingController();
   bool _listening = false;
   bool _buttonOnly = false;
@@ -296,21 +311,17 @@ class _VoiceMaterialDialogState extends State<VoiceMaterialDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+        contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
         title: const Text('Speak a material'),
         content: SizedBox(
             width: double.maxFinite,
             child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<bool>(
-                  initialValue: _buttonOnly,
-                  items: const [
-                    DropdownMenuItem(
-                        value: false, child: Text('Add to material list')),
-                    DropdownMenuItem(
-                        value: true, child: Text('Save a material button'))
-                  ],
-                  onChanged: (value) => setState(() => _buttonOnly = value!),
-                  decoration: const InputDecoration(labelText: 'Use voice to')),
+              Row(children: [
+                Expanded(child: _modeButton(false, 'Add to\nmaterial list')),
+                const SizedBox(width: 8),
+                Expanded(child: _modeButton(true, 'Save a\nmaterial button')),
+              ]),
               const SizedBox(height: 12),
               Text(
                   _buttonOnly
@@ -325,6 +336,8 @@ class _VoiceMaterialDialogState extends State<VoiceMaterialDialog> {
               JobInputField(
                   controller: _text,
                   autoListen: widget.autoListen,
+                  autoType: widget.autoType,
+                  showClearButton: true,
                   onListeningChanged: (value) =>
                       setState(() => _listening = value),
                   minLines: 2,

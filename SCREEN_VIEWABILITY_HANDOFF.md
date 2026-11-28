@@ -1,5 +1,12 @@
 # Pipe & Wire small-screen handoff — 2026-09-22
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+November 26 reconciliation: use CURRENT_FINISH_LIST.md's evening queue for the
+current iPhone handoff. Back-to-Back keypad safe-area and the bending/fill tips
+batch are implemented; current physical iPhone/larger-text checks remain open.
+Older exhaustive-tour and Mac-deferral notes are historical.
+
 ## Update — 2026-09-29
 
 Physical iPhone testing is now available. User reports the synced home-screen

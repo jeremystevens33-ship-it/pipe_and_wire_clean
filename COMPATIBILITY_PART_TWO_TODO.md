@@ -1,5 +1,12 @@
 # COMPATIBILITY PART TWO TODO (Agent Handoff Briefing)
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+November 26 reconciliation: this is historical layout guidance. Current accepted
+screens and CURRENT_FINISH_LIST.md's evening checklist take precedence over old
+blanket layout prescriptions. Current Mac/iPhone build and physical acceptance
+remain pending; no new application changes are requested by this document.
+
 **Project Name**: `pipe_and_wire_clean`  
 **Platform**: Flutter (Dart 3.13.4, Flutter 3.47.5, iOS 18 / iPhone 17 Pro Focus)  
 **GitHub Repository**: `https://github.com/jeremystevens33-ship-it/pipe_and_wire_clean.git` (`master` branch)  

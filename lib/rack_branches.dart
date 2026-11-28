@@ -1,21 +1,28 @@
-import 'dart:math' as math;
 import 'bending_data.dart' as b;
 import 'rack_state.dart';
 
 class RackBranch {
   final String name;
   final RackState rack;
-  final double spacing;
-  final bool centerToCenter;
-  final String conduitType;
-  final Map<String, b.Bender> benders;
-  final double strutLength;
+  double spacing;
+  bool centerToCenter;
+  String conduitType;
+  Map<String, b.Bender> benders;
+  double strutLength;
   RackBranch({required this.name, required this.rack, required this.spacing,
     required this.centerToCenter, required this.conduitType,
     required this.benders, required this.strutLength});
+
+  void updateLayoutFrom(RackBranch branch) {
+    spacing = branch.spacing;
+    centerToCenter = branch.centerToCenter;
+    conduitType = branch.conduitType;
+    benders = branch.benders;
+    strutLength = branch.strutLength;
+  }
 }
 
-/// Session-only branches. A stage identity is counted once across the tree.
+/// A stage identity is counted once across all rack branches.
 class RackBranches {
   final List<RackBranch> branches;
   int active = 0;
@@ -67,11 +74,9 @@ class RackBranches {
           (i) => stage.pipeIds != null && i < stage.pipeIds!.length ? stage.pipeIds![i] : i);
         paths.removeWhere((id) => !ids.contains(id));
         for (int i = 0; i < stage.multiplier; i++) {
-          final saved = stage.savedResult?.pipes;
-          final cut = saved != null && i < saved.length ? saved[i].markC : stage.length;
-          if (!cut.isFinite || cut <= 0.001) continue;
+          final stock = stage.stockStickCountAt(i);
+          if (stock == 0) continue;
           if (firstVisit) {
-            final stock = math.max(1, ((cut - 0.001) / 120).ceil());
             sticks += stock;
             couplings += stock - 1 + (paths.contains(ids[i]) ? 1 : 0);
           }

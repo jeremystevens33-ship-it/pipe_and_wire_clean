@@ -38,7 +38,7 @@ class BoxFillBasicsCodeScreen extends StatelessWidget {
         CodeExpandSection(
           heading: 'How do grounds count?',
           bullets: [
-            'Up to four equipment grounding conductors or equipment bonding jumpers entering the box share one allowance, based on the largest of them.',
+            'Under the 2023 rule, up to four equipment grounding conductors entering the box share one allowance, based on the largest entering equipment grounding conductor.',
             'For each additional one entering the box, add ¼ allowance using that same largest size. (314.16(B)(5))',
             'Example: six #12 grounds entering the box count as 1½ allowances: 1½ × 2.25 = 3.375 cubic inches.',
           ],

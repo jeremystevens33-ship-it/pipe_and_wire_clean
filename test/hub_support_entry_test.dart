@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/rack_builder_11.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
+import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 
 void main() {
   testWidgets('Hub additions append after the last stage, not the expanded stage', (tester) async {
@@ -27,15 +28,52 @@ void main() {
     await tester.tap(find.text('+ PULL POINT'));
     await tester.pump();
     expect(rack.runSequence.map((s) => s.label), ['90° Rack', 'Offset', 'Pull Box']);
+    await tester.tap(find.text('H'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Expand Rack View'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byTooltip('Close rack view'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
     await tester.tap(find.text('+ STRAIGHT'));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(NumericInputKeypad), findsNothing);
+    final custom = find.byKey(const ValueKey('rack-custom-straight-length'));
+    await tester.tap(custom);
+    await tester.pump();
+    expect(find.byType(NumericInputKeypad), findsOneWidget);
+    await tester.tap(find.text('3').last);
+    await tester.pump();
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(find.byType(NumericInputKeypad), findsNothing);
+    expect(rack.runSequence.length, 3);
+    await tester.tap(find.text('ADD').hitTestable().last);
+    await tester.pump();
+    expect(rack.runSequence.last.length, 120);
+    expect(rack.runSequence.length, 4);
+
+    await tester.tap(find.text('+ STRAIGHT'));
+    await tester.pump();
+    await tester.tap(custom);
+    await tester.pump();
     await tester.tap(find.text('3').last);
     await tester.pump();
     await tester.tap(find.byIcon(Icons.check_circle).hitTestable().last);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(rack.runSequence.length, 4);
+    expect(rack.runSequence.length, 5);
     expect(rack.runSequence.take(2).map((s) => s.id), originalIds);
     expect(rack.runSequence.last.type, RunSegmentType.straight);
+    expect(rack.runSequence.last.length, 3);
+    expect(find.byType(NumericInputKeypad), findsNothing);
+    await tester.tap(find.text('+ STRAIGHT'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Close straight pipe adder'));
+    await tester.pump();
+    expect(custom, findsNothing);
+    expect(find.byType(NumericInputKeypad), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox());
@@ -63,7 +101,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       final addRow = find.ancestor(of: find.text('ADD NEW SUPPORT'),
-          matching: find.byType(Row)).first;
+          matching: find.byType(Wrap)).first;
       await tester.ensureVisible(addRow);
       await tester.tap(find.descendant(of: addRow,
           matching: find.byType(GestureDetector)).last);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +22,7 @@ import 'offset_starting_point_screen.dart';
 import 'package:pipe_and_wire_clean/saddle_bend_screen.dart';
 import 'package:pipe_and_wire_clean/angle_finder_screen.dart';
 import 'job_board_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
@@ -28,9 +31,66 @@ class MainMenuScreen extends StatefulWidget {
   State<MainMenuScreen> createState() => _MainMenuScreenState();
 }
 
-class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStateMixin {
+enum _MenuSection { pipe, calculators, tools }
+
+class _MainMenuScreenState extends State<MainMenuScreen>
+    with TickerProviderStateMixin {
+  static final _videoChannel =
+      Uri.parse('https://www.youtube.com/@pipeandwire');
+  bool _openingVideoChannel = false;
+
+  Future<void> _openVideoChannel() async {
+    if (_openingVideoChannel) return;
+    _openingVideoChannel = true;
+    try {
+      final opened =
+          await launchUrl(_videoChannel, mode: LaunchMode.externalApplication);
+      if (!opened) throw StateError('Could not open YouTube');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text(
+              'Could not open YouTube. Copy the channel link and open it in your browser.'),
+          action: SnackBarAction(
+              label: 'COPY LINK',
+              onPressed: () {
+                Clipboard.setData(
+                    ClipboardData(text: _videoChannel.toString()));
+              })));
+    } finally {
+      _openingVideoChannel = false;
+    }
+  }
+
   late AnimationController _infoAnimCtrl;
-  bool _anySectionExpanded = false;
+  static const _sectionDuration = Duration(milliseconds: 200);
+  final _sections = {
+    for (final section in _MenuSection.values)
+      section: (key: GlobalKey(), controller: ExpansibleController()),
+  };
+  _MenuSection? _openSection;
+  Timer? _sectionFocusTimer;
+  final _menuPanelKey = GlobalKey();
+  final _codeCardKey = GlobalKey();
+  double? _logoTop;
+
+  void _positionLogo() {
+    final panel = _menuPanelKey.currentContext?.findRenderObject();
+    final code = _codeCardKey.currentContext?.findRenderObject();
+    if (!mounted ||
+        panel is! RenderBox ||
+        code is! RenderBox ||
+        !panel.hasSize ||
+        !code.hasSize) return;
+    final bottom =
+        code.localToGlobal(Offset(0, code.size.height), ancestor: panel).dy;
+    final top = bottom
+        .clamp(0.0, (panel.size.height - 12).clamp(0.0, double.infinity))
+        .toDouble();
+    if (_logoTop == null || (_logoTop! - top).abs() > 1) {
+      setState(() => _logoTop = top);
+    }
+  }
 
   @override
   void initState() {
@@ -43,8 +103,46 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
 
   @override
   void dispose() {
+    _sectionFocusTimer?.cancel();
+    for (final section in _sections.values) {
+      section.controller.dispose();
+    }
     _infoAnimCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSectionExpansionChanged(_MenuSection section, bool expanded) {
+    if (!expanded) {
+      if (_openSection == section) {
+        _sectionFocusTimer?.cancel();
+        setState(() => _openSection = null);
+      }
+      return;
+    }
+
+    final previous = _openSection;
+    setState(() => _openSection = section);
+    if (previous != null && previous != section) {
+      _sections[previous]!.controller.collapse();
+    }
+    _sectionFocusTimer?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _openSection != section) return;
+      _sectionFocusTimer = Timer(_sectionDuration, () {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = _sections[section]!.key.currentContext;
+          if (!mounted || _openSection != section || target == null) return;
+          final card = target.findRenderObject() as RenderBox?;
+          final viewport = Scrollable.of(target).position.viewportDimension;
+          if (card == null || !card.hasSize) return;
+          Scrollable.ensureVisible(target,
+              alignment: card.size.height <= viewport ? 0.5 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut);
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      });
+    });
   }
 
   void _showGeneralHelpDialog() {
@@ -59,7 +157,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
         ),
         title: const Text(
           "Pipe & Wire Guide",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 24),
+          style: TextStyle(
+              color: Colors.white, fontWeight: FontWeight.w900, fontSize: 24),
         ),
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.9,
@@ -67,31 +166,47 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
             child: ListBody(
               children: [
                 Text(
-                  "Welcome to the ultimate field companion for electrical professionals.",
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  "Choose a tool and follow its prompts, from your first input to the results.",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
                 ),
                 SizedBox(height: 16),
                 _HelpBullet(
                   icon: Icons.info_outline,
                   title: "Info Menus",
-                  text: "Always look for the (i) icon at the top. It contains detailed field guides for that specific screen.",
+                  text:
+                      "Look for the (i) icon at the top for an overview of the tool, its controls, and how to read the results.",
                 ),
                 SizedBox(height: 12),
                 _HelpBullet(
                   icon: Icons.chat_bubble_outline,
                   title: "Instruction Bar",
-                  text: "The bar at the bottom of most screens will guide you step-by-step through the layout process.",
+                  text:
+                      "The bar at the bottom of most screens explains the current step. Where you see Show tips, tap to open the instructions and hide them when you need more room.",
                 ),
                 SizedBox(height: 12),
                 _HelpBullet(
-                  icon: Icons.ads_click,
-                  title: "Smart Buttons",
-                  text: "Calculators use RED buttons for required inputs and GREEN buttons for final results or confirmations.",
+                  icon: Icons.unfold_more,
+                  title: "Scroll, Enter & Confirm",
+                  text:
+                      "Look for scrolling wheels: swipe up or down to change a value. Use the check mark (✓) or Done to confirm an entry when shown. Then follow the tool’s next prompt or Next button to continue.",
+                ),
+                SizedBox(height: 12),
+                _HelpBullet(
+                  icon: Icons.play_circle_outline,
+                  title: "Video Walkthroughs",
+                  text:
+                      "Tap the red play button at the bottom of the main menu to open the Pipe & Wire YouTube channel. Look there for tool walkthroughs as videos become available.",
                 ),
                 SizedBox(height: 16),
                 Text(
                   "Tap any section to get started.",
-                  style: TextStyle(color: Colors.white70, fontSize: 16, fontStyle: FontStyle.italic),
+                  style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 16,
+                      fontStyle: FontStyle.italic),
                 ),
               ],
             ),
@@ -102,7 +217,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
             onPressed: () => Navigator.pop(context),
             child: const Text(
               "GOT IT",
-              style: TextStyle(color: Color(0xFFFF3B30), fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                  color: Color(0xFFFF3B30),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -112,8 +230,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _positionLogo());
     final titleStyle = GoogleFonts.orbitron(
-      fontSize: 32,
+      fontSize: 30,
       fontWeight: FontWeight.w700,
       color: Colors.red,
       letterSpacing: 1.5,
@@ -136,7 +255,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
         child: Column(
           children: [
             AppBar(
-              backgroundColor: Colors.transparent, // Let the gradient show through
+              backgroundColor:
+                  Colors.transparent, // Let the gradient show through
               elevation: 0,
               centerTitle: true,
               title: Text(
@@ -173,7 +293,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
                               height: 34,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2.0),
+                                border:
+                                    Border.all(color: Colors.white, width: 2.0),
                               ),
                             ),
                           );
@@ -192,17 +313,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
             ),
             Expanded(
               child: Stack(
+                key: _menuPanelKey,
                 children: [
                   // BACKGROUND LOGO
-                  Positioned.fill(
-                    child: AnimatedOpacity(
+                  Positioned(
+                    top: _logoTop ?? 0,
+                    bottom: 12,
+                    left: 16,
+                    right: 16,
+                    child: ClipRect(
+                        child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 600),
-                      opacity: _anySectionExpanded ? 0.08 : 0.6,
+                      opacity: _openSection != null ? 0.08 : 0.6,
                       child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 360.0), 
+                        child: Transform.translate(
+                          offset: const Offset(0, 12),
                           child: Transform.scale(
-                            scale: 1.45,
+                            scale: 1.595,
                             child: Image.asset(
                               'assets/images/logo/sticker_logo.png',
                               fit: BoxFit.contain,
@@ -211,91 +338,126 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
                           ),
                         ),
                       ),
-                    ),
+                    )),
                   ),
                   // MENU CONTENT
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
                     child: Container(
                       decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFC0C0C0).withAlpha(80), width: 1.0),
+                        border: Border.all(
+                            color: const Color(0xFFC0C0C0).withAlpha(80),
+                            width: 1.0),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: ListView(
-                          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 12.0),
-                          children: [
-                            // 1. PIPE
-                            _buildExpansionSection(
-                              title: 'Pipe',
-                              style: titleStyle,
-                              children: [
-                                _buildMenuButton(context, 'Kick 90', () => const Kick90Screen()),
-                                _buildMenuButton(context, 'Back to Back 90', () => const BackToBack90ScreenV2()),
-                                _buildMenuButton(
-                                  context,
-                                  'Offset',
-                                  () => const OffsetStartingPointScreen(),
-                                ),
-                                _buildMenuButton(context, 'Saddles', () => const SaddleBendScreen()),
-                                _buildMenuButton(context, 'Segmented 90 + Radius', () => const Segmented90PlusRadiusScreen()),
-                                _buildMenuButton(context, 'Rack Builder', () {
-                                  return ChangeNotifierProvider(
-                                    create: (_) => RackState(),
-                                    child: const RackBuilderScreen(),
-                                  );
-                                }),
-                                const SizedBox(height: 4),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10.0, vertical: 12.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 1. PIPE
+                              _buildExpansionSection(
+                                section: _MenuSection.pipe,
+                                title: 'Pipe',
+                                style: titleStyle,
+                                children: [
+                                  _buildMenuButton(context, 'Kick 90',
+                                      () => const Kick90Screen()),
+                                  _buildMenuButton(context, 'Back to Back 90',
+                                      () => const BackToBack90ScreenV2()),
+                                  _buildMenuButton(
+                                    context,
+                                    'Offset',
+                                    () => const OffsetStartingPointScreen(),
+                                  ),
+                                  _buildMenuButton(context, 'Saddles',
+                                      () => const SaddleBendScreen()),
+                                  _buildMenuButton(
+                                      context,
+                                      'Segmented 90 + Radius',
+                                      () => const Segmented90PlusRadiusScreen()),
+                                  _buildMenuButton(context, 'Rack Builder', () {
+                                    return ChangeNotifierProvider(
+                                      create: (_) => RackState(),
+                                      child: const RackBuilderScreen(),
+                                    );
+                                  }),
+                                  const SizedBox(height: 4),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
 
-                            // 2. CALCULATORS
-                            _buildExpansionSection(
-                              title: 'Calculators',
-                              style: titleStyle,
-                              children: [
-                                _buildMenuButton(context, 'Triangle + Shrink', () => const TriangleCalculator()),
-                                _buildMenuButton(context, 'Box Layout', () => const BoxLayoutModeScreen()),
-                                _buildMenuButton(context, 'Feet - Inch - Fraction', () => const FeetInchFractionCalculator()),
-                                _buildMenuButton(
-                                  context,
-                                  'Pipe + Box Fill',
-                                  () => const PipeAndBoxFill(),
-                                  subtitle: 'Derate + V Drop',
-                                ),
-                                _buildMenuButton(context, 'Load Calculator', () => const LoadCalculator2()),
-                                _buildMenuButton(context, 'Radius / Arc Finder', () => const RadiusArcFinderScreen()),
-                                const SizedBox(height: 4),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
+                              // 2. CALCULATORS
+                              _buildExpansionSection(
+                                section: _MenuSection.calculators,
+                                title: 'Calculators',
+                                style: titleStyle,
+                                children: [
+                                  _buildMenuButton(context, 'Triangle + Shrink',
+                                      () => const TriangleCalculator()),
+                                  _buildMenuButton(context, 'Box Layout',
+                                      () => const BoxLayoutModeScreen()),
+                                  _buildMenuButton(
+                                      context,
+                                      'Feet - Inch - Fraction',
+                                      () => const FeetInchFractionCalculator()),
+                                  _buildMenuButton(
+                                    context,
+                                    'Pipe + Box Fill',
+                                    () => const PipeAndBoxFill(),
+                                    subtitle: 'Derate + V Drop',
+                                  ),
+                                  _buildMenuButton(context, 'Load Calculator',
+                                      () => const LoadCalculator2()),
+                                  _buildMenuButton(context, 'Radius / Arc Finder',
+                                      () => const RadiusArcFinderScreen()),
+                                  const SizedBox(height: 4),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
 
-                            // 3. TOOLS & REFERENCE
-                            _buildExpansionSection(
-                              title: 'Tools & Reference',
-                              style: titleStyle,
-                              children: [
-                                _buildMenuButton(context, 'Angle Finder & Level', () => const AngleFinderScreen(), subtitle: 'Real-time Tilt Meter'),
-                                _buildMenuButton(context, 'Job Board', () => const JobBoardScreen(), subtitle: 'Tasks, Materials, Workers & Daily Notes'),
-                                _buildMenuButton(context, 'Digital Reference Hub', () => const ReferenceHub(), subtitle: 'Charts, ODs, & Phase Colors'),
-                                _buildMenuButton(context, 'Power Hub Solver', () => const PowerEquationsSolver(), subtitle: 'Ohm\'s Law Bubble Puzzle'),
-                                const SizedBox(height: 4),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
+                              // TOOLS & REFERENCE
+                              _buildExpansionSection(
+                                section: _MenuSection.tools,
+                                title: 'Tools & Reference',
+                                style: titleStyle,
+                                children: [
+                                  _buildMenuButton(
+                                      context,
+                                      'Angle Finder & Level',
+                                      () => const AngleFinderScreen(),
+                                      subtitle: 'Real-time Tilt Meter'),
+                                  _buildMenuButton(
+                                      context,
+                                      'Digital Reference Hub',
+                                      () => const ReferenceHub(),
+                                      subtitle: 'Charts, ODs, & Phase Colors'),
+                                  _buildMenuButton(context, 'Power Hub Solver',
+                                      () => const PowerEquationsSolver(),
+                                      subtitle: 'Ohm\'s Law Bubble Puzzle'),
+                                  const SizedBox(height: 4),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
 
-                            // 4. CODE
-                            _buildExpansionSection(
-                              title: 'Code',
-                              style: titleStyle,
-                              children: [
-                                _buildMenuButton(context, 'NEC Code Reference', () => const CodeScreen()),
-                                const SizedBox(height: 4),
-                              ],
-                            ),
-                          ],
+                              _buildNavigationSection(
+                                  title: 'Job Board',
+                                  style: titleStyle,
+                                  builder: () => const JobBoardScreen()),
+                              const SizedBox(height: 4),
+
+                              // 4. CODE
+                              _buildNavigationSection(
+                                key: _codeCardKey,
+                                title: 'Code',
+                                style: titleStyle,
+                                builder: () => const CodeScreen(),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -313,9 +475,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
                   _buildFooterLink(
                     icon: Icons.play_circle_fill,
                     color: const Color(0xFFFF0000), // YouTube Red
-                    onTap: () {
-                      // TODO: Add YouTube Link
-                    },
+                    onTap: _openVideoChannel,
                   ),
                   _buildFooterDivider(),
                   _buildFooterLink(
@@ -342,39 +502,79 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
     );
   }
 
-  Widget _buildExpansionSection({required String title, required TextStyle style, required List<Widget> children}) {
+  Widget _buildNavigationSection(
+          {Key? key,
+          required String title,
+          required TextStyle style,
+          required Widget Function() builder}) =>
+      Container(
+          key: key,
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          decoration: BoxDecoration(
+              color: Colors.black.withAlpha(180),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white38, width: 1.2)),
+          child: Material(
+              type: MaterialType.transparency,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  title: Text(title, style: style),
+                  trailing:
+                      const Icon(Icons.chevron_right, color: Colors.white),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => builder()));
+                  })));
+
+  Widget _buildExpansionSection(
+      {required _MenuSection section,
+      required String title,
+      required TextStyle style,
+      required List<Widget> children}) {
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      key: _sections[section]!.key,
+      margin: const EdgeInsets.symmetric(vertical: 3),
       decoration: BoxDecoration(
         color: Colors.black.withAlpha(180),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white38, width: 1.2),
       ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          title: Text(title, style: style),
-          iconColor: Colors.white,
-          collapsedIconColor: Colors.white,
-          onExpansionChanged: (expanded) {
-            setState(() {
-              _anySectionExpanded = expanded;
-            });
-          },
-          children: children,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            controller: _sections[section]!.controller,
+            expansionAnimationStyle: const AnimationStyle(duration: _sectionDuration),
+            title: Text(title, style: style),
+            iconColor: Colors.white,
+            collapsedIconColor: Colors.white,
+            onExpansionChanged: (expanded) =>
+                _onSectionExpansionChanged(section, expanded),
+            children: children,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildMenuButton(BuildContext context, String title, Widget Function() builder, {String? subtitle}) {
+  Widget _buildMenuButton(
+      BuildContext context, String title, Widget Function() builder,
+      {String? subtitle}) {
     return _buildStyledButton(
       context: context,
       title: title,
       subtitle: subtitle,
       onTap: () {
         HapticFeedback.lightImpact();
-        Navigator.push(context, MaterialPageRoute(builder: (context) => builder()));
+        Navigator.push(
+            context, MaterialPageRoute(builder: (context) => builder()));
       },
     );
   }
@@ -415,19 +615,24 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.white),
+                          style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white),
                         ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),
                           Text(
                             subtitle,
-                            style: TextStyle(fontSize: 13, color: Colors.grey[400]),
+                            style: TextStyle(
+                                fontSize: 13, color: Colors.grey[400]),
                           ),
                         ]
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: Colors.white54, size: 24),
+                  const Icon(Icons.chevron_right,
+                      color: Colors.white54, size: 24),
                 ],
               ),
             ),
@@ -437,7 +642,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> with TickerProviderStat
     );
   }
 
-  Widget _buildFooterLink({String? label, IconData? icon, Color? color, required VoidCallback onTap}) {
+  Widget _buildFooterLink(
+      {String? label,
+      IconData? icon,
+      Color? color,
+      required VoidCallback onTap}) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -483,7 +692,8 @@ class _HelpBullet extends StatelessWidget {
   final String title;
   final String text;
 
-  const _HelpBullet({required this.icon, required this.title, required this.text});
+  const _HelpBullet(
+      {required this.icon, required this.title, required this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -496,9 +706,15 @@ class _HelpBullet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              Text(title,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold)),
               const SizedBox(height: 2),
-              Text(text, style: const TextStyle(color: Colors.white70, fontSize: 16, height: 1.3)),
+              Text(text,
+                  style: const TextStyle(
+                      color: Colors.white70, fontSize: 16, height: 1.3)),
             ],
           ),
         ),

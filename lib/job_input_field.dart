@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,17 +12,20 @@ class JobInputField extends StatefulWidget {
       required this.decoration,
       this.kind = JobKeypadKind.text,
       this.minLines = 1,
-      this.maxLines = 1,
+      this.maxLines,
       this.validator,
       this.speechTransform,
       this.onListeningChanged,
       this.autoListen = false,
+      this.autoType = false,
       this.inlineKeyboard = true,
       this.appendSpeech = false,
       this.speechSeparator = ', ',
       this.showClearButton = false,
       this.clearSignal,
-      this.speechPauseMillis});
+      this.speechPauseMillis,
+      this.textStyle});
+  final TextStyle? textStyle;
   final TextEditingController controller;
   final InputDecoration decoration;
   final JobKeypadKind kind;
@@ -32,6 +36,7 @@ class JobInputField extends StatefulWidget {
   final String Function(String)? speechTransform;
   final ValueChanged<bool>? onListeningChanged;
   final bool autoListen;
+  final bool autoType;
   final bool inlineKeyboard;
   final bool appendSpeech;
   final String speechSeparator;
@@ -51,6 +56,7 @@ class _JobInputFieldState extends State<JobInputField> {
   String? _message;
   final _fieldFocus = FocusNode();
   final _textScroll = ScrollController();
+  final _entryKey = GlobalKey();
 
   @override
   void initState() {
@@ -59,6 +65,10 @@ class _JobInputFieldState extends State<JobInputField> {
     if (widget.autoListen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _mic();
+      });
+    } else if (widget.autoType) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _keyboard();
       });
     }
   }
@@ -193,8 +203,9 @@ class _JobInputFieldState extends State<JobInputField> {
       applySpeech(text);
       finalized = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _textScroll.hasClients)
+        if (mounted && _textScroll.hasClients) {
           _textScroll.jumpTo(_textScroll.position.maxScrollExtent);
+        }
       });
     } on PlatformException catch (error) {
       if (mounted && generation == _generation) {
@@ -253,14 +264,16 @@ class _JobInputFieldState extends State<JobInputField> {
     if (_listening) return;
     if (widget.inlineKeyboard) {
       final previous = _typingOwner;
-      if (previous != null && previous != this && previous.mounted)
+      if (previous != null && previous != this && previous.mounted) {
         previous.setState(() => previous._typing = false);
+      }
       _typingOwner = this;
       setState(() => _typing = !_typing);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _typing)
-          Scrollable.ensureVisible(context,
-              duration: const Duration(milliseconds: 180), alignment: 0);
+        if (mounted && _typing && _entryKey.currentContext != null) {
+          Scrollable.ensureVisible(_entryKey.currentContext!,
+              duration: const Duration(milliseconds: 180), alignment: .12);
+        }
       });
       return;
     }
@@ -309,39 +322,60 @@ class _JobInputFieldState extends State<JobInputField> {
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextFormField(
-          controller: widget.controller,
-          focusNode: _fieldFocus,
-          scrollController: _textScroll,
-          showCursor: true,
-          enableInteractiveSelection: true,
-          contextMenuBuilder: (context, editableText) =>
-              const SizedBox.shrink(),
-          keyboardType: TextInputType.none,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          validator: widget.validator,
-          onTap: _listening
-              ? null
-              : () {
-                  if (!widget.inlineKeyboard || !_typing) _keyboard();
-                },
-          decoration: widget.decoration.copyWith(
-              suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
-            IconButton(
-                tooltip: _listening
-                    ? 'Stop voice'
-                    : 'Speak ${widget.decoration.labelText}',
-                onPressed: _stopping ? null : _mic,
-                icon: Icon(
-                    _listening ? Icons.stop_circle_outlined : Icons.mic_none),
-                color: const Color(0xFFE53935)),
-            IconButton(
-                tooltip: 'Type ${widget.decoration.labelText}',
-                onPressed: _listening ? null : _keyboard,
-                icon: const Icon(Icons.keyboard_outlined)),
-          ])),
-        ),
+        Column(
+            key: _entryKey,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.decoration.labelText != null)
+                Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 8),
+                    child: Text(widget.decoration.labelText!,
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black))),
+              TextFormField(
+                style: widget.textStyle,
+                controller: widget.controller,
+                focusNode: _fieldFocus,
+                scrollController: _textScroll,
+                showCursor: true,
+                enableInteractiveSelection: true,
+                contextMenuBuilder: (context, editableText) =>
+                    const SizedBox.shrink(),
+                keyboardType: TextInputType.none,
+                minLines: widget.minLines,
+                maxLines: widget.maxLines ??
+                    (widget.kind == JobKeypadKind.text ? null : 1),
+                validator: widget.validator,
+                onTap: _listening
+                    ? null
+                    : () {
+                        if (!widget.inlineKeyboard || !_typing) _keyboard();
+                      },
+                decoration: widget.decoration.copyWith(
+                    labelText: '',
+                    floatingLabelBehavior: FloatingLabelBehavior.never,
+                    suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                          tooltip: _listening
+                              ? 'Stop voice'
+                              : 'Speak ${widget.decoration.labelText}',
+                          onPressed: _stopping ? null : _mic,
+                          icon: Icon(_listening
+                              ? Icons.stop_circle_outlined
+                              : Icons.mic_none),
+                          color: const Color(0xFFE53935)),
+                      IconButton(
+                          tooltip: 'Type ${widget.decoration.labelText}',
+                          onPressed: _listening ? null : _keyboard,
+                          icon: const Icon(Icons.keyboard_outlined)),
+                    ])),
+              ),
+            ]),
         if (_typing)
           _JobTypingDialog(
               controller: widget.controller,
@@ -392,12 +426,31 @@ class _JobTypingDialog extends StatefulWidget {
 }
 
 class _JobTypingDialogState extends State<_JobTypingDialog> {
+  Timer? _backspaceTimer;
+  void _stopBackspace() {
+    _backspaceTimer?.cancel();
+    _backspaceTimer = null;
+  }
+
+  void _repeatBackspace() {
+    _stopBackspace();
+    _key('Backspace');
+    _backspaceTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!mounted) {
+        _stopBackspace();
+        return;
+      }
+      _key('Backspace');
+    });
+  }
+
   bool _uppercase = false;
   final _editFocus = FocusNode();
   final _editScroll = ScrollController();
   FocusNode get _activeFocus => widget.focusNode ?? _editFocus;
   @override
   void dispose() {
+    _stopBackspace();
     _editFocus.dispose();
     _editScroll.dispose();
     super.dispose();
@@ -442,9 +495,10 @@ class _JobTypingDialogState extends State<_JobTypingDialog> {
         }
         _activeFocus.requestFocus();
       } catch (_) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               content: Text('Clipboard unavailable. Try again.')));
+        }
       }
       return;
     }
@@ -488,30 +542,36 @@ class _JobTypingDialogState extends State<_JobTypingDialog> {
       child: Material(
           color: const Color(0xFF323236),
           borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-              canRequestFocus: false,
-              onTap: () => _key(key),
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                constraints: BoxConstraints(minHeight: minHeight),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                    border: Border.all(
-                        color: key == 'Shift' && _uppercase
-                            ? const Color(0xFFE53935)
-                            : Colors.white38),
-                    borderRadius: BorderRadius.circular(6)),
-                child: key == 'Backspace'
-                    ? const Icon(Icons.backspace_outlined, size: 24)
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(key,
-                                style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold)))),
-              ))));
+          child: GestureDetector(
+              onLongPressStart:
+                  key == 'Backspace' ? (_) => _repeatBackspace() : null,
+              onLongPressEnd:
+                  key == 'Backspace' ? (_) => _stopBackspace() : null,
+              onLongPressCancel: key == 'Backspace' ? _stopBackspace : null,
+              child: InkWell(
+                  canRequestFocus: false,
+                  onTap: () => _key(key),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: minHeight),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        border: Border.all(
+                            color: key == 'Shift' && _uppercase
+                                ? const Color(0xFFE53935)
+                                : Colors.white38),
+                        borderRadius: BorderRadius.circular(6)),
+                    child: key == 'Backspace'
+                        ? const Icon(Icons.backspace_outlined, size: 24)
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(key,
+                                    style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold)))),
+                  )))));
 
   @override
   Widget build(BuildContext context) {
@@ -550,9 +610,16 @@ class _JobTypingDialogState extends State<_JobTypingDialog> {
             ]),
             Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
+                child: OutlinedButton(
                     onPressed: widget.onDone,
-                    child: const Text('Done typing'))),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(110, 48),
+                        foregroundColor: Colors.white,
+                        backgroundColor: const Color(0xFF3A3A3F),
+                        side: const BorderSide(color: Color(0xFFC0C0C0)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8))),
+                    child: const Text('Done'))),
           ]));
     }
     return Dialog(
@@ -586,7 +653,7 @@ class _JobTypingDialogState extends State<_JobTypingDialog> {
                             const SizedBox.shrink(),
                         style: const TextStyle(fontSize: 22),
                         minLines: 1,
-                        maxLines: 3,
+                        maxLines: textMode ? null : 3,
                         decoration: const InputDecoration(
                             border: OutlineInputBorder(),
                             helperText:

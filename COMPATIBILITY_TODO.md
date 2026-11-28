@@ -1,5 +1,25 @@
 # Pipe & Wire — active compatibility checklist
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+## November 26 evening reconciliation
+
+- [x] Android/sensor migration is implemented; do not repeat old upgrade tasks.
+- [x] Shared collapsed tips now cover the bending/fill batch; Back-to-Back keypad
+  safe-area repair and compact layout tests are implemented.
+- [ ] Current physical iPhone safe-area, keyboard, normal/larger-text, speech and
+  sensor acceptance remain open. No app-wide text-scaling cap was added.
+
+Use CURRENT_FINISH_LIST.md's evening handoff queue and BUILD_COMPATIBILITY.md's
+October 15 baseline. Older layout-policy proposals below are not blanket rewrite
+instructions for accepted screens.
+
+November 2 reconciliation: BUILD_COMPATIBILITY.md records the newer October 15
+Android/built-in-Kotlin and sensors_plus 7.1.1 migration. SDK/tool versions and
+sensor-upgrade tasks below are dated history; actual Mac/iPhone verification
+still belongs on CURRENT_FINISH_LIST.md.
+
+
 Updated 2026-09-29. User-led Android/iPhone walkthroughs; fix one observed issue
 at a time. Preserve calculations, accepted photography and the app's visual style.
 Historical screen notes: [SCREEN_VIEWABILITY_HANDOFF.md](SCREEN_VIEWABILITY_HANDOFF.md).
@@ -53,7 +73,7 @@ Goal: fit smaller phones without making larger-phone layouts look undersized.
   while larger phones (Motorola) expand the diagram to fill extra height natively.
 - iOS Future-Proofing Tasks:
   - [x] UIScene lifecycle migration enabled (`flutter config --enable-uiscene-migration`).
-  - [ ] Update `sensors_plus` dependency in `pubspec.yaml` to `^6.0.0`+ for native Swift Package Manager support prior to App Store release.
+  - [x] Dependency upgrade implemented: `sensors_plus` is now `^7.1.1`; see BUILD_COMPATIBILITY.md. Actual Mac/iPhone build and package integration remain to verify; no new package-manager migration is implied.
 - Pilot approach: size from available content bounds; reduce excess spacing and
   diagram height first on compact screens; let larger screens use more room.
   Preserve readable text/tap targets and scrolling when content cannot safely fit.

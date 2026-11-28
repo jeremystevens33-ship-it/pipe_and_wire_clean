@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:provider/provider.dart';
 import 'rack_state.dart';
+import 'bender_fit_notice.dart';
+import 'remembered_bender_setup.dart';
 import 'rack_change_editor.dart';
 import 'rack_branches.dart';
 import 'precise_inches_controller.dart';
@@ -19,6 +21,14 @@ import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
 import 'box_layout_mode.dart';
 import 'bend_visualization_config.dart';
+import 'collapsible_tips_bar.dart';
+import 'expanded_rack_view.dart';
+import 'app_share.dart';
+import 'rack_project_file.dart';
+import 'pw_file_button.dart';
+import 'pw_pdf_preview.dart';
+import 'pw_report.dart';
+import 'rack_report.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +64,23 @@ const kBlack = Colors.black;
 const kLight = Colors.white;
 const kGreen = Color(0xFF4CAF50); // Added kGreen constant
 
+Future<void> openRackProject(BuildContext context, RackProjectFile file) async {
+  final workspace = file.restore();
+  final expanded = file.expandedStageIds(workspace.branches[workspace.active].rack);
+  await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+    ChangeNotifierProvider(
+      create: (_) => workspace.branches.first.rack,
+      child: RackBuilderScreen(
+        branch: workspace.branches.first,
+        restoredWorkspace: workspace,
+        restoredProjectName: file.name,
+        restoredHubStages: expanded,
+      ),
+    )));
+}
+
+enum _RackFileAction { save, recall, share, open, pdf }
+
 enum _RackResultView { parallel90, offset, rollingOffset, kick90 }
 
 class RackBuilderScreen extends StatefulWidget {
@@ -62,12 +89,26 @@ class RackBuilderScreen extends StatefulWidget {
   final ValueChanged<int>? onBranchSelected;
   final KickRackHandoff? initialKick;
   final SavedBendResult? savedResult;
+  final SavedBendResult? editingResult;
+  final int? editingStepNumber;
+  final List<double> editingRiserCuts;
+  final String? savedWallFeedDirection;
+  final RackBranches? restoredWorkspace;
+  final String? restoredProjectName;
+  final Set<Object> restoredHubStages;
   const RackBuilderScreen({
     this.branches,
     this.branch,
     this.onBranchSelected,
     this.initialKick,
     this.savedResult,
+    this.editingResult,
+    this.editingStepNumber,
+    this.editingRiserCuts = const [],
+    this.savedWallFeedDirection,
+    this.restoredWorkspace,
+    this.restoredProjectName,
+    this.restoredHubStages = const {},
     super.key,
     this.initialMarkA,
     this.initialMarkB,
@@ -140,7 +181,7 @@ class RackBuilderScreen extends StatefulWidget {
 }
 
 class _RackBuilderScreenState extends State<RackBuilderScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, RemembersBenderSetup<RackBuilderScreen> {
   late final RackState rack;
   RackBranches? _ownedBranches;
   RackBranches? get _branches => widget.branches ?? _ownedBranches;
@@ -150,6 +191,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   final GlobalKey _supportAdderKey = GlobalKey();
   final GlobalKey _nextBendKey = GlobalKey();
   final GlobalKey _benderSectionKey = GlobalKey();
+  final GlobalKey _rackSetupContinueKey = GlobalKey();
+  final GlobalKey _rackSetupHeightKey = GlobalKey();
+  final GlobalKey _numericKeypadKey = GlobalKey();
 
   late final AnimationController _infoAnimCtrl;
   bool _hasViewedInfo = false;
@@ -189,6 +233,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   void _beginNewBendResult() {
     _resultCommitId = Object();
     _lastResultCommitted = false;
+    _boxPanelEntryHeight = null;
+    _panelBackOf90 = null;
+    _panelCutResult = null;
   }
   bool _viewingLatestResult = false;
   int _rackPipeCount = 0;
@@ -222,6 +269,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   final Set<Object> _expandedHubIds = {};
   bool _isAddingStraightSegment = false;
   int _straightSticksCount = 1;
+  String? _straightAddedMessage;
+  Object? _straightFeedbackId;
+  Timer? _straightFeedbackTimer;
   bool _startingPointFullStick = false;
   bool _skipStartingPoint = false;
   bool _reviewingStartingPoint = false;
@@ -241,6 +291,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   bool _showKickBendingMethodCard = false;
   bool _showTravelField = false;
   bool _kickBendingMethodConfirmed = false;
+  bool _finishingMaxKickStub = false;
   bool _showOffsetBendingMethod = false;
   bool _showOffsetGeometryResults = false;
   bool _spacingInteracted = false;
@@ -289,11 +340,40 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         : 'assets/images/rack_builder/parallel_90s_right.png';
   }
 
-  String get _kickVisualVariant =>
-      '$_kickVerticalDirection${_kickDirection == 'left' ? 'Left' : 'Right'}';
+  bool get _usesTopViewKick =>
+      _selectedKickStyle == 'Parallel' || _selectedKickStyle == 'Forward';
+
+  String get _kickPlanDirection =>
+      _kickVerticalDirection == 'up' ? 'right' : 'left';
+
+  String get _kickOutletDirection =>
+      _kickDirection == 'right' ? 'down' : 'up';
+
+  String get _kickVisualVariant {
+    if (_usesTopViewKick && widget.savedResult != null) {
+      final asset = widget.savedResult!.settings['asset'];
+      final photos = kickPictureAssets[_selectedKickStyle]!;
+      final variant = photos.entries.firstWhereOrNull((entry) => entry.value == asset);
+      if (variant != null) return variant.key;
+    }
+    return '$_kickVerticalDirection${_kickDirection == 'left' ? 'Left' : 'Right'}';
+  }
 
   String get _kickVisualVariantLabel =>
       '${_kickVerticalDirection == 'up' ? 'UP' : 'DOWN'} + ${_kickDirection.toUpperCase()}';
+
+  String get _kickInstallationLabel {
+    if (_usesTopViewKick) {
+      final saved = widget.savedResult?.settings;
+      if (saved != null && !saved.containsKey('kickVerticalTurn')) {
+        return _kickVisualVariantLabel;
+      }
+      final direction = saved?['kickDirection'] ?? _kickPlanDirection;
+      final turn = saved?['kickVerticalTurn'] ?? _kickOutletDirection;
+      return 'Kick $direction · 90° $turn';
+    }
+    return _kickVisualVariantLabel;
+  }
 
   String? get _kickAssetPath =>
       kickPictureAssets[_selectedKickStyle]?[_kickVisualVariant];
@@ -303,7 +383,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   bool _isEditMode = false;
   bool _isNewBender = false; // Flag to distinguish between Creating and Editing
   final List<bending_data.Bender> _customBenders = [];
-  List<Map<String, String>> _allBrands = [];
   bool _isNameEntryMode = false;
   String _customBenderName = '';
   final TextEditingController _customNameCtl = TextEditingController();
@@ -346,6 +425,52 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   final TextEditingController rackDefaultPipeSizeCtl = TextEditingController();
   final TextEditingController firstSupportPosCtl = TextEditingController();
   final TextEditingController strutLengthCtl = TextEditingController();
+  final TextEditingController _strutFloorHeightCtl = TextEditingController();
+  final TextEditingController _boxFloorHeightCtl = TextEditingController();
+  final TextEditingController _panelFloorHeightCtl = TextEditingController();
+  SavedBendResult? _panelCutResult;
+  SavedBendResult? get _resultWithPanelCuts => widget.savedResult ??
+      _panelCutResult;
+  SavedPipeResult? get _selectedPanelCut {
+    final result = _resultWithPanelCuts;
+    if (result == null || result.panelStraightCuts.isEmpty ||
+        rack.selectedPipeIndex >= result.pipes.length) return null;
+    return result.pipes[rack.selectedPipeIndex];
+  }
+  double? _boxPanelEntryHeight;
+  double? _panelBackOf90;
+  late _FloorHeightInput _floorHeightInput;
+  bool get _editingStrutFloorHeight => _activeController == _strutFloorHeightCtl;
+  bool get _editingBoxFloorHeight => _activeController == _boxFloorHeightCtl;
+  bool get _editingPanelFloorHeight => _activeController == _panelFloorHeightCtl;
+  bool get _editingFloorHeight =>
+      _editingStrutFloorHeight || _editingBoxFloorHeight || _editingPanelFloorHeight;
+
+  String get _panelDirection => _isKick90sMode ? _kickOutletDirection : _parallel90Direction;
+  String get _panelHeightWarning => 'The box or panel entry must be '
+      '${_panelDirection == 'up' ? 'above' : 'below'} the back of the 90.';
+
+  double? get _kickPanelBackOf90 {
+    if (!_isKick90sMode || !_usesTopViewKick || rack.isFromBox) return null;
+    final floor = rack.floorElevation;
+    return _kickOutletDirection == 'up' ? floor?.backOfUp90 : floor?.backOfDown90;
+  }
+
+  List<double>? _kickPanelCuts() {
+    final height = _boxPanelEntryHeight;
+    if (height == null) return const [];
+    final back = _kickPanelBackOf90 ?? _panelBackOf90;
+    if (back == null) return null;
+    return RackState.verticalPanelStraightCuts(backOf90: back,
+        entryHeight: height, bentLength: rack.kickStubLength,
+        up: _kickOutletDirection == 'up');
+  }
+
+  double? _panelDrop(double? back, double? entry) {
+    if (back == null || entry == null) return null;
+    final drop = (entry - back) * (_panelDirection == 'up' ? 1 : -1);
+    return drop.isFinite && drop > 0 ? drop : null;
+  }
 
   bool _isKeypadVisible = false;
   TextEditingController? _activeController;
@@ -360,36 +485,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _rackPipeSizes.removeRange(_rackPipeCount, _rackPipeSizes.length);
     }
 
-    final List<double> offsets = List.generate(_rackPipeCount, (_) => 0.0);
-    final Map<int, double> ods = {};
-
-    double running = 0.0;
-
-    for (int i = 0; i < _rackPipeCount; i++) {
-      final String sizeStr = _rackPipeSizes[i];
-      ods[i] = _rackPipeOd(sizeStr);
-
-      if (i > 0) {
-        final enteredSpacing = RackState.parseInches(runC2C.text);
-        double gap;
-
-        if (_rackSpacingIsCenterToCenter) {
-          gap = enteredSpacing;
-        } else {
-          final leftOd = _rackPipeOd(_rackPipeSizes[i - 1]);
-          final rightOd = _rackPipeOd(_rackPipeSizes[i]);
-          gap = enteredSpacing + (leftOd / 2) + (rightOd / 2);
-        }
-
-        running += gap;
-        offsets[i] = running;
-      }
-    }
-
-    rack.setPipeODs(ods);
-    if (_continuingLayoutKey == _rackLayoutKey && _continuingOffsets?.length == offsets.length) {
-      offsets.setAll(0, _continuingOffsets!);
-    } else {
+    final diameters = _rackPipeSizes.take(_rackPipeCount).map(_rackPipeOd).toList();
+    final offsets = _rackCenterOffsets(diameters);
+    rack.setPipeODs(diameters.asMap());
+    if (_continuingLayoutKey != _rackLayoutKey ||
+        _continuingOffsets?.length != offsets.length) {
       _continuingOffsets = null;
       _continuingLayoutKey = null;
     }
@@ -398,8 +498,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     // Restore every assigned size after edits; a global brand must not replace
     // another size group's chosen bender.
     for (final size in _rackPipeSizes.toSet()) {
-      final assigned = _rackBenderByPipeKey['${_rackConduitType}_${_rackPipeSizeKey(size)}'];
-      if (assigned != null) rack.assignBenderToSize(assigned);
+      final key = '${_rackConduitType}_${_rackPipeSizeKey(size)}';
+      final assigned = _rackBenderByPipeKey[key] ??
+          (lastBenderBrand == null ? null : RememberedBenderSetup.resolve(
+            brand: lastBenderBrand, size: _rackPipeSizeKey(size),
+            type: _rackBendingConduitType(), custom: _customBenders));
+      if (assigned != null) {
+        _rackBenderByPipeKey[key] = assigned;
+        rack.assignBenderToSize(assigned);
+      }
     }
   }
 
@@ -407,6 +514,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   void initState() {
     super.initState();
     rack = Provider.of<RackState>(context, listen: false);
+    _ownedBranches = widget.restoredWorkspace;
     if (widget.savedResult != null) {
       final saved = widget.savedResult!;
       _infoAnimCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 3));
@@ -417,13 +525,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       // Older in-session snapshots used the former display name.
       _selectedKickStyle = saved.settings['style'] == 'Across'
           ? 'Parallel' : saved.settings['style']!;
-      _kickDirection = saved.settings['kickDirection']!;
+      _kickDirection = saved.settings['kickTurnArrow'] ?? saved.settings['kickDirection']!;
       _kickVerticalDirection = saved.settings['kickVertical']!;
       _rackPipeCount = saved.pipes.length;
       _rackPipeSizes.addAll(saved.pipes.map((p) => p.size));
+      _selectedRackPipe = rack.selectedPipeIndex;
+      _currentSet = _selectedRackPipe ~/ 3;
       return;
     }
-    _updateBrandDropdown();
     _loadCustomBenders();
 
     takeUpCtl.addListener(_updateSetback);
@@ -437,9 +546,20 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (widget.editingResult case final saved?) {
+        _restoreBendForEditing(saved);
+        return;
+      }
       if (widget.branch != null) {
         _loadBranchConfiguration(widget.branch!);
         _goToChooseNextBend();
+        if (widget.restoredProjectName != null) {
+          _toggleProjectHub();
+          final workspace = _branches!;
+          if (identical(workspace.branches[workspace.active].rack, rack)) {
+            setState(() => _expandedHubIds.addAll(widget.restoredHubStages));
+          }
+        }
         return;
       }
 
@@ -627,6 +747,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     _infoAnimCtrl.dispose();
     _kickResultTimer?.cancel();
     _spacingErrorTimer?.cancel();
+    _straightFeedbackTimer?.cancel();
     rack.removeListener(_onRackStateChanged);
 
     rackPipeCountCtl.dispose();
@@ -666,6 +787,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     firstSupportFromBoxCtl.dispose();
     firstSupportPosCtl.dispose();
     strutLengthCtl.dispose();
+    _strutFloorHeightCtl.dispose();
+    _boxFloorHeightCtl.dispose();
+    _panelFloorHeightCtl.dispose();
 
     super.dispose();
   }
@@ -685,27 +809,38 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       final confirmation = rack.runSequence.isNotEmpty &&
               rack.runSequence.last.type == RunSegmentType.straight
           ? 'Your straight pieces have been added to the Hub.\n\n' : '';
-      return '${confirmation}Select your next segment. Add 10-foot sticks, '
-          'enter a custom straight length, or choose a new bend type.';
+      final canRoutePipes =
+          rack.runSequence.any((stage) => stage.type == RunSegmentType.bend);
+      return '${confirmation}Choose your next bend or add a straight section. '
+          'Use 10-foot sticks or enter a custom straight length.'
+          '${canRoutePipes ? '\n\nContinue / Branch / End Pipes is optional. Use it to change which pipes continue, branch onto a new rack, or end here.' : ''}';
     }
 
     if (_isRackBenderExpanded) {
-      return 'Select the bender you will use for each different pipe size. You can also create a custom bender.\n(Hand benders for RMC are one size larger.)';
+      return 'Assign a bender to each pipe size. Tap a pipe circle to select its size group. '
+          'Use the back arrow to change pipe sizes in Rack Setup. You can also create a custom bender.\n'
+          '(Hand benders for RMC are one size larger.)';
     }
 
     if (_isRackBendTypeExpanded) {
-      return 'This is where you get to the rack. Choose a straight section or a 90° up from your first box. Measure from the top of the box to the landing point on your rack (top or bottom).Then measure horizontally fom the wall or you can choose to use the remaining pipe to complete the bend';
+      return 'Choose a straight section or a 90° up from the box. If you set a strut height in Rack Setup, '
+          'enter the height to the top of the box to calculate the rise. You can also enter the rise manually. '
+          'Enter the off-wall distance or choose Full Stick. Straight riser pieces are added when needed.';
     }
 
-    if (!_showRackSetupOutput) {
-      return 'Initialize your rack. Choose your pipe count, type, and size, then enter the spacing. Tap (i) for field guides. The Hub (H) will track your materials as you add bends.';
+    if (_isRackSetupExpanded || !_showRackSetupOutput) {
+      return 'Choose your pipe count, type, and size, then enter the spacing. '
+          'Tap the keypad checkmark after each entry to confirm it. '
+          'Enter the height from the finished floor to the top or bottom of the strut to continue.';
     }
 
     if (_rackSpacingIsCenterToCenter && _isMixedSizes) {
-      return 'Mixed sizes can have different clear gaps at equal center spacing. Use the Spacing card above the rack dimensions to choose.';
+      return 'Swipe left or right to see more pipes and sizes. Tap a pipe circle to change its size. '
+          'Mixed sizes can have different clear gaps at equal center spacing. Use the Spacing card above the rack dimensions to choose.';
     }
 
-    return 'Review your rack configuration. Tap any pipe circle to change its size, or press Continue to select your bender and starting point.';
+    return 'Review your rack configuration. Swipe left or right to see more pipes and sizes. '
+        'Tap a pipe circle to change its size, or press Continue to select your bender and starting point.';
   }
 
   List<String> _getUnassignedSizes() {
@@ -827,11 +962,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     });
 
     rack.clearRunSequence();
+    rack.setRackBenderBrand(null);
+    rack.setFloorReference(null, fromBox: false);
+    rack.setFloorReference(null, fromBox: true);
     rack.setSpacing(0);
     rack.setIsFromBox(false);
     rack.setPipeProgressionOffsets(
         []); // This now ensures at least one pipe remains
-    rack.setParallel90BenderData(gain: 0, takeup: 0);
+    rack.setParallel90BenderData(gain: 0, takeup: 0, clr: 0, pipeOD: 0);
     rack.setStubLength(0);
     rack.setLegLength(0);
 
@@ -873,7 +1011,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _selectedRackBenderBrand = null;
       _syncControllersToBender(null);
     });
-    rack.setParallel90BenderData(gain: 0, takeup: 0);
+    rack.clearBenderForSize(_selectedRackPipeSizeKey(), _rackBendingConduitType());
   }
 
   void _resetBendType() {
@@ -927,7 +1065,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     _showKickMeasurements = true;
     _showKickTypeSelector = false;
     _kickMeasurementsExpanded = true;
-    _activeController = kickStubCtl;
+    _activeController = kickHeightCtl;
     _isKeypadVisible = false;
     _clearOnNextInput = true;
   }
@@ -938,11 +1076,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     rack.setParallel90Direction(_parallel90Direction);
     rack.setStubLength(RackState.parseInches(stubCtl.text));
     rack.setLegLength(legCtl.inches);
-    final maxLeg = rack.parallel90MaxLegLength;
-    if (!maxLeg.isFinite || maxLeg <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('This stub and rack spacing cannot fit a 120-inch stick. Reduce the stub or spacing.'),
-      ));
+    final maxLeg = rack.parallel90MaxFittingLegLength;
+    if (maxLeg == null) {
+      _showRack90Warning(
+        'This rack 90 needs more room than a 120-inch stick allows. '
+        'Adjust the distance to the back of the 90 or reduce rack spacing.',
+      );
       return;
     }
     // Preserve the exact full-stick length independently of fractional display.
@@ -953,10 +1092,92 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     rack.setLegLength(leg);
   }
 
+  void _showRack90Warning(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        backgroundColor: Colors.orange.shade800,
+        content: Text(message,
+            style: const TextStyle(
+                color: Colors.black, fontWeight: FontWeight.w700)),
+        action: SnackBarAction(
+          label: 'Dismiss',
+          textColor: Colors.black,
+          onPressed: messenger.hideCurrentSnackBar,
+        ),
+      ));
+  }
+
+  Widget _parallel90Arrow(String direction, int quarterTurns) => Expanded(
+    child: Semantics(
+      label: '90 $direction',
+      button: true,
+      selected: _parallel90Direction == direction,
+      child: _BeveledButton(
+        key: ValueKey('rack-90-$direction'),
+        active: _parallel90Direction == direction,
+        onTap: () {
+          if (_parallel90Direction == direction) return;
+          if (_editingPanelFloorHeight) {
+            _saveStateFromActiveController();
+            _hideKeypad();
+          }
+          setState(() {
+            _parallel90Direction = direction;
+            rack.setParallel90Direction(direction);
+          });
+        },
+        child: ExcludeSemantics(
+          child: RotatedBox(
+            quarterTurns: quarterTurns,
+            child: const Text('➜', style: TextStyle(
+              color: kLight, fontSize: 24, fontWeight: FontWeight.w900,
+            )),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _buildParallel90sInputs() {
+    final startingPoint = _savedStartingPoint;
+    if (_parallel90ShowResults && rack.isFromBox && startingPoint != null) {
+      final settings = startingPoint.savedResult?.settings;
+      final distance = double.tryParse(settings?['boxToStrut'] ?? settings?['boxToRack'] ?? '');
+      final reference = settings?['boxStrutReference'] ?? settings?['boxRackReference'] ?? 'rack';
+      final profile = RackBoxStartPainter.fromStage(rack, startingPoint);
+      return Container(
+        key: const ValueKey('rack-starting-point-measurements'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Starting-point measurements',
+              style: TextStyle(color: kLight, fontSize: 16, fontWeight: FontWeight.w800)),
+          if (distance != null)
+            _hubDetailRow('Box top to ${reference.toLowerCase()}', RackState.inchFmt(distance)),
+          _hubDetailRow('Rise to back of 90', RackState.inchFmt(profile.rise)),
+          _hubDetailRow('Off wall', RackState.inchFmt(profile.run)),
+          const SizedBox(height: 8),
+          _BeveledButton(
+            key: const ValueKey('rack-90-measurement-action'),
+            onTap: () => setState(() => _showParallel90Measurements = false),
+            child: const Text('Hide Measurements', style: TextStyle(color: kLight)),
+          ),
+        ]),
+      );
+    }
     final double stub = RackState.parseInches(stubCtl.text);
     final double tail = legCtl.inches;
-    // Preview the current inputs against the same cuts used by Results.
+    final onWall = rack.parallel90OnWall;
+    final backOf90 = _isVertical90 && !rack.isFromBox
+        ? (_parallel90Direction == 'up' ? rack.floorElevation?.backOfUp90
+            : rack.floorElevation?.backOfDown90) ?? _panelBackOf90
+        : null;
     final double lastPipeLength = rack.parallel90LongestCutLength +
         (stub - rack.stubLength) + (tail - rack.legLength);
     final bool exceeds10ft = lastPipeLength > 120.001;
@@ -971,11 +1192,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             activeController: _activeController,
             isCenterToCenter: _rackSpacingIsCenterToCenter,
             onStubTap: () => _showKeypad(stubCtl),
-            onLegTap: () => _showKeypad(legCtl),
+            onLegTap: () => _showKeypad(legCtl, preserveValue: onWall),
             onSpacingTap: () => _showKeypad(runC2C),
-            onAlignEnds: () {
-              _align90Ends();
-            },
+            panelHeightField: _isVertical90 && !rack.isFromBox
+                ? _panelHeightRow(backOf90) : null,
+            onAlignEnds: _align90Ends,
+            showSpacing: !onWall,
             onSpaceBetweenTap: () {
               setState(() {
                 _rackSpacingIsCenterToCenter = false;
@@ -1013,108 +1235,80 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: _BeveledButton(
-                  active: _parallel90Direction == 'left',
-                  onTap: () {
-                    setState(() {
-                      _parallel90Direction = 'left';
-                      rack.setParallel90Direction('left');
-                    });
-                  },
-                  child: const RotatedBox(
-                    quarterTurns: 2,
-                    child: Text("➜",
-                        style: TextStyle(
-                            color: kLight,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900)),
-                  ),
-                ),
-              ),
+              if (!onWall) ...[
+                _parallel90Arrow('left', 2),
+                const SizedBox(width: 8),
+              ],
+              _parallel90Arrow('up', -1),
               const SizedBox(width: 8),
-              Expanded(
-                child: _BeveledButton(
-                  active: _parallel90Direction == 'up',
-                  onTap: () {
-                    setState(() {
-                      _parallel90Direction = 'up';
-                      rack.setParallel90Direction('up');
-                    });
-                  },
-                  child: const RotatedBox(
-                    quarterTurns: -1,
-                    child: Text("➜",
-                        style: TextStyle(
-                            color: kLight,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BeveledButton(
-                  active: _parallel90Direction == 'down',
-                  onTap: () {
-                    setState(() {
-                      _parallel90Direction = 'down';
-                      rack.setParallel90Direction('down');
-                    });
-                  },
-                  child: const RotatedBox(
-                    quarterTurns: 1,
-                    child: Text("➜",
-                        style: TextStyle(
-                            color: kLight,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BeveledButton(
-                  active: _parallel90Direction == 'right',
-                  onTap: () {
-                    setState(() {
-                      _parallel90Direction = 'right';
-                      rack.setParallel90Direction('right');
-                    });
-                  },
-                  child: const Text("➜",
-                      style: TextStyle(
-                          color: kLight,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900)),
-                ),
-              ),
+              _parallel90Arrow('down', 1),
+              if (!onWall) ...[
+                const SizedBox(width: 8),
+                _parallel90Arrow('right', 0),
+              ],
             ],
           ),
           const SizedBox(height: 8),
           _BeveledButton(
+            key: const ValueKey('rack-90-measurement-action'),
             active: true,
             onTap: () {
+              if (_parallel90ShowResults && widget.editingResult == null) {
+                setState(() {
+                  _showParallel90Measurements = false;
+                  _isKeypadVisible = false;
+                  _activeController = null;
+                });
+                return;
+              }
+              final panelHeight = backOf90 == null ? null : (_editingPanelFloorHeight
+                  ? _floorHeightInput.height : _boxPanelEntryHeight);
+              final panelDrop = _panelDrop(backOf90, panelHeight);
+              if (panelHeight != null && panelDrop == null) {
+                _showRack90Warning(_panelHeightWarning);
+                return;
+              }
+              _saveStateFromActiveController();
               final stubVal = RackState.parseInches(stubCtl.text);
-              final legVal = legCtl.inches;
+              final requestedLeg = legCtl.inches;
+              final legVal = panelDrop ?? requestedLeg;
               final gainVal = _selectedRackBender?.gain ?? rack.benderGain;
               final takeupVal =
                   _selectedRackBender?.deduct ?? rack.benderTakeup;
 
-              if (stubVal > 0 && legVal > 0) {
-                _saveStateFromActiveController();
+              if ((!_parallel90ShowResults || widget.editingResult != null) && stubVal > 0 && requestedLeg > 0) {
+                rack.setStubLength(stubVal);
+                rack.setLegLength(legVal);
+                if (rack.parallel90ClearanceWarning case final warning?) {
+                  rack.setLegLength(requestedLeg);
+                  _showRack90Warning(warning.split('\n').first);
+                  return;
+                }
+                final plan = panelDrop == null ? null : rack.planPanelDrop90(
+                    math.min(requestedLeg, math.min(panelDrop, rack.parallel90MaxLegLength)));
+                if (panelDrop != null && plan == null) {
+                  rack.setLegLength(requestedLeg);
+                  _showRack90Warning(
+                      'The bent piece must fit one stick with room for the 90. '
+                      'Try MAX PIPE or adjust the distance to the back of the 90.');
+                  return;
+                }
 
                 String label =
                     rack.isFromBox ? '90° Up (Box Transition)' : '90° Rack';
 
-                if (_parallel90ShowResults) return;
+                final saved = _captureHubResult(
+                  panelEntryHeight: panelHeight,
+                  panelBentDrop: plan?.straightCuts.isNotEmpty == true ? plan!.bentDrop : null,
+                  panelStraightCuts: plan?.straightCuts ?? const [],
+                );
                 // Add to Hub with metadata
                 rack.addBendSegment(
                   label,
                   90.0,
                   stubVal + legVal - gainVal,
                   commitId: _resultCommitId,
-        savedResult: _captureHubResult(),
+                  savedResult: saved,
                   multiplier: _rackPipeCount,
                   stub: stubVal,
                   leg: legVal,
@@ -1123,8 +1317,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   direction: _parallel90Direction,
                 );
                 _triggerHubFlash();
+                final inside = rack.parallel90InsidePipeIndex;
+                rack.select(inside);
 
                 setState(() {
+                  _panelBackOf90 = backOf90;
+                  if (plan != null) legCtl.setInches(plan.bentDrop);
+                  _panelCutResult = panelHeight == null ? null : saved;
+                  _selectedRackPipe = inside;
+                  _currentSet = inside ~/ 3;
                   _parallel90ShowResults = true;
                   _showParallel90Measurements = false;
                   _lastResultView = _RackResultView.parallel90;
@@ -1137,9 +1338,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 });
               }
             },
-            child: const Text(
-              'CALCULATE & FINISH',
-              style: TextStyle(
+            child: Text(
+              _parallel90ShowResults && widget.editingResult == null
+                  ? 'Hide Measurements' : 'CALCULATE & FINISH',
+              style: const TextStyle(
                 color: kLight,
                 fontSize: 17,
                 fontWeight: FontWeight.w900,
@@ -1147,7 +1349,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             ),
           ),
           const SizedBox(height: 8),
-          if (exceeds10ft && stub > 0 && tail > 0)
+          if (exceeds10ft && stub > 0 && tail > 0 &&
+              !(backOf90 != null && _boxPanelEntryHeight != null))
             Container(
               padding: const EdgeInsets.all(10),
               margin: const EdgeInsets.only(bottom: 8),
@@ -1158,16 +1361,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               ),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '⚠️ Last pipe exceeds 10ft. Ends will be staggered.',
-                      style: TextStyle(
+                      'The longest pipe exceeds a 10-ft stick at these distances.',
+                      style: const TextStyle(
                           color: Colors.amber,
                           fontSize: 13,
                           fontWeight: FontWeight.bold),
                     ),
                   ),
-                  _BeveledButton(
+                  if (!onWall) _BeveledButton(
                     width: 100,
                     height: 32,
                     active: true,
@@ -1246,20 +1449,44 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     return '$value"';
   }
 
-  bool _requireSpacingChoice() {
-    if (_spacingInteracted && runC2C.text.isNotEmpty) return true;
+  bool get _hasRackSpacing => _spacingInteracted && runC2C.text.trim().isNotEmpty;
+
+  bool _requireRackSetup({bool requireHeight = false}) {
+    final needsHeight = (requireHeight ||
+        (!widget.startFromBoxTransition && rack.runSequence.isEmpty)) &&
+        (rack.startingRackAboveFloor ?? 0) <= 0;
+    if (_hasRackSpacing && !needsHeight) return true;
     setState(() {
       _isRackSetupExpanded = true;
       _isRackBenderExpanded = false;
       _isRackBendTypeExpanded = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Choose Space Between or Center to Center and enter spacing first.'),
+    if (_hasRackSpacing && needsHeight) _openRackHeightEntry();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(_hasRackSpacing
+          ? 'Enter Finished floor to strut to continue.'
+          : 'Choose Space Between or Center to Center and enter spacing first.'),
     ));
     return false;
   }
 
   Widget _buildRackSetupSection() {
+    final spacingEntered = _hasRackSpacing;
+    final height = _editingStrutFloorHeight && _floorHeightInput.hasEdited
+        ? _floorHeightInput.height : rack.startingRackAboveFloor;
+    final hasHeight = height != null && height.isFinite && height > 0;
+    TextEditingController? nextInput;
+    if (_activeController == null || !_isKeypadVisible) {
+      if (_rackPipeCount <= 0) {
+        nextInput = rackPipeCountCtl;
+      } else if (_rackDefaultPipeSize.isEmpty) {
+        nextInput = rackDefaultPipeSizeCtl;
+      } else if (!spacingEntered) {
+        nextInput = runC2C;
+      } else if (!hasHeight) {
+        nextInput = _strutFloorHeightCtl;
+      }
+    }
     return _buildGroupContainer(
       child: Column(
         children: [
@@ -1279,10 +1506,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               });
             },
           ),
-          if (!_isRackSetupExpanded &&
-              _showRackSetupOutput &&
-              !_isRackBenderExpanded &&
-              !_isRackBendTypeExpanded)
+          if (_reviewingRackSetup)
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 2),
               child: Column(
@@ -1296,7 +1520,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   _BeveledButton(
                     active: true,
                     onTap: () {
-                      if (!_requireSpacingChoice()) return;
+                      if (!_requireRackSetup()) return;
                       _saveStateFromActiveController();
                       _hideKeypad();
                       setState(() {
@@ -1328,6 +1552,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         ? rackPipeCountCtl.text
                         : (_rackPipeCount <= 0 ? '' : '$_rackPipeCount'),
                     onTap: () => _showKeypad(rackPipeCountCtl),
+                    highlight: nextInput == rackPipeCountCtl,
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -1335,12 +1560,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       Expanded(
                         child: _BeveledButton(
                           active: _rackConduitType == 'EMT',
-                          onTap: () {
-                            setState(() {
-                              _rackConduitType = 'EMT';
-                            });
-                            rack.setConduitType('EMT');
-                          },
+                          onTap: () => _changeRackConduitType('EMT'),
                           child: const Text(
                             'EMT',
                             style: TextStyle(
@@ -1355,12 +1575,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       Expanded(
                         child: _BeveledButton(
                           active: _rackConduitType == 'RMC',
-                          onTap: () {
-                            setState(() {
-                              _rackConduitType = 'RMC';
-                            });
-                            rack.setConduitType('RMC');
-                          },
+                          onTap: () => _changeRackConduitType('RMC'),
                           child: const Text(
                             'RMC',
                             style: TextStyle(
@@ -1374,9 +1589,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  _buildDefaultPipeSizeRow(),
+                  _buildDefaultPipeSizeRow(highlight: nextInput == rackDefaultPipeSizeCtl),
                   const SizedBox(height: 8),
-                  _buildDualSpacingCard(),
+                  _buildDualSpacingCard(highlight: nextInput == runC2C),
                   if (runC2C.text.isNotEmpty && _showSpacingError) ...[
                     () {
                       final error = _rackSpacingErrorText();
@@ -1395,32 +1610,53 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       );
                     }(),
                   ],
-                  if (_spacingInteracted && runC2C.text.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _BeveledButton(
-                      active: true,
-                      onTap: () {
-                        if (!_requireSpacingChoice()) return;
-                        _saveStateFromActiveController();
-                        _hideKeypad();
-                        setState(() {
-                          _showRackSetupOutput = true;
-                          _isRackSetupExpanded = false;
-                          _isRackBenderExpanded = false;
-                          _isRackBendTypeExpanded = false;
-                          _spacingErrorGlow = false;
-                        });
-                        rack.forceRefresh();
-                        _scrollCtl.animateTo(0,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOut);
-                      },
-                      child: const Text(
-                        'Next ➜',
-                        style: TextStyle(
-                          color: kLight,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                  const SizedBox(height: 8),
+                  _floorReferenceRow(
+                    key: _rackSetupHeightKey,
+                    fromBox: false,
+                    highlight: nextInput == _strutFloorHeightCtl,
+                  ),
+                  if (hasHeight || (spacingEntered && _rackPipeCount > 0 &&
+                      _rackDefaultPipeSize.isNotEmpty)) ...[
+                    const SizedBox(height: 8),
+                    Visibility(
+                      visible: hasHeight,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: _BeveledButton(
+                        key: _rackSetupContinueKey,
+                        active: true,
+                        onTap: () {
+                          _saveStateFromActiveController();
+                          _hideKeypad();
+                          if (_rackPipeCount <= 0 || _rackDefaultPipeSize.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text('Enter the pipe count and choose a default pipe size first.'),
+                            ));
+                            if (_scrollCtl.hasClients) _scrollCtl.jumpTo(0);
+                            return;
+                          }
+                          if (!_requireRackSetup(requireHeight: true)) return;
+                          setState(() {
+                            _showRackSetupOutput = true;
+                            _isRackSetupExpanded = false;
+                            _isRackBenderExpanded = false;
+                            _isRackBendTypeExpanded = false;
+                            _spacingErrorGlow = false;
+                          });
+                          rack.forceRefresh();
+                          _scrollCtl.animateTo(0,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOut);
+                        },
+                        child: const Text(
+                          'Continue',
+                          style: TextStyle(
+                            color: kLight,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -1433,7 +1669,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
-  Widget _buildDefaultPipeSizeRow() {
+  Widget _buildDefaultPipeSizeRow({required bool highlight}) {
     final bool isActive = _activeController == rackDefaultPipeSizeCtl;
     final String displaySize = _addInchIfMissing(_rackDefaultPipeSize);
     final Map<String, String> sizeOptions = bending_data.pipeSizes;
@@ -1543,8 +1779,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       : const Color(0xFF111111),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: isActive ? kGreen : Colors.white60,
-                    width: isActive ? 1.5 : 1.0,
+                    color: isActive || highlight ? kGreen : Colors.white60,
+                    width: isActive || highlight ? 1.5 : 1.0,
                   ),
                 ),
                 child: Text(
@@ -1565,9 +1801,20 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   bending_data.ConduitType _rackBendingConduitType() {
-    return _rackConduitType == 'RMC'
+    return _rackConduitType == 'RMC' || _rackConduitType == 'Rigid'
         ? bending_data.ConduitType.rigid
         : bending_data.ConduitType.emt;
+  }
+
+  void _changeRackConduitType(String type) {
+    if (_rackConduitType == type) return;
+    setupRevision++;
+    setState(() {
+      _rackConduitType = type;
+      rack.setConduitType(type);
+      _sendPipeProgressionOffsetsToRackState();
+      _clearRackBenderIfPipeChanged();
+    });
   }
 
   String _selectedRackPipeSizeDisplay() {
@@ -1590,22 +1837,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final String sizeKey = _selectedRackPipeSizeKey();
     final conduitType = _rackBendingConduitType();
 
-    final allBenders = [
-      ...bending_data.benderDatabase,
-      ..._customBenders,
-    ];
-
-    bending_data.Bender? found;
-    try {
-      found = allBenders.firstWhere(
-        (b) =>
-            b.brand == brand &&
-            b.conduitSize == sizeKey &&
-            b.conduitType == conduitType,
-      );
-    } catch (_) {
-      found = null;
-    }
+    final found = bending_data.bendersForConduit(
+      [...bending_data.benderDatabase, ..._customBenders],
+      conduitSize: sizeKey,
+      conduitType: conduitType,
+    ).firstWhereOrNull((bender) => bender.brand == brand);
 
     if (found != null) {
       setState(() {
@@ -1613,13 +1849,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         _skipRackBenderForNow = false;
         _selectedRackBenderBrand = brand;
         _selectedRackBender = found;
-        _rackBenderByPipeKey[_rackBenderMemoryKey()] = found!;
+        _rackBenderByPipeKey[_rackBenderMemoryKey()] = found;
         _syncControllersToBender(found);
         _showTravelField =
             bending_data.mechanicalElectricBenderBrands.contains(found.brand);
       });
 
       rack.assignBenderToSize(found);
+      if (widget.editingResult == null && widget.savedResult == null) {
+        rememberBenderSetup(found);
+      }
     } else {
       // No entry found for this size/brand combo
       setState(() {
@@ -1634,9 +1873,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   void _clearRackBenderIfPipeChanged() {
-    final saved = _rackBenderByPipeKey[_rackBenderMemoryKey()];
+    final saved = _rackBenderByPipeKey[_rackBenderMemoryKey()] ??
+        (lastBenderBrand == null ? null : RememberedBenderSetup.resolve(
+          brand: lastBenderBrand, size: _selectedRackPipeSizeKey(),
+          type: _rackBendingConduitType(), custom: _customBenders));
 
     if (saved != null) {
+      _rackBenderByPipeKey[_rackBenderMemoryKey()] = saved;
       _selectedRackBender = saved;
       _selectedRackBenderBrand = saved.brand;
       _syncControllersToBender(saved);
@@ -1649,8 +1892,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     _selectedRackBenderBrand = null;
     _syncControllersToBender(null);
 
-    // RESET STATE: Clear math engine numbers if no bender is selected
-    rack.setParallel90BenderData(gain: 0, takeup: 0);
+    // No remembered assignment for this material/size group.
+    rack.clearBenderForSize(_selectedRackPipeSizeKey(), _rackBendingConduitType());
   }
 
   void _applyInitialBenderHandoff() {
@@ -1683,22 +1926,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       arrow: widget.initialKick != null ? false : (widget.initialIsArrowMethod ?? true),
       reverse: widget.initialKick != null ? false : (widget.initialBenderDirectionReversed ?? false),
     );
-  }
-
-  void _updateBrandDropdown() {
-    final Set<String> uniqueCustomNames =
-        _customBenders.map((b) => b.brand).toSet();
-
-    setState(() {
-      _allBrands = [
-        ...bending_data.getGroupedBenderBrands(),
-        {'type': 'header', 'name': 'SAVED BENDERS'},
-        ...uniqueCustomNames.map((name) => {
-              'type': 'custom_bender',
-              'name': name,
-            }),
-      ];
-    });
   }
 
   void _syncControllersToBender(bending_data.Bender? bender) {
@@ -1784,7 +2011,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         _selectedRackBender = null;
         _customBenderName = '';
         _syncControllersToBender(null);
-        _updateBrandDropdown();
 
         // Guided Flow: Automatically pop keypad for Take Up
         _showKeypad(takeUpCtl);
@@ -1802,11 +2028,34 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   Future<void> _loadCustomBenders() async {
+    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
+    if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
-      _updateBrandDropdown();
+    });
+    // Imports, recalled projects and historical edits always own their setup.
+    if (widget.initialKick != null || widget.initialBender != null ||
+        widget.branch != null || widget.restoredWorkspace != null ||
+        widget.savedResult != null || widget.editingResult != null ||
+        widget.startFromBoxTransition || widget.startInOffsetMode ||
+        widget.startInRollingOffsetMode || rack.runSequence.isNotEmpty) return;
+    final previous = await loadLastBenderSetup(_customBenders);
+    if (!mounted || revision != setupRevision || previous == null || _rackBenderByPipeKey.isNotEmpty ||
+        _isEditMode || rack.runSequence.isNotEmpty) return;
+    setState(() {
+      lastBenderBrand = previous.brand;
+      if (_rackPipeCount == 0 && rackPipeCountCtl.text.isEmpty) {
+        _rackConduitType = previous.conduitType == bending_data.ConduitType.emt ? 'EMT' : 'RMC';
+        _rackDefaultPipeSize = bending_data.pipeSizes[previous.conduitSize] ?? previous.conduitSize;
+        rackDefaultPipeSizeCtl.text = _rackDefaultPipeSize;
+        rack.setConduitType(_rackConduitType);
+      }
+      if (_rackPipeSizes.isNotEmpty) {
+        _sendPipeProgressionOffsetsToRackState();
+        _clearRackBenderIfPipeChanged();
+      }
     });
   }
 
@@ -1857,7 +2106,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
       _customBenders.add(newBender);
       bending_data.BenderStore.save(newBender);
-      _updateBrandDropdown();
 
       _selectedRackBenderBrand = name;
       _selectedRackBender = newBender;
@@ -1870,6 +2118,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     });
 
     rack.assignBenderToSize(newBender);
+    if (widget.editingResult == null && widget.savedResult == null) {
+      rememberBenderSetup(newBender);
+    }
 
     _hideKeypad();
   }
@@ -1894,11 +2145,19 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   void _showRackBenderPicker() {
+    final size = _selectedRackPipeSizeKey();
+    final type = _rackBendingConduitType();
+    final custom = bending_data.bendersForConduit(
+      _customBenders,
+      conduitSize: size,
+      conduitType: type,
+    ).toList();
     showDialog(
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
-        allBrands: _allBrands,
+        allBrands: bending_data.getBenderPickerRows(
+          conduitSize: size, conduitType: type, customBenders: custom),
         selectedBrand: _selectedRackBenderBrand,
         onSelected: (name) {
           _selectRackBender(name);
@@ -1907,7 +2166,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             bending_data.BenderStore.delete(name);
-            _updateBrandDropdown();
             if (_selectedRackBenderBrand == name) {
               _selectedRackBenderBrand = null;
               _selectedRackBender = null;
@@ -1918,7 +2176,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         },
         onEdit: (name) {
           final bender =
-              _customBenders.firstWhereOrNull((b) => b.brand == name);
+              custom.firstWhereOrNull((b) => b.brand == name);
           if (bender != null) {
             setState(() {
               _isEditMode = true;
@@ -1926,16 +2184,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               _selectedRackBenderBrand = null;
               _selectedRackBender = null;
               _rackBenderMatchError = null;
-
-              // Force the rack to match the bender being edited
-              _rackConduitType =
-                  bender.conduitType == bending_data.ConduitType.rigid
-                      ? 'Rigid'
-                      : 'EMT';
-              if (_selectedRackPipe >= 0 &&
-                  _selectedRackPipe < _rackPipeSizes.length) {
-                _rackPipeSizes[_selectedRackPipe] = bender.conduitSize;
-              }
 
               _syncControllersToBender(bender);
               _customBenderName = bender.brand;
@@ -1967,7 +2215,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             isActive: _isRackBenderExpanded,
             onReset: _resetRackBender,
             onTap: () {
-              if (!_requireSpacingChoice()) return;
+              if (!_requireRackSetup()) return;
               setState(() {
                 _isRackBenderExpanded = !_isRackBenderExpanded;
                 if (_isRackBenderExpanded) {
@@ -1982,7 +2230,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               padding: const EdgeInsets.only(top: 8.0),
               child: Column(
                 children: [
-                  _buildRackPreview(showSizeButtons: true),
+                  _buildRackPreview(showSizeButtons: false),
                   if (bender == null && !_isEditMode) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -2006,7 +2254,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ),
                   ],
                   const SizedBox(height: 8),
-                  GestureDetector(
+                  if (bender != null && !_isEditMode)
+                    CurrentBenderSetup(bender: bender, onChange: _showRackBenderPicker)
+                  else GestureDetector(
                     onTap: _showRackBenderPicker,
                     child: Container(
                       height: 48,
@@ -2031,9 +2281,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       : 'Editing: $_customBenderName')
                                   : (bender == null
                                       ? 'Select Bender Brand'
-                                      : (bender.brand == bender.model ||
-                                              bender.model == null ||
-                                              bender.model!.isEmpty
+                                      : (bender.model == null ||
+                                              bender.model!.isEmpty ||
+                                              bender.brand == bender.model ||
+                                              bender.brand.endsWith(
+                                                  ' ${bender.model}')
                                           ? bender.brand
                                           : '${bender.brand} ${bender.model}')),
                               style: const TextStyle(
@@ -2076,7 +2328,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     const SizedBox(height: 4),
                     if (_showTravelField)
                       _rackBenderResultRow(
-                        '90° Travel',
+                        '90° Arc Length',
                         RackState.inchFmt(travel90),
                       ),
                     _rackBenderResultRow(
@@ -2291,7 +2543,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 }
                 return;
               }
-              if (!_requireSpacingChoice()) return;
+              if (!_requireRackSetup()) return;
               setState(() {
                 _isRackBendTypeExpanded = !_isRackBendTypeExpanded;
                 if (_isRackBendTypeExpanded) {
@@ -2308,23 +2560,24 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               child: Column(
                 children: [
                   _buildStartingPointSection(),
-                  const SizedBox(height: 12),
-                  if (_savedStartingPoint == null)
-                  _BeveledButton(
-                    height: 38,
-                    onTap: () {
-                      setState(() => _skipStartingPoint = true);
-                      _goToChooseNextBend();
-                    },
-                    child: const Text(
-                      'SKIP STARTING POINT ➜',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.1),
+                  if (_savedStartingPoint == null) ...[
+                    const SizedBox(height: 8),
+                    _BeveledButton(
+                      height: 38,
+                      onTap: () {
+                        setState(() => _skipStartingPoint = true);
+                        _goToChooseNextBend();
+                      },
+                      child: const Text(
+                        'SKIP STARTING POINT ➜',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.1),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -2355,7 +2608,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   RackBranch _branchConfiguration(String name, RackState state) => RackBranch(
     name: name, rack: state, spacing: RackState.parseInches(runC2C.text),
     centerToCenter: _rackSpacingIsCenterToCenter, conduitType: _rackConduitType,
-    benders: Map.of(_rackBenderByPipeKey), strutLength: 0);
+    benders: Map.of(_rackBenderByPipeKey), strutLength: _strutLengthManuallyEdited
+        ? RackState.parseInches(strutLengthCtl.text) : 0);
 
   void _loadBranchConfiguration(RackBranch branch) {
     _rackPipeSizes..clear()..addAll(rack.allConduits.map((p) => _addInchIfMissing(p.size)));
@@ -2373,7 +2627,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     _selectedRackPipe = 0;
     _clearRackBenderIfPipeChanged();
     strutLengthCtl.text = RackState.inchFmt(branch.strutLength > 0
-        ? branch.strutLength : _rackWidthNeeded() + 3.25);
+        ? branch.strutLength : RackState.suggestedStrutLength(_rackWidthNeeded()));
     _strutLengthManuallyEdited = branch.strutLength > 0;
     _showRackSetupOutput = true;
     _lastResultCommitted = true;
@@ -2385,6 +2639,123 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     }
   }
 
+  void _restoreBendForEditing(SavedBendResult saved) {
+    setState(() {
+      _rackPipeSizes..clear()..addAll(saved.pipes.map((p) => _addInchIfMissing(p.size)));
+      _rackPipeCount = saved.pipes.length;
+      _rackDefaultPipeSize = _rackPipeSizes.first;
+      _rackConduitType = saved.pipes.first.conduitType == 'grc' ? 'RMC' : 'EMT';
+      rackPipeCountCtl.text = '$_rackPipeCount';
+      rackDefaultPipeSizeCtl.text = _rackDefaultPipeSize;
+      _rackSpacingIsCenterToCenter = saved.settings['spacingMode'] == 'Center to center';
+      runC2C.text = saved.settings['enteredSpacing'] ?? RackState.inchFmt(rack.centerToCenterSpacing);
+      strutLengthCtl.text = saved.settings['strutLength'] ?? '';
+      _spacingInteracted = true;
+      _continuingOffsets = List.of(saved.progression);
+      _continuingLayoutKey = _rackLayoutKey;
+      _rackBenderByPipeKey.clear();
+      for (final p in saved.pipes) {
+        _rackBenderByPipeKey['${_rackConduitType}_${_rackPipeSizeKey(p.size)}'] = bending_data.Bender(
+          brand: p.bender ?? 'Custom', conduitSize: _rackPipeSizeKey(p.size),
+          conduitType: p.conduitType == 'grc' ? bending_data.ConduitType.rigid : bending_data.ConduitType.emt,
+          deduct: p.takeup, gain: p.gain, clr: p.clr);
+      }
+      _selectedRackPipe = 0;
+      _clearRackBenderIfPipeChanged();
+      _showRackSetupStart = false;
+      _showRackSetupOutput = true;
+      _choosingNextBend = false;
+      _isProjectHubVisible = false;
+      _isParallel90sMode = saved.settings['view'] == 'parallel90';
+      _isKick90sMode = saved.settings['view'] == 'kick90';
+      _isOffsetMode = !_isParallel90sMode && !_isKick90sMode;
+      _parallel90Direction = saved.settings['direction'] ?? 'left';
+      _selectedKickStyle = saved.settings['style'] == 'Across' ? 'Parallel' : (saved.settings['style'] ?? 'Parallel');
+      _kickDirection = saved.settings['kickTurnArrow'] ?? saved.settings['kickDirection'] ?? 'right';
+      _kickVerticalDirection = saved.settings['kickVertical'] ?? 'up';
+      _boxPanelEntryHeight = double.tryParse(saved.settings['panelEntryAboveFloor'] ?? '');
+      stubCtl.text = RackState.inchFmt(saved.inputs['Stub'] ?? 0);
+      legCtl.setInches((saved.inputs['Leg'] ?? 0) -
+        (_isParallel90sMode ? saved.panelStraightCuts.fold(0.0, (sum, n) => sum + n) : 0));
+      kickStubCtl.setInches(saved.inputs['Kick stub'] ?? 0);
+      kickLegCtl.text = RackState.inchFmt(saved.inputs['Kick leg'] ?? 0);
+      kickHeightCtl.text = RackState.inchFmt(saved.inputs['Kick height'] ?? 0);
+      kickAngleCtl.text = '${saved.inputs['Kick angle'] ?? 30}°';
+      kickMatchBendCtl.text = RackState.inchFmt(saved.inputs['Match bend distance'] ?? 0);
+      offsetDistanceCtl.text = rollingDistanceCtl.text = RackState.inchFmt(rack.offsetDistance);
+      offsetHeightCtl.text = rollingVerticalCtl.text = RackState.inchFmt(rack.offsetHeight);
+      rollingHorizontalCtl.text = RackState.inchFmt(rack.offsetHorizontal);
+      offsetOverallCtl.text = rollingOverallCtl.text = RackState.inchFmt(rack.overallLength);
+      offsetAngleCtl.text = rollingAngleCtl.text = '${rack.bendAngle}°';
+      _showParallel90Measurements = _isParallel90sMode;
+      _parallel90ShowResults = false;
+      _showKickMeasurements = _isKick90sMode;
+      _kickTypeConfirmed = _isKick90sMode;
+      _showKickTypeCard = false;
+      _kickMeasurementsExpanded = true;
+      _showKickTypeSelector = false;
+      _showOffsetInputs = _isOffsetMode;
+      _offsetMeasurementsExpanded = true;
+      _showRackResults = false;
+      _showOffsetGeometryResults = false;
+      _lastResultCommitted = false;
+      _activeController = null;
+      _isKeypadVisible = false;
+    });
+  }
+
+  Future<void> _editHubBend(RunSegment stage) async {
+    final index = rack.segmentIndex(stage.id);
+    final draft = rack.draftForBendEdit(stage.id);
+    if (index == null || draft == null) return;
+    final replacement = await Navigator.of(context).push<RunSegment>(MaterialPageRoute(
+      builder: (_) => ChangeNotifierProvider(create: (_) => draft,
+        child: RackBuilderScreen(editingResult: stage.savedResult,
+          editingRiserCuts: stage.riserCuts, editingStepNumber: index + 1))));
+    if (!mounted || replacement == null) return;
+    if (!rack.applyBendEdit(stage.id, replacement)) {
+      _showRack90Warning('This step changed while editing. Reopen it from the Hub.');
+      return;
+    }
+    setState(() {
+      _expandedHubIds.add(stage.id);
+      _isProjectHubVisible = true;
+      _panelCutResult = null;
+      _resultBeforeRackChange = rack.runSequence.reversed
+          .firstWhereOrNull((s) => s.savedResult != null)?.savedResult;
+    });
+  }
+
+  void _saveEditedBend() {
+    if (!_canSaveEditedBend) return;
+    _commitVisibleResultIfNeeded();
+    final edited = rack.runSequence.lastOrNull;
+    if (edited?.savedResult == null || rack.runSequence.length < (widget.editingStepNumber ?? 1)) return;
+    final saved = edited!.savedResult!;
+    final risers = widget.editingRiserCuts;
+    final settings = {...saved.settings}..remove('needsReview');
+    if (widget.editingResult?.settings['fromBox'] == 'true') {
+      for (final entry in widget.editingResult!.settings.entries) {
+        if (entry.key.startsWith('box') || entry.key == 'strutAboveFloor') {
+          settings.putIfAbsent(entry.key, () => entry.value);
+        }
+      }
+      final delta = (edited.stub ?? 0) - (widget.editingResult!.inputs['Stub'] ?? 0);
+      for (final key in ['boxToRack', 'boxToStrut', 'strutAboveFloor']) {
+        final original = double.tryParse(widget.editingResult!.settings[key] ?? '');
+        if (original != null) settings[key] = '${original + delta}';
+      }
+    }
+    final result = SavedBendResult(mode: saved.mode, pipes: saved.pipes,
+      progression: saved.progression, inputs: saved.inputs, settings: settings,
+      panelStraightCuts: saved.panelStraightCuts);
+    Navigator.of(context).pop(RunSegment(type: edited.type, label: edited.label,
+      savedResult: result, length: edited.length + risers.fold(0.0, (sum, n) => sum + n),
+      degrees: edited.degrees, stub: edited.stub, leg: edited.leg,
+      direction: edited.direction, kick90: edited.isKick90, riserCuts: risers,
+      multiplier: edited.multiplier, isBoxTransition: edited.isBoxTransition));
+  }
+
   void _applyRackRoutes(String name, List<int> branch, List<int> ended) {
     final kept = [for (int i = 0; i < _rackPipeSizes.length; i++) if (!ended.contains(i)) i];
     if (kept.isEmpty || kept.length == branch.length) return;
@@ -2394,7 +2765,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       final offsets = continuingOffsets(rack.pipeProgressionOffsets, kept);
       final width = offsets.last + (_rackPipeOd(sizes.first) + _rackPipeOd(sizes.last)) / 2;
       _applyContinuingRack(RackChange(kept, sizes, offsets,
-          RackState.parseInches(runC2C.text), _rackSpacingIsCenterToCenter, width + 3.25));
+          RackState.parseInches(runC2C.text), _rackSpacingIsCenterToCenter,
+          RackState.suggestedStrutLength(width)));
     }
     if (branch.isNotEmpty) {
       _createRackBranch(name, remapped);
@@ -2419,11 +2791,17 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   void _selectRackBranch(int index) {
     _hideKeypad();
+    _syncRackBranchLayout();
     if (widget.onBranchSelected != null) {
       widget.onBranchSelected!(index);
     } else {
       setState(() => _branches!.active = index);
     }
+  }
+
+  void _syncRackBranchLayout() {
+    final branch = _branches?.branches.firstWhereOrNull((item) => identical(item.rack, rack));
+    if (branch != null) branch.updateLayoutFrom(_branchConfiguration(branch.name, rack));
   }
 
   Widget _activeRackSelector() {
@@ -2486,6 +2864,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   Widget _buildNextBendSection() {
     final canChangeRack = rack.runSequence.any((stage) => stage.type == RunSegmentType.bend);
+    final fromBox = rack.runSequence.firstOrNull?.isBoxTransition == true;
     final stepNum = 3 + (_savedStartingPoint != null ? 1 : 0) +
         (rack.runSequence.isNotEmpty && _lastResultView != null ? 1 : 0);
 
@@ -2508,34 +2887,41 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               children: [
                 // Offer continuation changes only after the first bend exists.
                 _activeRackSelector(),
+                if ((fromBox ? rack.startingBoxAboveFloor : rack.startingRackAboveFloor) == null)
+                  _floorReferenceRow(fromBox: fromBox),
                 if (canChangeRack) ...[
                 if (_splittingRack)
                   RackSplitEditor(sizes: List.of(_rackPipeSizes), offsets: List.of(rack.pipeProgressionOffsets),
                     outsideDiameter: _rackPipeOd,
                     existingNames: _branches?.branches.map((b) => b.name).toList() ?? ['Main Rack'],
                     onCreate: _createRackBranch, onApply: _applyRackRoutes, onCancel: () => setState(() => _splittingRack = false))
-                else ...[
+                else
                   RackPipeStrip(sizes: _rackPipeSizes, offsets: rack.pipeProgressionOffsets,
                     slotSpacing: RackState.parseInches(runC2C.text) +
                         (_rackSpacingIsCenterToCenter || _rackPipeSizes.isEmpty ? 0 : _rackPipeOd(_rackPipeSizes.first))),
-                  const SizedBox(height: 8),
-                  _BeveledButton(onTap: () => setState(() => _splittingRack = true),
-                    child: const Text('CONTINUE / BRANCH / END PIPES',
-                      style: TextStyle(color: kLight, fontWeight: FontWeight.w800))),
-                ],
                 const SizedBox(height: 8),
                 ],
                 if (!canChangeRack || (!_editingContinuingRack && !_splittingRack)) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.blueAccent.withAlpha(30),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: Colors.blueAccent.withAlpha(100), width: 1.2),
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(_straightFeedbackId),
+                  tween: Tween(begin: _straightAddedMessage == null ? 0.0 : 1.0, end: 0.0),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero : const Duration(milliseconds: 700),
+                  builder: (context, pulse, child) => Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.blueAccent.withAlpha(30),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Color.lerp(Colors.blueAccent.withAlpha(100),
+                            Colors.lightBlueAccent, pulse)!,
+                        width: 1.2 + 1.8 * pulse),
+                    ),
+                    child: child,
                   ),
-                  child: Row(
+                  child: Column(
                     children: [
+                    Row(children: [
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2593,10 +2979,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                             height: 40,
                             active: true,
                             onTap: () {
-                              rack.addStraightSegment(
-                                  _straightSticksCount * 120.0,
-                                  multiplier: _rackPipeCount);
-                              _triggerHubFlash();
+                              _recordStraightLength(
+                                  _straightSticksCount * RunSegment.stockStickLength);
                               setState(() => _straightSticksCount = 1);
                             },
                             child: const Text('ADD',
@@ -2607,6 +2991,20 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                           ),
                         ],
                       ),
+                    ],
+                    ),
+                    if (_straightAddedMessage case final message?) ...[
+                      const SizedBox(height: 6),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(message,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.lightBlueAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ],
                     ],
                   ),
                 ),
@@ -2626,11 +3024,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       : 'Add Custom Straight Length ▾',
                       style: const TextStyle(color: kLight, fontWeight: FontWeight.w700)),
                 ),
-                if (_isAddingStraightSegment) ...[
+                if (_isAddingStraightSegment && !_isProjectHubVisible) ...[
                   const SizedBox(height: 8),
                   _buildStraightPipeAdder(),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
 
                 Row(
                   children: [
@@ -2638,10 +3036,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       child: _BeveledButton(
                         onTap: () {
                           rack.resetParallel90sState();
+                          rack.beginParallel90Continuation();
                           rack.setCalcMode(RackCalcMode.parallel90);
                           _beginNewBendResult();
                           rack.setIsFromBox(false);
+                          if (rack.parallel90OnWall) _parallel90Direction = 'down';
+                          rack.setParallel90Direction(_parallel90Direction);
+                          rack.select(0);
                           setState(() {
+                            _selectedRackPipe = 0;
+                            _currentSet = 0;
                             _showRackSetupStart = false;
                             _isParallel90sMode = true;
                             stubCtl.clear();
@@ -2684,7 +3088,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                           setState(() {
                             _showRackSetupStart = false;
                             _isKick90sMode = true;
-                            _activeController = kickStubCtl;
+                            _activeController = kickHeightCtl;
                             _isKeypadVisible = false;
                             _clearOnNextInput = true;
                           });
@@ -2699,6 +3103,33 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ),
                   ],
                 ),
+                if (canChangeRack) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _BeveledButton(
+                      subtle: true,
+                      height: 52,
+                      onTap: () => setState(() => _splittingRack = true),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('CONTINUE / BRANCH / END PIPES',
+                                  style: TextStyle(
+                                      color: kLight, fontWeight: FontWeight.w800)),
+                            ),
+                            Text('Optional',
+                                style: TextStyle(color: Colors.white70, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 ],
               ],
             ),
@@ -2708,7 +3139,20 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  double? get _boxToStrutTop {
+    final strutTop = rack.startingStrutTopAboveFloor;
+    final boxTop = rack.startingBoxAboveFloor;
+    return strutTop == null || boxTop == null ? null : strutTop - boxTop;
+  }
+
   double _calculateStartingPointStub() {
+    if (_boxToStrutTop case final rise?) {
+      if (rise <= 0) return 0;
+      // The conduit rests on the support. The bend rise reaches the top
+      // of the largest conduit, while the floor measurement is to the strut.
+      final pipeOD = _rackPipeSizes.map(_rackPipeOd).fold(0.0, math.max);
+      return rise + pipeOD;
+    }
     final distBoxRaw = RackState.parseInches(distanceFromBoxCtl.text);
     final od = _rackPipeOd(
         _rackDefaultPipeSize.isEmpty ? '0.5' : _rackDefaultPipeSize);
@@ -2719,40 +3163,58 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     return verticalRise;
   }
 
-  double _calculateStartingPointLeg() {
-    final distBoxRaw = RackState.parseInches(distanceFromBoxCtl.text);
-    final od = _rackPipeOd(
-        _rackDefaultPipeSize.isEmpty ? '0.5' : _rackDefaultPipeSize);
-    final verticalRise = rack.measureToTop ? (distBoxRaw + od) : distBoxRaw;
-
-    if (_startingPointFullStick) {
-      final gain = _selectedRackBender?.gain ?? rack.benderGain;
-      final horizontalRun = 120.0 - verticalRise + gain;
-      return horizontalRun;
-    }
-
-    final distWallRaw = RackState.parseInches(wallToSupportCtl.text);
-    final horizontalRun = math.max(0.0, distWallRaw - rack.supportDepth);
-
-    return horizontalRun;
-  }
-
   Widget _buildStartingPointSection() {
+    final boxToStrutTop = _boxToStrutTop;
+    final hasStrutHeight = rack.startingStrutTopAboveFloor != null;
+    final verticalSupport = RackState.parseInches(firstSupportFromBoxCtl.text);
+    final firstVertical = verticalSupport > 0 ? verticalSupport : 36.0;
+    final rise = hasStrutHeight && boxToStrutTop == null
+        ? 0.0 : _calculateStartingPointStub();
+    final horizontalSupport = RackState.parseInches(firstSupportPosCtl.text);
+    final run = RackState.parseInches(wallToSupportCtl.text) - rack.supportDepth;
+    final plan = rack.planBoxStart90(
+      rise: rise,
+      run: run,
+      fullStick: _startingPointFullStick,
+      horizontalSupport: horizontalSupport,
+    );
+    TextEditingController? nextInput;
+    final showInputGuide = !_isKeypadVisible && _savedStartingPoint == null;
+    if (showInputGuide) {
+      if (hasStrutHeight && (boxToStrutTop == null || boxToStrutTop <= 0)) {
+        nextInput = _boxFloorHeightCtl;
+      } else if (!hasStrutHeight && RackState.parseInches(distanceFromBoxCtl.text) <= 0) {
+        nextInput = distanceFromBoxCtl;
+      } else if (rise > firstVertical && firstSupportFromBoxCtl.text.isEmpty) {
+        nextInput = firstSupportFromBoxCtl;
+      } else if (plan == null) {
+        nextInput = wallToSupportCtl;
+      } else if (firstSupportPosCtl.text.isEmpty) {
+        nextInput = firstSupportPosCtl;
+      }
+    }
+    final plannedHorizontalSupport = plan == null || horizontalSupport <= 0
+        ? null
+        : _startingPointFullStick
+            ? math.min(horizontalSupport, plan.leg - 2)
+            : horizontalSupport;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(
-                'STARTING POINT (OPTIONAL)',
-                style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2),
+            const Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  'STARTING POINT (OPTIONAL)',
+                  style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2),
+                ),
               ),
             ),
             if (rack.runSequence.isEmpty)
@@ -2854,43 +3316,70 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             ),
             child: Column(
               children: [
-                _rackSetupInfoRow(
-                  'Vertical (Box to Rack)',
-                  _addInchIfMissing(distanceFromBoxCtl.text),
-                  onTap: () => _showKeypad(distanceFromBoxCtl),
+                if (rack.startingStrutTopAboveFloor != null)
+                  _rackSetupInfoRow(
+                    'Rack strut above finished floor',
+                    RackState.feetInchFmt(rack.startingRackAboveFloor!),
+                    leadingInput: _floorStrutEdgeButtons(),
+                    noBorder: true,
+                  ),
+                if (hasStrutHeight)
+                  const Divider(color: Colors.white24, height: 1),
+                _floorReferenceRow(
+                  fromBox: true,
                   noBorder: true,
-                  leadingInput: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      setState(() => rack.setMeasureToTop(!rack.measureToTop));
-                    },
-                    child: Container(
-                      width: 50,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                            colors: [Color(0xFF8A1010), Color(0xFFD12A2A)]),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: Colors.white38),
-                      ),
-                      child: Center(
-                        child: Text(
-                          rack.measureToTop ? 'TOP' : 'BOT',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 10),
+                  highlight: nextInput == _boxFloorHeightCtl,
+                ),
+                if (boxToStrutTop != null && boxToStrutTop <= 0)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('The top of the box must be below the top of the strut.',
+                        style: TextStyle(color: Colors.amber)),
+                  ),
+                if (!hasStrutHeight) ...[
+                  const Divider(color: Colors.white24, height: 1),
+                  _rackSetupInfoRow(
+                    'Vertical (Box to Rack)',
+                    _addInchIfMissing(distanceFromBoxCtl.text),
+                    onTap: () => _showKeypad(distanceFromBoxCtl, preserveValue: true),
+                    noBorder: true,
+                    highlight: nextInput == distanceFromBoxCtl,
+                    leadingInput: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        setState(() => rack.setMeasureToTop(!rack.measureToTop));
+                      },
+                      child: Container(
+                        width: 50,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                              colors: [Color(0xFF8A1010), Color(0xFFD12A2A)]),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: Colors.white38),
+                        ),
+                        child: Center(
+                          child: Text(
+                            rack.measureToTop ? 'TOP' : 'BOT',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 10),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                ],
                 const Divider(color: Colors.white24, height: 1),
                 _rackSetupInfoRow(
-                  'Vertical Support (from Box)',
-                  _addInchIfMissing(firstSupportFromBoxCtl.text),
-                  onTap: () => _showKeypad(firstSupportFromBoxCtl),
+                  _boxVerticalSupportLabel,
+                  boxToStrutTop != null && verticalSupport <= 0 && rise > firstVertical
+                      ? RackState.inchFmt(firstVertical)
+                      : _addInchIfMissing(firstSupportFromBoxCtl.text),
+                  onTap: () => _showKeypad(firstSupportFromBoxCtl, preserveValue: true),
                   noBorder: true,
+                  highlight: nextInput == firstSupportFromBoxCtl,
                 ),
                 const Divider(color: Colors.white24, height: 1),
                 Padding(
@@ -2966,11 +3455,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               children: [
                 _rackSetupInfoRow(
                   'Horizontal (Off Wall)',
-                  _addInchIfMissing(wallToSupportCtl.text),
+                  _startingPointFullStick
+                      ? (plan == null ? '—' : RackState.inchFmt(plan.leg))
+                      : _addInchIfMissing(wallToSupportCtl.text),
                   onTap: _startingPointFullStick
                       ? null
-                      : () => _showKeypad(wallToSupportCtl),
+                      : () => _showKeypad(wallToSupportCtl, preserveValue: true),
                   noBorder: true,
+                  highlight: nextInput == wallToSupportCtl,
                   trailingSide: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2987,112 +3479,104 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         useLetters: true,
                         value: _startingPointFullStick,
                         onChanged: (val) {
+                          if (_activeController == wallToSupportCtl) {
+                            _saveStateFromActiveController();
+                            _hideKeypad();
+                          }
                           setState(() {
                             _startingPointFullStick = val;
-                            if (val) {
-                              final distBoxRaw = RackState.parseInches(
-                                  distanceFromBoxCtl.text);
-                              final od = _rackPipeOd(
-                                  _rackDefaultPipeSize.isEmpty
-                                      ? '0.5'
-                                      : _rackDefaultPipeSize);
-                              final verticalComponent = rack.measureToTop
-                                  ? (distBoxRaw + od)
-                                  : distBoxRaw;
-                              final gain = _selectedRackBender?.gain ?? 0.0;
-                              final horizontalComponent =
-                                  120.0 - verticalComponent + gain;
-                              wallToSupportCtl.text =
-                                  RackState.inchFmt(horizontalComponent)
-                                      .replaceAll('"', '');
-                            }
                           });
                         },
                       ),
                     ],
                   ),
                 ),
+                if (_startingPointFullStick && plan?.riserCuts.isNotEmpty == true)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 2, 8, 8),
+                    child: Text(
+                      'Full sticks go below the bend where they fit. Choose N to set the off-wall distance.',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                if (rise > 0 && plan == null && (_startingPointFullStick || run > 0))
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('The bend needs more room on a 10-foot stick. '
+                        'Adjust the off-wall distance or first support.',
+                        style: TextStyle(color: Colors.amber)),
+                  ),
                 const Divider(color: Colors.white24, height: 1),
                 _rackSetupInfoRow(
                   'First Support (from Wall)',
                   _addInchIfMissing(firstSupportPosCtl.text),
                   onTap: () {
-                    _showKeypad(firstSupportPosCtl);
+                    _showKeypad(firstSupportPosCtl, preserveValue: true);
                   },
                   noBorder: true,
+                  highlight: nextInput == firstSupportPosCtl,
                 ),
+                if (plannedHorizontalSupport != null &&
+                    plannedHorizontalSupport > 0 &&
+                    plannedHorizontalSupport < horizontalSupport)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      'With Full Stick, the support lands at '
+                      '${RackState.inchFmt(plannedHorizontalSupport)} from the wall.',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
-
+          const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: _BeveledButton(
-                  height: 40,
-                  subtle: true,
-                  onTap: () {
-                    final stub = _calculateStartingPointStub();
-                    final distBox =
-                        RackState.parseInches(distanceFromBoxCtl.text);
-                    final distWall = _calculateStartingPointLeg();
+              if (plan?.riserCuts.isNotEmpty != true) ...[
+                Expanded(
+                  child: _BeveledButton(
+                    height: 40,
+                    subtle: true,
+                    onTap: () {
+                      if (plan == null) return;
+                      final distBox =
+                          boxToStrutTop ?? RackState.parseInches(distanceFromBoxCtl.text);
 
-                    // Transition results then to kicks
-                    rack.setStubLength(stub);
-                    rack.setDistanceFromBox(distBox);
-                    rack.setDistanceFromWall(distWall);
+                      rack.setStubLength(rise);
+                      rack.setDistanceFromBox(distBox);
+                      rack.setDistanceFromWall(plan.leg);
 
-                    setState(() {
-                      _isKick90sMode = true;
-                      _showKickMeasurements = true;
-                      _showRackSetupStart = false;
-                    });
+                      setState(() {
+                        _isKick90sMode = true;
+                        _showKickMeasurements = true;
+                        _showRackSetupStart = false;
+                      });
 
-                    rack.setCalcMode(RackCalcMode.kick90);
-                    rack.setKick90RackStyle(Kick90RackStyle.perpendicular);
-                  },
-                  child: const Text('KICK THIS 90?',
-                      style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700)),
+                      rack.setCalcMode(RackCalcMode.kick90);
+                      rack.setKick90RackStyle(Kick90RackStyle.perpendicular);
+                    },
+                    child: const Text('KICK THIS 90?',
+                        style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _BeveledButton(
                   height: 40,
                   active: true,
-                  onTap: () async {
+                  greenOutline: showInputGuide && nextInput == null && plan != null,
+                  onTap: () {
                     if (_savedStartingPoint != null) {
                       _goToChooseNextBend();
                       return;
                     }
-                    final stub = _calculateStartingPointStub();
-                    final leg = _calculateStartingPointLeg();
-
-                    if (stub > 0 && leg > 0) {
+                    if (plan != null) {
                       if (_parallel90ShowResults) return;
-                      final cut = stub + leg - (_selectedRackBender?.gain ?? rack.benderGain);
-                      if (cut > 120.001) {
-                        final proceed = await showDialog<bool>(context: context,
-                          builder: (ctx) => AlertDialog(
-                            backgroundColor: kBlack,
-                            title: const Text('Exceeds a full stick', style: TextStyle(color: kLight)),
-                            content: Text('This 90 needs ${RackState.inchFmt(cut)} of pipe, '
-                                '${RackState.inchFmt(cut - 120)} over a 120-inch stick. '
-                                'Reduce the measurements or use Full Stick.',
-                                style: const TextStyle(color: kLight)),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('Go Back', style: TextStyle(color: kLight))),
-                              TextButton(onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Continue Anyway', style: TextStyle(color: kRed))),
-                            ],
-                          ));
-                        if (!mounted || proceed != true) return;
-                      }
                       _saveStateFromActiveController();
 
                       // Clear any existing starting supports to prevent duplicates
@@ -3100,37 +3584,37 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       rack.removeSupportsByLabel('Horizontal (off Wall)');
 
                       // Transition state to 90s results page
-                      rack.setStubLength(stub);
-                      rack.setLegLength(leg);
+                      rack.setDistanceFromBox(
+                          boxToStrutTop ?? RackState.parseInches(distanceFromBoxCtl.text));
+                      rack.setIsFromBox(true);
+                      rack.setStubLength(plan.stub);
+                      rack.setLegLength(plan.leg);
                       rack.setCalcMode(RackCalcMode.parallel90);
-                      rack.setIsFromBox(
-                          true); // Mark as Box Transition to disable graduation math
 
                       // Add starting supports
                       // 1. Vertical support (from Box)
                       final distBoxSupport =
                           RackState.parseInches(firstSupportFromBoxCtl.text);
-                      if (distBoxSupport > 0) {
-                        rack.addSupport(distBoxSupport,
-                            label:
-                                'Vertical (from Box) | ${RackState.inchFmt(distBoxSupport)}');
-                      } else {
-                        // Default to 36" if zero/empty to match field standard
-                        rack.addSupport(36.0,
-                            label: 'Vertical (from Box) | 36"');
+                      final firstVertical = distBoxSupport > 0 ? distBoxSupport : 36.0;
+                      for (var station = firstVertical; station < plan.straightRise;
+                          station += 120.0) {
+                        rack.addSupport(station,
+                            label: 'Vertical (from Box) | ${RackState.inchFmt(station)}');
                       }
 
                       // 2. Horizontal support (the user entered 'First Support (from Wall)')
-                      final firstSupFromWall =
-                          RackState.parseInches(firstSupportPosCtl.text);
-                      if (firstSupFromWall > 0) {
+                      final firstSupFromWall = plannedHorizontalSupport ?? 0;
+                      if (firstSupFromWall > 0 && firstSupFromWall <= plan.leg) {
                         // Position is Rise + Support distance off wall
-                        rack.addSupport(stub + firstSupFromWall,
+                        rack.addSupport(rise + firstSupFromWall,
                             label:
                                 'Horizontal (off Wall) | ${RackState.inchFmt(firstSupFromWall)}');
                       }
 
+                      rack.select(0);
                       setState(() {
+                        _selectedRackPipe = 0;
+                        _currentSet = 0;
                         _showRackSetupStart = false;
 
                         _isOffsetMode = false;
@@ -3149,7 +3633,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         _isKeypadVisible = false;
                         _clearOnNextInput = false;
                       });
-                      _commitVisibleResultIfNeeded();
+                      _commitVisibleResultIfNeeded(riserCuts: plan.riserCuts);
                     }
                   },
                   child: const Text(
@@ -3246,8 +3730,56 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final end = rack.supportRunLength;
     _hideKeypad();
     try {
-      if (newLength == null) {
+      final original = rack.runSequence[index];
+      final delta = (newLength ?? 0) - original.length;
+      Object? compensateId;
+      double? compensateLength;
+      if (original.type == RunSegmentType.straight && delta.abs() > 0.000001) {
+        for (final neighbor in [index - 1, index + 1]) {
+          if (neighbor < 0 || neighbor >= rack.runSequence.length) continue;
+          final adjacent = rack.runSequence[neighbor];
+          if (adjacent.type == RunSegmentType.straight &&
+              !rack.isSharedStage(adjacent.id) && adjacent.length - delta > 0) {
+            compensateId = adjacent.id;
+            compensateLength = adjacent.length - delta;
+            break;
+          }
+        }
+        final choice = await showDialog<String>(context: context,
+          builder: (dialog) => AlertDialog(
+            backgroundColor: const Color(0xFF252525),
+            surfaceTintColor: Colors.transparent,
+            title: const Text('Change section or whole run?', style: TextStyle(color: Colors.white)),
+            content: Text(
+              'This section changes by ${RackState.inchFmt(delta.abs())} '
+              '(${delta < 0 ? 'shorter' : 'longer'}). Changing the run length moves '
+              'all later bends and the ending box in the drawing. Walls follow the layout; '
+              'they are not fixed job-site positions. Existing supports keep their locations. '
+              '${compensateId == null ? 'To keep the end at a fixed wall, cancel and plan a compensating straight section.' : 'Keep end position adjusts the adjoining straight to ${RackState.inchFmt(compensateLength!)} so the downstream layout stays in place.'}',
+              style: const TextStyle(color: Colors.white70)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog),
+                child: const Text('Cancel', style: TextStyle(color: Colors.white))),
+              if (compensateId != null) TextButton(
+                key: const ValueKey('rack-keep-end-position'),
+                onPressed: () => Navigator.pop(dialog, 'keep'),
+                child: const Text('Keep end position', style: TextStyle(color: Colors.white))),
+              TextButton(key: const ValueKey('rack-change-run-length'),
+                onPressed: () => Navigator.pop(dialog, 'move'),
+                child: const Text('Change run length', style: TextStyle(color: Colors.white))),
+            ],
+          ));
+        if (!mounted || choice == null) return;
+        if (choice == 'keep') {
+          final adjacentIndex = rack.segmentIndex(compensateId!);
+          if (adjacentIndex == null) return;
+          rack.updateSegment(adjacentIndex, length: compensateLength!);
+        }
+      }
+      if (newLength == null && original.type != RunSegmentType.straight) {
         final remove = await _quickSupportDialog('Remove stage?',
+            'Removing this stage reconnects the remaining run and can move later bends '
+            'and the ending box. Walls follow the layout, not fixed site coordinates. '
             'Existing supports will stay in place.', action: 'REMOVE', dismiss: 'CANCEL');
         if (!mounted || remove != true) return;
       }
@@ -3288,7 +3820,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final parent = _editingSupportParentSegmentIndex;
     final label = rack.getSupportLabel(original);
     double position;
-    if (parent != null && label != null && label.contains('Turn') &&
+    if (parent != null && label?.startsWith('Support (Panel) | ') == true) {
+      final end = rack.runSequence.take(parent + 1)
+          .fold<double>(0, (sum, segment) => sum + segment.supportLength);
+      position = end - measurement;
+    } else if (parent != null && label != null && label.contains('Turn') &&
         rack.runSequence[parent].distanceBefore90 != null) {
       final start = rack.runSequence.take(parent).fold<double>(0, (sum, s) => sum + s.supportLength);
       final corner = start + rack.runSequence[parent].distanceBefore90!;
@@ -3386,20 +3922,136 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  Widget _floorReferenceRow({
+    Key? key,
+    required bool fromBox,
+    bool noBorder = false,
+    bool highlight = false,
+  }) {
+    final label = fromBox ? 'Finished floor to top of box' :
+        'Finished floor to strut';
+    final current = fromBox ? rack.startingBoxAboveFloor : rack.startingRackAboveFloor;
+    final controller = fromBox ? _boxFloorHeightCtl : _strutFloorHeightCtl;
+    return Builder(key: key, builder: (rowContext) => _rackSetupInfoRow(
+      label,
+      _activeController == controller ? controller.text
+          : current == null ? 'Set' : RackState.feetInchFmt(current),
+      leadingInput: fromBox ? null : _floorStrutEdgeButtons(),
+      noBorder: noBorder,
+      highlight: highlight,
+      onTap: () {
+        if (_activeController == controller) return;
+        if (key == _rackSetupHeightKey) {
+          _openRackHeightEntry();
+          return;
+        }
+        _showFloorHeightKeypad(fromBox: fromBox);
+        if (!fromBox) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (rowContext.mounted && _activeController == controller) {
+            Scrollable.ensureVisible(rowContext, alignment: .2);
+          }
+        });
+      },
+    ));
+  }
+
+  Widget _floorStrutEdgeButtons() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final top in [true, false])
+        Padding(
+          padding: EdgeInsets.only(left: top ? 0 : 4),
+          child: Semantics(
+            selected: top == rack.floorStrutToTop,
+            label: top ? 'Top of strut' : 'Bottom of strut',
+            button: true,
+            child: _BeveledButton(
+              width: 39,
+              height: 32,
+              active: top == rack.floorStrutToTop,
+              onTap: () {
+                if (top == rack.floorStrutToTop) return;
+                if (_editingStrutFloorHeight) _saveStateFromActiveController();
+                rack.setFloorStrutEdge(top);
+                if (_editingStrutFloorHeight) _showFloorHeightKeypad(fromBox: false);
+              },
+              child: Text(top ? 'TOP' : 'BOT',
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  static const _panelHeightLabel = 'Box / Panel Entry Height (Optional)';
+
+  Widget _panelHeightRow(double? backOf90) {
+    final height = _boxPanelEntryHeight;
+    return Column(children: [Builder(builder: (rowContext) => _rackSetupInfoRow(
+      _panelHeightLabel,
+      _editingPanelFloorHeight ? _panelFloorHeightCtl.text
+          : backOf90 == null ? 'Set rack height first'
+          : height == null ? 'Set' : RackState.feetInchFmt(height),
+      noBorder: true,
+      trailingSide: !_editingPanelFloorHeight && height == null ? null :
+          IconButton(
+            tooltip: _editingPanelFloorHeight ? 'Cancel panel height edit' : 'Clear panel height',
+            icon: const Icon(Icons.close, color: kLight, size: 20),
+            onPressed: () {
+              if (!_editingPanelFloorHeight) _boxPanelEntryHeight = null;
+              _hideKeypad();
+            },
+          ),
+      onTap: () {
+        if (_editingPanelFloorHeight) return;
+        if (backOf90 == null) {
+          _showFloorHeightKeypad(fromBox: false);
+          return;
+        }
+        _panelBackOf90 = backOf90;
+        _showHeightKeypad(_panelFloorHeightCtl, height);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (rowContext.mounted && _editingPanelFloorHeight) {
+            Scrollable.ensureVisible(rowContext, alignment: .2);
+          }
+        });
+      },
+    )),
+      Align(alignment: Alignment.centerRight, child: TextButton(
+        key: const ValueKey('rack-panel-skip'),
+        onPressed: () {
+          _hideKeypad();
+          setState(() {
+            _boxPanelEntryHeight = null;
+            _panelFloorHeightCtl.clear();
+          });
+        },
+        child: const Text('Skip', style: TextStyle(color: kLight)),
+      )),
+    ]);
+  }
+
   Widget _rackSetupInfoRow(String label, String value,
       {VoidCallback? onTap,
       Widget? leadingInput,
       Widget? trailingBottom,
       Widget? trailingSide,
-      bool noBorder = false}) {
+      bool noBorder = false,
+      bool highlight = false}) {
     final bool isActive =
-        (label == 'Pipe Count' && _activeController == rackPipeCountCtl) ||
+        (label == 'Pipe Count' && _isKeypadVisible &&
+            _activeController == rackPipeCountCtl) ||
+            (label == 'Finished floor to strut' && _editingStrutFloorHeight) ||
+            (label == 'Finished floor to top of box' && _editingBoxFloorHeight) ||
+            (label == _panelHeightLabel && _editingPanelFloorHeight) ||
             (label == 'Default Pipe Size (Temporary)' &&
                 _activeController == rackDefaultPipeSizeCtl) ||
             (label == 'Spacing' && _activeController == runC2C) ||
             (label == 'Vertical (Box to Rack)' &&
                 _activeController == distanceFromBoxCtl) ||
-            (label == 'Vertical Support (from Box)' &&
+            (label == _boxVerticalSupportLabel &&
                 _activeController == firstSupportFromBoxCtl) ||
             (label == 'Horizontal (Off Wall)' &&
                 _activeController == wallToSupportCtl) ||
@@ -3454,8 +4106,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         : const Color(0xFF111111),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: isActive ? kGreen : Colors.white60,
-                      width: isActive ? 1.5 : 1.0,
+                      color: isActive || highlight ? kGreen : Colors.white60,
+                      width: isActive || highlight ? 1.5 : 1.0,
                     ),
                   ),
                   child: Text(
@@ -3518,7 +4170,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   double _rackPipeOd(String displaySize) {
     final key = _rackPipeSizeKey(displaySize);
 
-    if (_rackConduitType == 'RMC') {
+    if (_rackConduitType == 'RMC' || _rackConduitType == 'Rigid') {
       return bending_data.grcOD[key] ?? 0.0;
     }
 
@@ -3589,8 +4241,25 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     return total;
   }
 
+  List<double> _rackCenterOffsets(List<double> diameters) {
+    if (_continuingLayoutKey == _rackLayoutKey &&
+        _continuingOffsets?.length == diameters.length) {
+      return List.of(_continuingOffsets!);
+    }
+
+    final spacing = RackState.parseInches(runC2C.text);
+    final offsets = List<double>.filled(diameters.length, 0);
+    for (var i = 1; i < diameters.length; i++) {
+      final radii = (diameters[i - 1] + diameters[i]) / 2;
+      offsets[i] = offsets[i - 1] +
+          (_rackSpacingIsCenterToCenter ? spacing : spacing + radii);
+    }
+    return offsets;
+  }
+
   Widget _buildRackPreview({
     bool showSizeButtons = true,
+    bool fitToWidth = false,
   }) {
     final int pipeCount = _rackPipeCount;
     if (pipeCount <= 0) return const SizedBox.shrink();
@@ -3614,116 +4283,174 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       ),
       child: Column(
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const int visibleSlots = 6;
-              final double slotWidth = constraints.maxWidth / visibleSlots;
+          LayoutBuilder(builder: (context, constraints) {
+            final diameters = _rackPipeSizes.map(_rackPipeOd).toList();
+            final centers = _rackCenterOffsets(diameters);
+            final leftEdge = List.generate(pipeCount,
+                (i) => centers[i] - diameters[i] / 2).reduce(math.min);
+            final rightEdge = List.generate(pipeCount,
+                (i) => centers[i] + diameters[i] / 2).reduce(math.max);
+            final pipeWidth = rightEdge - leftEdge;
+            final strutLength = _strutLengthManuallyEdited ||
+                    _activeController == strutLengthCtl
+                ? math.max(0.0, RackState.parseInches(strutLengthCtl.text))
+                : RackState.suggestedStrutLength(_rackWidthNeeded());
+            final span = math.max(pipeWidth, strutLength);
+            final fitScale = math.max(0.0, constraints.maxWidth - 16) /
+                math.max(span, 1);
+            final scale = fitToWidth
+                ? math.min(fitScale, 30.0)
+                : fitScale.clamp(20.0, 30.0);
+            final drawingWidth = math.max(44.0, span * scale + 16);
+            final pipeHeight = diameters.reduce(math.max) * scale;
+            final strutWidth = strutLength * scale;
+            final strutLeft = (drawingWidth - strutWidth) / 2;
+            final kickInsideOnLeft = _isKick90sMode &&
+                (((_selectedKickStyle == 'Same Angle' ||
+                        _selectedKickStyle == 'Same Angle 2') &&
+                    _kickVisualVariant == 'upLeft') ||
+                 (_selectedKickStyle == '90 → Match Bend' &&
+                      _kickVisualVariant == 'upRight') ||
+                 (_selectedKickStyle == 'Parallel' &&
+                      _kickVisualVariant == 'downLeft'));
+            final flipRight = (_isKick90sMode && !kickInsideOnLeft) ||
+                (_isOffsetMode && rack.offsetDirectionSign == 1) ||
+                (_isParallel90sMode && _parallel90Direction == 'right');
+            final x = [
+              for (final center in centers)
+                drawingWidth / 2 +
+                    (center - (leftEdge + rightEdge) / 2) * scale *
+                        (flipRight ? -1 : 1),
+            ];
+            final visualOrder = List.generate(pipeCount, (i) => i)
+              ..sort((a, b) => x[a].compareTo(x[b]));
+            final tapEdges = [
+              0.0,
+              for (var i = 1; i < pipeCount; i++)
+                (x[visualOrder[i - 1]] + x[visualOrder[i]]) / 2,
+              drawingWidth,
+            ];
 
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: List.generate(pipeCount, (visualIndex) {
-                    // These picture variants start with Pipe 1 on the left.
-                    // This changes only the rack strip, not photograph dots
-                    // or the pipe identities used for calculated marks.
-                    final bool kickInsideOnLeft = _isKick90sMode &&
-                        ((_selectedKickStyle == '90 → Match Bend' &&
-                            _kickVisualVariant == 'upRight') ||
-                          (_selectedKickStyle == 'Same Angle 2' &&
-                            _kickVisualVariant == 'upRight') ||
-                          (_selectedKickStyle == 'Parallel' &&
-                            _kickVisualVariant == 'downLeft'));
-                    final bool flipRight = (_isKick90sMode && !kickInsideOnLeft) ||
-                        (_isOffsetMode && rack.offsetDirectionSign == 1) ||
-                        (_isParallel90sMode && _parallel90Direction == 'right');
-
-                    final int index =
-                        flipRight ? pipeCount - 1 - visualIndex : visualIndex;
-
-                    final bool selected = index == _selectedRackPipe;
-
-                    return SizedBox(
-                      width: slotWidth,
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedRackPipe = index;
-                            _currentSet = (index / 3).floor();
-                            _benderWarningActive = false;
-                          });
-
-                          rack.select(index);
-                          _clearRackBenderIfPipeChanged();
-                        },
-                        child: Column(
-                          children: [
-                            Text(
-                              'P${index + 1}',
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: drawingWidth,
+                height: math.max(36.0, pipeHeight) + 44,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < pipeCount; i++)
+                      Positioned(
+                        left: x[i] - diameters[i] * scale / 2,
+                        bottom: 34,
+                        child: Container(
+                          key: ValueKey('rack-preview-pipe-$i'),
+                          width: diameters[i] * scale,
+                          height: diameters[i] * scale,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black,
+                            border: Border.all(
+                              color: i == _selectedRackPipe ? kRed : kLight,
+                              width: i == _selectedRackPipe ? 2.5 : 1.5,
                             ),
-                            const SizedBox(height: 5),
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black,
-                                border: Border.all(
-                                  color:
-                                      selected ? kRed : const Color(0xFFC8C8C8),
-                                  width: selected ? 2.8 : 2,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _addInchIfMissing(_rackPipeSizes[i]),
+                                style: const TextStyle(
+                                  color: kLight,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              child: Center(
-                                child: Text(
-                                  index < _rackPipeSizes.length
-                                      ? _addInchIfMissing(_rackPipeSizes[index])
-                                      : '—',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: kLight,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    );
-                  }),
+                    if (strutLength > 0) ...[
+                      Positioned(
+                        left: strutLeft,
+                        bottom: 25,
+                        width: strutWidth,
+                        height: 9,
+                        child: DecoratedBox(
+                          key: const ValueKey('rack-preview-strut'),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFFE0E0E0), Color(0xFF4E4E4E)],
+                            ),
+                            borderRadius: BorderRadius.circular(3),
+                            border: Border.all(color: Colors.white60),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: strutLeft,
+                        bottom: 16,
+                        width: strutWidth,
+                        height: 7,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(color: Colors.white60),
+                              right: BorderSide(color: Colors.white60),
+                              bottom: BorderSide(color: Colors.white60),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Text('Strut ${RackState.inchFmt(strutLength)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
+                      ),
+                    ],
+                    for (var slot = 0; slot < pipeCount; slot++)
+                      Positioned(
+                        left: tapEdges[slot],
+                        bottom: 34,
+                        width: tapEdges[slot + 1] - tapEdges[slot],
+                        height: math.max(
+                          36.0, diameters[visualOrder[slot]] * scale),
+                        child: Semantics(
+                          button: true,
+                          selected: visualOrder[slot] == _selectedRackPipe,
+                          label: 'Pipe ${visualOrder[slot] + 1}, '
+                              '${_rackPipeSizes[visualOrder[slot]]}',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              final i = visualOrder[slot];
+                              setState(() {
+                                _selectedRackPipe = i;
+                                _currentSet = i ~/ 3;
+                                _benderWarningActive = false;
+                              });
+                              rack.select(i);
+                              _clearRackBenderIfPipeChanged();
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 4),
-          Container(
-            height: 9,
-            width: double.infinity,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFE0E0E0),
-                  Color(0xFF8E8E8E),
-                  Color(0xFF4E4E4E),
-                ],
               ),
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: const Color(0xFFD0D0D0), width: 1),
-            ),
-          ),
+            );
+          }),
           if (showSizeButtons) ...[
             if (showSizeButtons) ...[
               const SizedBox(height: 10),
               SingleChildScrollView(
+                key: const ValueKey('rack-pipe-size-options'),
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
@@ -3804,7 +4531,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       ]));
   }
 
-  Widget _buildDualSpacingCard() {
+  Widget _buildDualSpacingCard({bool highlight = false}) {
     final bool hasInput = runC2C.text.trim().isNotEmpty;
     final double spacingVal =
         hasInput ? RackState.parseInches(runC2C.text) : 0.0;
@@ -3863,10 +4590,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       if (_rackSpacingIsCenterToCenter) { spaceBetweenDisp = display; }
       else { centerToCenterDisp = display; }
     }
-    // Border is green ONLY when we have focus on Spacing but haven't clicked a button yet
     final bool cardGlowGreen =
-        (_activeController == runC2C && !_spacingInteracted) ||
-            _spacingErrorGlow;
+        highlight || (_activeController == runC2C && !_spacingInteracted) ||
+        _spacingErrorGlow;
     final bool spacingIsActiveInput =
         (_activeController == runC2C && _spacingInteracted);
 
@@ -3992,8 +4718,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   Widget _buildRackWidthResult() {
     final widthNeeded = _rackWidthNeeded();
 
-    // Suggested Strut: Width + 3-1/4" (1-5/8" overhang on each side)
-    final double suggestedStrut = widthNeeded + 3.25;
+    final suggestedStrut = RackState.suggestedStrutLength(widthNeeded);
 
     // Auto-calculate suggested strut ONLY if it hasn't been manually edited and isn't currently being edited
     if (!_strutLengthManuallyEdited &&
@@ -4193,6 +4918,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         onTap: () {
           setState(() {
             _rackDefaultPipeSize = size;
+            setupRevision++;
 
             for (int i = 0; i < _rackPipeSizes.length; i++) {
               _rackPipeSizes[i] = size;
@@ -4355,9 +5081,31 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   void _saveStateFromActiveController() {
     if (_activeController == null) return;
+    if (_editingFloorHeight) {
+      if (_floorHeightInput.hasEdited) {
+        if (_editingPanelFloorHeight) {
+          final height = _floorHeightInput.height;
+          if (height == null || _panelDrop(_panelBackOf90, height) != null) {
+            _boxPanelEntryHeight = height;
+          } else {
+            _showRack90Warning(_panelHeightWarning);
+          }
+        } else {
+          rack.setFloorReference(_floorHeightInput.height,
+              fromBox: _editingBoxFloorHeight, strutToTop: rack.floorStrutToTop);
+        }
+      }
+      return;
+    }
     final controller = _activeController!;
     final String value = controller.text.trim();
 
+    if (controller == firstSupportFromBoxCtl || controller == firstSupportPosCtl) {
+      final inches = value.isEmpty && controller == firstSupportFromBoxCtl
+          ? 36.0 : RackState.parseInches(value);
+      controller.text = RackState.inchFmt(inches);
+      return;
+    }
     if (value.isEmpty) return;
 
     final parsed = controller is PreciseInchesController
@@ -4457,10 +5205,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         final index = _editingSegmentIndex;
         if (index != null) _confirmStageLayoutChange(rack.runSequence[index].id, newLength: parsed);
         _editingSegmentIndex = null;
-      } else if (_isAddingStraightSegment) {
-        rack.addStraightSegment(parsed,
-            multiplier: _rackPipeCount);
-        _isAddingStraightSegment = false;
       }
       _triggerHubFlash();
     } else if (controller == offsetHeightCtl ||
@@ -4487,7 +5231,45 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     }
   }
 
-  void _showKeypad(TextEditingController controller) {
+  void _showFloorHeightKeypad({required bool fromBox}) {
+    final controller = fromBox ? _boxFloorHeightCtl : _strutFloorHeightCtl;
+    _showHeightKeypad(controller,
+        fromBox ? rack.startingBoxAboveFloor : rack.startingRackAboveFloor);
+  }
+
+  void _openRackHeightEntry() {
+    if (!_editingStrutFloorHeight) _showFloorHeightKeypad(fromBox: false);
+    _keepRackHeightControlsAboveKeypad();
+  }
+
+  void _keepRackHeightControlsAboveKeypad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_editingStrutFloorHeight || !_isRackSetupExpanded ||
+          !_scrollCtl.hasClients) return;
+      final height = _floorHeightInput.height;
+      final target = height != null && height.isFinite && height > 0
+          ? _rackSetupContinueKey.currentContext : _rackSetupHeightKey.currentContext;
+      final control = target?.findRenderObject() as RenderBox?;
+      final keypad = _numericKeypadKey.currentContext?.findRenderObject() as RenderBox?;
+      if (control == null || keypad == null) return;
+      final overlap = control.localToGlobal(Offset(0, control.size.height)).dy + 8 -
+          keypad.localToGlobal(Offset.zero).dy;
+      if (overlap > 0) {
+        _scrollCtl.jumpTo(math.min(_scrollCtl.offset + overlap,
+            _scrollCtl.position.maxScrollExtent));
+      }
+    });
+  }
+
+  void _showHeightKeypad(TextEditingController controller, double? current) {
+    if (_activeController != controller) _showKeypad(controller);
+    setState(() {
+      _floorHeightInput = _FloorHeightInput(current);
+      controller.text = _floorHeightInput.display;
+    });
+  }
+
+  void _showKeypad(TextEditingController controller, {bool preserveValue = false}) {
     if (_activeController != null && _activeController != controller) {
       _saveStateFromActiveController();
     }
@@ -4495,16 +5277,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     setState(() {
       _activeController = controller;
       _isKeypadVisible = true;
-      _clearOnNextInput = false; // We are clearing immediately below instead
+      _clearOnNextInput = preserveValue;
 
-      // BLANK OUT IMMEDIATELY
-      if (controller == offsetAngleCtl ||
+      if (!preserveValue && (controller == offsetAngleCtl ||
           controller == rollingAngleCtl ||
-          controller == kickAngleCtl) {
+          controller == kickAngleCtl)) {
         controller.text = '0°';
-      } else if (controller == rackPipeCountCtl) {
+      } else if (!preserveValue && controller == rackPipeCountCtl) {
         controller.text = '';
-      } else {
+      } else if (!preserveValue) {
         controller.text = '0"';
       }
 
@@ -4537,12 +5318,45 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _activeController = null;
       _isKeypadVisible = false;
       _insertSupportAfter = null;
+      _finishingMaxKickStub = false;
     });
   }
 
   void _onKeypadTap(String value) {
-    if (_activeController == null) return;
-    final controller = _activeController!;
+    final controller = _activeController;
+    if (controller == null) {
+      if (value == '✔') _hideKeypad();
+      return;
+    }
+    if (_editingFloorHeight) {
+      if (value == '✔') {
+        final confirmingRackHeight = _editingStrutFloorHeight &&
+            _showRackSetupStart && _isRackSetupExpanded;
+        if (confirmingRackHeight) {
+          final height = _floorHeightInput.height;
+          if (height == null || !height.isFinite || height <= 0) return;
+        }
+        _saveStateFromActiveController();
+        _hideKeypad();
+        if (confirmingRackHeight) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final button = _rackSetupContinueKey.currentContext;
+            if (button == null || !button.mounted) return;
+            Scrollable.ensureVisible(button,
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          });
+        }
+      } else {
+        setState(() {
+          _floorHeightInput.press(value);
+          controller.text = _floorHeightInput.display;
+        });
+        if (_editingStrutFloorHeight && _showRackSetupStart && _isRackSetupExpanded) {
+          _keepRackHeightControlsAboveKeypad();
+        }
+      }
+      return;
+    }
     if (value != '✔' && controller is PreciseInchesController) {
       controller.beginManualEdit();
     }
@@ -4554,6 +5368,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             controller == runC2C ||
             controller == boxC2C ||
             controller == distanceFromBoxCtl ||
+            controller == firstSupportFromBoxCtl ||
             controller == wallToSupportCtl ||
             controller == firstSupportPosCtl ||
             controller == startingPointDistanceCtl ||
@@ -4605,8 +5420,29 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       return;
     }
 
+    if (value == '✔' && controller == straightRunLengthCtl &&
+        _isAddingStraightSegment && _editingSegmentId == null) {
+      _addStraightLength(RackState.parseInches(controller.text));
+      return;
+    }
+
+    if (value == '✔' && controller == runC2C && _showRackSetupStart && _isRackSetupExpanded) {
+      if (_hasRackSpacing) {
+        _openRackHeightEntry();
+      } else {
+        _hideKeypad();
+      }
+      return;
+    }
+
     if (value == '✔') {
       _saveStateFromActiveController();
+      if (_finishingMaxKickStub &&
+          (controller == kickLegCtl || controller == kickHeightCtl ||
+              controller == kickAngleCtl || controller == kickMatchBendCtl)) {
+        _useMaximumKickStub();
+        return;
+      }
 
       // Sequential advance for Setup
       if (controller == rackPipeCountCtl) {
@@ -4614,10 +5450,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         // REMOVED: _showRackBenderPicker(); (No longer jumps prematurely)
         return;
       }
-
       // Sequential advance for 90s
       if (controller == stubCtl) {
-        _showKeypad(legCtl);
+        _showKeypad(legCtl, preserveValue: rack.parallel90OnWall);
         return;
       }
 
@@ -4663,15 +5498,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
       // Sequential advance for Kick 90s
       if (controller == kickStubCtl) {
-        if (!rack.isFromBox) {
-          _showKeypad(kickLegCtl);
-        } else {
-          _showKeypad(kickHeightCtl);
-        }
+        _hideKeypad();
         return;
       }
       if (controller == kickLegCtl) {
-        _showKeypad(kickHeightCtl);
+        _showKeypad(kickStubCtl);
         return;
       }
       if (controller == kickHeightCtl) {
@@ -4683,7 +5514,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         return;
       }
       if (controller == kickAngleCtl || controller == kickMatchBendCtl) {
-        _hideKeypad();
+        _showKeypad(rack.isFromBox ? kickStubCtl : kickLegCtl);
         return;
       }
 
@@ -4698,6 +5529,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           controller == runC2C ||
           controller == boxC2C ||
           controller == distanceFromBoxCtl ||
+          controller == firstSupportFromBoxCtl ||
           controller == wallToSupportCtl ||
           controller == firstSupportPosCtl ||
           controller == startingPointDistanceCtl ||
@@ -4721,6 +5553,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           controller == kickAngleCtl);
 
       if (controller == runC2C) {
+        if (_showRackSetupStart && _isRackSetupExpanded) {
+          _spacingInteracted = true;
+        }
         _showSpacingError = false;
         _spacingErrorTimer?.cancel();
         _spacingErrorTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -4860,31 +5695,45 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     return longestIndex + 1;
   }
 
-  bool get _kickInputsReadyForLengthCheck {
-    final hasBackDistance = kickStubCtl.inches > 0;
-    final hasAfterDistance = kickLegCtl.text.trim().isNotEmpty;
-    final hasHeight = RackState.parseInches(kickHeightCtl.text) > 0;
-    final hasGeometry = _kickUsesMatchBendInput
-        ? RackState.parseInches(kickMatchBendCtl.text) > 0
-        : (double.tryParse(kickAngleCtl.text.replaceAll('°', '').trim()) ?? 0) >
-            0;
-    return hasBackDistance && hasAfterDistance && hasHeight && hasGeometry;
+  TextEditingController? get _missingMaxStubInput {
+    if (RackState.parseInches(kickHeightCtl.text) <= 0) return kickHeightCtl;
+    if (_kickUsesMatchBendInput) {
+      if (RackState.parseInches(kickMatchBendCtl.text) <= 0) return kickMatchBendCtl;
+    } else {
+      final angle = double.tryParse(kickAngleCtl.text.replaceAll('°', '').trim());
+      if (angle == null || !angle.isFinite || angle <= 0 || angle >= 90) {
+        return kickAngleCtl;
+      }
+    }
+    return RackState.parseInches(kickLegCtl.text) > 0 ? null : kickLegCtl;
+  }
+
+  bool get _kickGeometryReady => _missingMaxStubInput == null;
+
+  bool get _kickInputsReadyForLengthCheck =>
+      kickStubCtl.inches > 0 && _kickGeometryReady;
+
+  double? get _maximumKickStub {
+    if (!_kickGeometryReady) return null;
+    return rack.maximumKickStub(
+      fallbackMinimum: _selectedRackBender?.deduct ?? rack.benderTakeup);
   }
 
   void _useMaximumKickStub() {
-    if (!_kickInputsReadyForLengthCheck) return;
+    if (_missingMaxStubInput case final input?) {
+      _finishingMaxKickStub = true;
+      _showKeypad(input);
+      return;
+    }
+    _hideKeypad();
     _applyKickRackInputsToState();
-    final currentStub = kickStubCtl.inches;
-    final longestCut = _kickLongestCutLength;
-    if (longestCut <= 0 || !longestCut.isFinite) return;
-
-    final optimizedStub = currentStub + (120.0 - longestCut);
+    final fittingStub = _maximumKickStub;
+    if (fittingStub == null) {
+      _showRack90Warning('MAX STUB cannot fit this kick on one stick with the required 90° marking room. '
+          'Shorten Leg Length or adjust the kick measurements, then tap MAX STUB again.');
+      return;
+    }
     // Keep exact precision for calculations; only the field display is rounded.
-    // Subsequent navigation must not parse that rounded display back into state.
-    final fittingStub = optimizedStub;
-    final minimumStub = _selectedRackBender?.deduct ?? rack.benderTakeup;
-    if (fittingStub < minimumStub) return;
-
     setState(() {
       kickStubCtl.setInches(fittingStub);
       _applyKickRackInputsToState();
@@ -4893,6 +5742,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   void _continueKickMeasurements({bool allowOverlength = false}) {
     _applyKickRackInputsToState();
+    if (_kickPanelCuts() == null) {
+      _showRack90Warning('Shorten Stub Height or use MAX STUB so the bend ends before the box / panel entry, or tap Skip.');
+      return;
+    }
     _sendPipeProgressionOffsetsToRackState();
 
     if (!allowOverlength &&
@@ -4926,6 +5779,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     return !_kickUsesMatchBendInput;
   }
 
+  String get _boxVerticalSupportLabel =>
+      (_boxToStrutTop ?? RackState.parseInches(distanceFromBoxCtl.text)) >
+              RunSegment.stockStickLength
+          ? 'First Vertical Support (from Box)'
+          : 'Vertical Support (from Box)';
+
   Widget _buildKickDirectionRow() {
     Widget arrowButton({
       required int quarterTurns,
@@ -4933,6 +5792,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       required VoidCallback onTap,
     }) {
       return Expanded(
+        key: ValueKey('rack-kick-direction-$quarterTurns'),
         child: _BeveledButton(
           active: active,
           onTap: onTap,
@@ -5101,7 +5961,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     }
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
@@ -5123,32 +5983,32 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Row(
               children: [
                 typeButton('Parallel'),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 typeButton('Forward'),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Row(
               children: [
                 typeButton('Same Angle'),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 typeButton('90 → Match Bend', value: '90 → Match Bend'),
               ],
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Container(
                 height: 1,
                 width: double.infinity,
                 color: Colors.white38,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             const Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -5160,11 +6020,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Row(
               children: [
                 typeButton('Same Angle 2'),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 typeButton('90 → Match Bend', value: '90 → Match Bend 2'),
               ],
             ),
@@ -5195,9 +6055,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  bending_data.BendingMethod get _offsetShoeMethod =>
+      bending_data.mechanicalElectricBenderBrands.contains(_selectedRackBenderBrand)
+          ? bending_data.BendingMethod.hook
+          : bending_data.BendingMethod.notch;
+
   Widget _buildUniversalBendingMethodCard() {
-    final bool isMachineBender = bending_data.mechanicalElectricBenderBrands
-        .contains(_selectedRackBenderBrand);
+    final shoeMethod = _offsetShoeMethod;
 
     return Container(
       padding: const EdgeInsets.all(8),
@@ -5245,19 +6109,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               Expanded(
                 child: _BeveledButton(
                   active: !rack.isArrowMethod &&
-                      (rack.bendingMethod == bending_data.BendingMethod.notch ||
-                          rack.bendingMethod ==
-                              bending_data.BendingMethod.hook),
+                      rack.bendingMethod == shoeMethod,
                   onTap: () {
                     setState(() {
-                      final m = isMachineBender
-                          ? bending_data.BendingMethod.hook
-                          : bending_data.BendingMethod.notch;
-                      _kickMarkMethod = m;
-                      rack.setBendingMethod(m, arrow: false);
+                      _kickMarkMethod = shoeMethod;
+                      rack.setBendingMethod(shoeMethod, arrow: false);
                     });
                   },
-                  child: Text(isMachineBender ? 'HOOK' : 'NOTCH',
+                  child: Text(shoeMethod == bending_data.BendingMethod.hook
+                      ? 'HOOK' : 'NOTCH',
                       style: const TextStyle(
                           color: kLight,
                           fontSize: 13,
@@ -5348,6 +6208,18 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   Widget _buildKickBendingMethodCard() {
     final bool isMachineBender = bending_data.mechanicalElectricBenderBrands
         .contains(_selectedRackBenderBrand);
+    final stubInstruction = isMachineBender
+        ? 'For the 90° stub, align Mark A with the front edge of the hook. '
+            'The hook serves as the take-up reference in place of a hand-bender arrow.'
+        : 'For the 90° stub, align Mark A with the bender arrow.';
+    final kickInstruction =
+        rack.bendingMethod == bending_data.BendingMethod.centerline
+            ? 'For the kick, align Mark B with the center-of-bend line on the shoe for the selected angle.'
+            : isMachineBender
+                ? 'For the kick, align Mark B with the front edge of the hook. '
+                    'The app adjusts Mark B for the center of bend automatically.'
+                : 'For the kick, align Mark B with the 45° notch. '
+                    'The app adjusts the kick mark automatically.';
 
     return Container(
       padding: const EdgeInsets.all(8),
@@ -5414,11 +6286,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             decoration: BoxDecoration(
                 color: Colors.white10, borderRadius: BorderRadius.circular(8)),
             child: Text(
-              rack.bendingMethod == bending_data.BendingMethod.centerline
-                  ? "90: Use the bender arrow at Mark A. KICK: Align the center-of-bend mark for the selected kick angle at Mark B. Mark C is the cut length."
-                  : (isMachineBender
-                      ? "90: Use the bender arrow at Mark A. KICK: Align the front edge of the hook at Mark B. Mark C is the cut length."
-                      : "90: Use the bender arrow at Mark A. KICK: Use the 45° notch at Mark B. The app adjusts the kick mark automatically; Mark C is the cut length."),
+              '$stubInstruction\n\n$kickInstruction\n\nMark C is the cut length.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                   color: Colors.white70, fontSize: 13, height: 1.35),
@@ -5437,7 +6305,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       case bending_data.BendingMethod.notch:
         return "Notch Method: Use the 45° notch or teardrop for all marks. The app adjusts measurements automatically.";
       case bending_data.BendingMethod.hook:
-        return "Machine Bending: Align the FRONT EDGE of the hook with your calculated marks.";
+        return 'Align the front edge of the hook with each mark. '
+            'The app adjusts the marks for the center of bend automatically.';
       case bending_data.BendingMethod.centerline:
         return "Center-of-Bend: Align the center of the bender shoe with your calculated marks.";
     }
@@ -5517,12 +6386,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            Text(label,
+            Expanded(child: Text(label,
                 style: const TextStyle(
                     color: Color(0xFFE0E0E0),
                     fontSize: 16,
-                    fontWeight: FontWeight.w700)),
-            const Spacer(),
+                    fontWeight: FontWeight.w700))),
+            const SizedBox(width: 8),
             Container(
               width: 200,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -5875,7 +6744,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
                     _showRackResults = false;
 
-                    _activeController = kickStubCtl;
+                    _activeController = kickHeightCtl;
                     _isKeypadVisible = false;
                     _clearOnNextInput = true;
                     _showKickMeasurements = true;
@@ -5975,6 +6844,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   void _goToChooseNextBend() {
+    _boxPanelEntryHeight = null;
+    _panelBackOf90 = null;
+    _panelCutResult = null;
+    _panelFloorHeightCtl.clear();
     _kickHandoffActive = false;
     _reviewingStartingPoint = false;
     _hideKeypad();
@@ -5986,6 +6859,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     setState(() {
       _viewingLatestResult = false;
       _isProjectHubVisible = false; // Hide Hub to show the menu
+      _isAddingStraightSegment = false;
       _showRackSetupStart = true;
       _choosingNextBend = true;
       _reviewingStartingPoint = false;
@@ -6035,7 +6909,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       (_isOffsetMode && _showRackResults) ||
       (_isKick90sMode && _showKickTypeSelector);
 
+  bool get _canSaveEditedBend => _isResultVisible && !_isKeypadVisible &&
+      !(_isParallel90sMode && _showParallel90Measurements) &&
+      !(_isOffsetMode && _showOffsetInputs) &&
+      !(_isKick90sMode && _showKickMeasurements);
+
   bool get _canAdvanceToNextBend => _isResultVisible;
+
+  bool get _reviewingRackSetup => _showRackSetupStart && !_isOffsetMode &&
+      !_isRackSetupExpanded && _showRackSetupOutput &&
+      !_isRackBenderExpanded && !_isRackBendTypeExpanded;
 
   bool get _canGoBackOneStep =>
       Navigator.canPop(context) ||
@@ -6044,6 +6927,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _isOffsetMode ||
       _isParallel90sMode ||
       _isKick90sMode ||
+      _reviewingRackSetup ||
       _choosingNextBend ||
       _isRackBenderExpanded ||
       _isRackBendTypeExpanded;
@@ -6051,6 +6935,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   void _openLatestResult() {
     if (_resultBeforeRackChange != null) {
       _openSavedResult(_resultBeforeRackChange!);
+      return;
+    }
+    final latest = rack.runSequence.reversed.firstWhereOrNull((stage) => stage.savedResult != null);
+    if (latest?.savedResult?.settings.containsKey('panelEntryAboveFloor') == true) {
+      _openSavedResult(latest!.savedResult!);
       return;
     }
     final resultView = _lastResultView;
@@ -6099,7 +6988,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     });
   }
 
-  void _commitVisibleResultIfNeeded() {
+  void _commitVisibleResultIfNeeded({List<double> riserCuts = const []}) {
     if (_lastResultCommitted) return;
 
     if (_isParallel90sMode && _parallel90ShowResults) {
@@ -6109,27 +6998,37 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       rack.addBendSegment(
         label,
         90.0,
-        rack.stubLength + rack.legLength - gain,
+        rack.stubLength + rack.legLength - gain +
+            riserCuts.fold(0.0, (total, cut) => total + cut),
         commitId: _resultCommitId,
-        savedResult: _captureHubResult(),
+        savedResult: _captureHubResult(riserCuts: riserCuts),
         multiplier: _rackPipeCount,
         stub: rack.stubLength,
         leg: rack.legLength,
         gain: gain,
         takeup: takeup,
         direction: _parallel90Direction,
+        riserCuts: riserCuts,
       );
     } else if (_isKick90sMode && _showKickTypeSelector) {
+      final cuts = _kickPanelCuts();
+      if (cuts == null) {
+        _showRack90Warning('Shorten Stub Height to reach the box / panel entry, or tap Skip.');
+        return;
+      }
+      final extra = cuts.fold(0.0, (sum, cut) => sum + cut);
+      final saved = _captureHubResult(panelEntryHeight: _boxPanelEntryHeight, panelStraightCuts: cuts);
+      _panelCutResult = _boxPanelEntryHeight == null ? null : saved;
       rack.addBendSegment(
         'Kick 90',
         90.0 + rack.kickAngle,
-        rack.kickStubLength + rack.kickLegLength,
+        rack.kickStubLength + rack.kickLegLength + extra,
         commitId: _resultCommitId,
-        savedResult: _captureHubResult(),
+        savedResult: saved,
         multiplier: _rackPipeCount,
-        stub: rack.kickStubLength,
+        stub: rack.kickStubLength + extra,
         leg: rack.kickLegLength,
-        direction: _kickDirection,
+        direction: _usesTopViewKick ? _kickOutletDirection : _kickDirection,
       );
     } else if (_isOffsetMode && _showRackResults) {
       final label = rack.isRollingMode ? 'Rolling Offset' : 'Offset';
@@ -6148,6 +7047,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   void _advanceToNextBend() {
+    if (widget.editingResult != null) {
+      _saveEditedBend();
+      return;
+    }
     _hideKeypad();
     FocusScope.of(context).unfocus();
 
@@ -6291,8 +7194,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     if (_isRackBenderExpanded) {
       setState(() {
         _isRackBenderExpanded = false;
-        _isRackSetupExpanded = true;
+        _isRackSetupExpanded = !_showRackSetupOutput;
       });
+      return;
+    }
+
+    if (_reviewingRackSetup) {
+      setState(() => _isRackSetupExpanded = true);
+      if (_scrollCtl.hasClients) _scrollCtl.jumpTo(0);
       return;
     }
 
@@ -6307,7 +7216,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         _showKickMeasurements = true;
         _showKickTypeSelector = false;
         _kickMeasurementsExpanded = true;
-        _activeController = kickStubCtl;
+        _activeController = kickHeightCtl;
         return;
       }
 
@@ -6326,15 +7235,195 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     });
   }
 
-  void _toggleProjectHub() {
+  void _toggleProjectHub({Object? expandStage}) {
     setState(() {
       _isProjectHubVisible = !_isProjectHubVisible;
       if (_isProjectHubVisible) {
         _expandedHubIds.clear(); // COLLAPSE ALL BY DEFAULT
+        if (expandStage != null) _expandedHubIds.add(expandStage);
         _showHubGuidance = true;
       }
       _hubGuidanceTimer?.cancel(); // REMOVE AUTO-HIDE TIMER
     });
+  }
+
+  void _openExpandedRackView({bool startInSideView = false}) {
+    if (rack.runSequence.isEmpty) return;
+    rack.refreshWallKickSupports();
+    showGeneralDialog<void>(
+      context: context,
+      pageBuilder: (_, __, ___) => ExpandedRackView(
+        rack: rack,
+        strutLength: RackState.parseInches(strutLengthCtl.text),
+        startInSideView: startInSideView,
+      ),
+    );
+  }
+
+  bool _rackFileBusy = false;
+
+  Future<String?> _requestRackName() async {
+    var name = widget.restoredProjectName ?? 'Rack';
+    var replaceName = true;
+    return showDialog<String>(context: context, builder: (dialog) =>
+      StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        backgroundColor: const Color(0xFF252525),
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(10),
+        title: const Text('Name this rack', style: TextStyle(color: Colors.white)),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            Container(key: const ValueKey('rack-name-entry'),
+              width: double.infinity, padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(border: Border.all(color: Colors.white54),
+                borderRadius: BorderRadius.circular(8)),
+              child: Text(name.isEmpty ? 'Enter a rack name' : name,
+                style: const TextStyle(color: Colors.white, fontSize: 18))),
+            const SizedBox(height: 8),
+            AlphaInputKeypad(onTap: (key) {
+              if (key == '✔') {
+                if (name.trim().isNotEmpty) Navigator.pop(dialog, name.trim());
+                return;
+              }
+              refresh(() {
+                if (key == 'CLR' || key == 'CLEAR') {
+                  name = '';
+                } else if (key == '⌫') {
+                  if (name.isNotEmpty) name = name.substring(0, name.length - 1);
+                } else {
+                  if (replaceName) name = '';
+                  if (name.length < 80) name += key == 'SPACE' ? ' ' : key;
+                }
+                replaceName = false;
+              });
+            }),
+          ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white))),
+          TextButton(onPressed: name.trim().isEmpty ? null
+              : () => Navigator.pop(dialog, name.trim()),
+            child: const Text('Continue', style: TextStyle(color: Colors.white))),
+        ],
+      )));
+  }
+  Future<RackProjectFile?> _chooseSavedRack() async {
+    final projects = await RackProjectStore.load();
+    if (!mounted) return null;
+    if (projects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No racks saved on this device.')));
+      return null;
+    }
+    return showDialog<RackProjectFile>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Open saved rack'),
+      content: SizedBox(width: 420, child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 380),
+        child: ListView.builder(shrinkWrap: true, itemCount: projects.length,
+          itemBuilder: (context, index) {
+            final project = projects[index];
+            final savedAt = project.created.toLocal();
+            final localizations = MaterialLocalizations.of(context);
+            return ListTile(
+              title: Text(project.name),
+              subtitle: Text('${localizations.formatCompactDate(savedAt)} '
+                  '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(savedAt))}'),
+              onTap: () => Navigator.pop(dialog, project),
+            );
+          }),
+      )),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel'))],
+    ));
+  }
+
+  Future<void> _handleRackFile(_RackFileAction action) async {
+    if (_rackFileBusy) return;
+    _rackFileBusy = true;
+    try {
+      switch (action) {
+        case _RackFileAction.pdf:
+          _syncRackBranchLayout();
+          final workspace = _branches ?? RackBranches(_branchConfiguration('Main Rack', rack));
+          final bytes = await buildPwReport('Rack Builder', rackReportSections(workspace));
+          if (mounted) await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PwPdfPreview(bytes: bytes, filename: 'pipe-and-wire-rack.pdf')));
+        case _RackFileAction.save:
+        case _RackFileAction.share:
+          final name = await _requestRackName();
+          if (!mounted || name == null) return;
+          _syncRackBranchLayout();
+          final workspace = _branches ?? RackBranches(_branchConfiguration('Main Rack', rack));
+          final file = RackProjectFile.create(name, workspace, expandedStages: _expandedHubIds);
+          if (action == _RackFileAction.share) {
+            await AppShare.file(filename: file.filename, contents: file.contents);
+          } else {
+            await RackProjectStore.save(file);
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Saved $name on this device.')));
+          }
+        case _RackFileAction.recall:
+          final file = await _chooseSavedRack();
+          if (mounted && file != null) await openRackProject(context, file);
+        case _RackFileAction.open:
+          final contents = await AppShare.openFile();
+          if (mounted && contents != null) {
+            final file = RackProjectFile.decode(contents);
+            await openRackProject(context, file);
+          }
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final message = switch (error) {
+        FormatException(:final message) => message.toString(),
+        StateError(:final message) => message.toString(),
+        _ => 'Could not open, save or share the rack. Try again.',
+      };
+      await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+        title: const Text('Rack Files'),
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('OK'))],
+      ));
+    } finally {
+      _rackFileBusy = false;
+    }
+  }
+
+  Future<void> _showRackFiles() async {
+    final action = await showDialog<_RackFileAction>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: const Color(0xFF16181B),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFC0C0C0), width: 1.5)),
+        title: const Text('Rack Files', style: TextStyle(color: kLight, fontWeight: FontWeight.w800)),
+        scrollable: true,
+        content: SizedBox(width: 400, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Save on this device, or share a rack file to reopen elsewhere.',
+              style: TextStyle(color: Colors.white70, fontSize: 16)),
+          const SizedBox(height: 12),
+          for (final (value, icon, title, description) in [
+            (_RackFileAction.save, Icons.save_outlined, 'Save Rack', 'Keep this rack on this device.'),
+            (_RackFileAction.recall, Icons.folder_open, 'Open Saved Rack', 'Continue a rack saved on this device.'),
+            (_RackFileAction.share, Icons.share_outlined, 'Share Rack File', 'Export a file with the rack and its measurements.'),
+            (_RackFileAction.open, Icons.file_open_outlined, 'Open Rack File', 'Import a previously shared rack file.'),
+          ])
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Material(
+              color: const Color(0xFF292D31),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8),
+                  side: const BorderSide(color: Colors.white38)),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                enabled: (value != _RackFileAction.save && value != _RackFileAction.share) || rack.runSequence.isNotEmpty,
+                leading: Icon(icon, color: kLight),
+                title: Text(title, style: const TextStyle(color: kLight, fontSize: 17, fontWeight: FontWeight.w700)),
+                subtitle: Text(description, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                onTap: () => Navigator.pop(dialog, value),
+              ),
+            )),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel'))],
+      ),
+    );
+    if (mounted && action != null) await _handleRackFile(action);
   }
 
   Widget _buildProjectHub() {
@@ -6360,7 +7449,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             top: 0,
             left: 0,
             right: 0,
-            bottom: 110,
+            bottom: 12,
             child: GestureDetector(
               onVerticalDragUpdate: (details) {
                 if (details.primaryDelta! < -7) {
@@ -6388,6 +7477,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   child: Column(
                     children: [
                       // TOP DASHBOARD: Machined Metal Look
+                      if (widget.restoredProjectName case final name?)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                          child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: kLight, fontWeight: FontWeight.w700)),
+                        ),
                       _activeRackSelector(),
                       if (_branches != null) const Text('Materials: all racks · Stages/supports: active rack',
                         textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 11)),
@@ -6469,6 +7564,33 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                           ],
                         ),
                       ),
+                      Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                          child: Row(children: [
+                            Expanded(child: _BeveledButton(
+                              key: const ValueKey('rack-hub-files'),
+                              height: 52,
+                              primary: true,
+                              onTap: _showRackFiles,
+                              child: const FittedBox(fit: BoxFit.scaleDown,
+                                child: Text('Rack Files', style: TextStyle(color: kLight,
+                                    fontSize: 15, fontWeight: FontWeight.w900))),
+                            )),
+                            if (rack.runSequence.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Expanded(child: _BeveledButton(
+                                key: const ValueKey('rack-hub-expand'),
+                                width: double.infinity,
+                                height: 52,
+                                primary: true,
+                                onTap: _openExpandedRackView,
+                                child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Expand Rack View',
+                                    style: TextStyle(color: kLight,
+                                        fontSize: 15, fontWeight: FontWeight.w900))),
+                              )),
+                            ],
+                          ]),
+                        ),
                       Container(height: 1.5, color: const Color(0xFFC0C0C0)),
 
                       if (warning)
@@ -6500,9 +7622,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                               }
                               return items;
                             }(),
-                            if (_isAddingStraightSegment)
-                              _buildStraightPipeAdder(
-                                  isHub: true),
                             if (rack.supportPositions.any((p) => p > rack.supportRunLength)) ...[
                               const SizedBox(height: 12),
                               const Text('PLANNED SUPPORTS BEYOND CONDUIT',
@@ -6529,8 +7648,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                 ),
                               ),
                             const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 const Text(
                                   'ADD NEW SUPPORT',
@@ -6587,6 +7708,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         ),
                       ),
 
+                      if (_isAddingStraightSegment && !_isKeypadVisible)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                          child: _buildStraightPipeAdder(isHub: true),
+                        ),
+
                       // BOTTOM ACTION CONSOLE
                       Container(
                         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
@@ -6614,12 +7741,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                     height: 52,
                                     primary: true,
                                     onTap: () {
+                                      _hideKeypad();
                                       setState(() {
                                         _isAddingStraightSegment = true;
                                         _editingSegmentIndex = null;
+                                        _straightSticksCount = 1;
                                         straightRunLengthCtl.clear();
                                       });
-                                      _showKeypad(straightRunLengthCtl);
                                     },
                                     child: const Text('+ STRAIGHT',
                                         style: TextStyle(
@@ -6673,6 +7801,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                           ],
                         ),
                       ),
+                      const CollapsibleTipsBar(
+                        key: ValueKey('rack-hub-tips'),
+                        text: 'Expand a stage to review its measurements and '
+                            'supports. Tap an editable measurement to change it. '
+                            'Choose + Bend or + Straight at the bottom of the '
+                            'screen to continue the run. Rack Files lets you save '
+                            'on this device, open a saved rack, or share/export a '
+                            'rack file. Use Open Rack File to import it later.',
+                      ),
                     ],
                   ),
                 ),
@@ -6680,19 +7817,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             ),
           ),
 
-          // HUD-SPECIFIC INFO BAR (BRIGHT & ON TOP)
-          Positioned(
-            bottom: 12,
-            left: 14,
-            right: 14,
-            child: _RackInfoBar(
-              isOffsetMode: false,
-              isRollingMode: false,
-              needsDirection: false,
-              showResults: true,
-              isHubVisible: true,
-            ),
-          ),
         ],
       ),
     );
@@ -6800,20 +7924,63 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   Widget _materialMiniItem(String label, String value, {Color? valueColor}) {
-    return Column(
-      children: [
-        Text(label,
-            style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 11,
-                fontWeight: FontWeight.w700)),
-        Text(value,
-            style: TextStyle(
-                color: valueColor ?? kLight,
-                fontSize: 18,
-                fontWeight: FontWeight.w900)),
-      ],
+    return Flexible(
+      child: Column(
+        children: [
+          Text(label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value,
+                style: TextStyle(
+                    color: valueColor ?? kLight,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
     );
+  }
+
+  void _cancelStraightLength() {
+    straightRunLengthCtl.clear();
+    _hideKeypad();
+  }
+
+  void _closeStraightAdder() {
+    _cancelStraightLength();
+    setState(() {
+      _isAddingStraightSegment = false;
+      _straightSticksCount = 1;
+    });
+  }
+
+  void _addStraightLength(double length) {
+    if (!length.isFinite || length <= 0) return;
+    _closeStraightAdder();
+    _recordStraightLength(length);
+  }
+
+  void _recordStraightLength(double length) {
+    rack.addStraightSegment(length, multiplier: _rackPipeCount);
+    _triggerHubFlash();
+    if (_isProjectHubVisible || !_choosingNextBend) return;
+    final inches = RackState.inchFmt(length);
+    final feet = length / 12;
+    final measurement = feet == feet.roundToDouble()
+        ? '${feet.round()} ft ($inches)' : inches;
+    _straightFeedbackTimer?.cancel();
+    setState(() {
+      _straightAddedMessage = '$measurement added to the Hub';
+      _straightFeedbackId = Object();
+    });
+    _straightFeedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _straightAddedMessage = null);
+    });
   }
 
   Widget _buildStraightPipeAdder({bool isHub = false}) {
@@ -6854,10 +8021,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               ),
               if (isHub)
                 IconButton(
+                  tooltip: 'Close straight pipe adder',
                   icon:
                       const Icon(Icons.close, color: Colors.white54, size: 20),
-                  onPressed: () =>
-                      setState(() => _isAddingStraightSegment = false),
+                  onPressed: _closeStraightAdder,
                 ),
             ],
           ),
@@ -6875,8 +8042,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       setState(() {
                         _straightSticksCount =
                             math.max(1, _straightSticksCount - 1);
-                        straightRunLengthCtl.text =
-                            (_straightSticksCount * 120).toString();
                       });
                     },
                     child: const Text('-',
@@ -6900,8 +8065,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     onTap: () {
                       setState(() {
                         _straightSticksCount++;
-                        straightRunLengthCtl.text =
-                            (_straightSticksCount * 120).toString();
                       });
                     },
                     child: const Text('+',
@@ -6921,23 +8084,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 height: 38,
                 active: false,
                 redOutline: true,
-                onTap: () {
-                  final length = straightRunLengthCtl.text.isEmpty
-                      ? (_straightSticksCount * 120.0)
-                      : RackState.parseInches(straightRunLengthCtl.text);
-
-                  if (!length.isFinite || length <= 0) return;
-                  rack.addStraightSegment(length,
-                      multiplier: _rackPipeCount);
-                  _triggerHubFlash();
-
-                  setState(() {
-                    _isAddingStraightSegment = false;
-                    _straightSticksCount = 1;
-                    straightRunLengthCtl.clear();
-                    _hideKeypad();
-                  });
-                },
+                onTap: () => _addStraightLength(
+                    _straightSticksCount * RunSegment.stockStickLength),
                 child: const Text('ADD',
                     style: TextStyle(
                         color: Colors.white,
@@ -6954,14 +8102,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   style: TextStyle(color: kLight, fontSize: 14,
                       fontWeight: FontWeight.w600))),
               GestureDetector(
-                onTap: () {
-                  if (straightRunLengthCtl.text.isEmpty ||
-                      straightRunLengthCtl.text == '0') {
-                    straightRunLengthCtl.text =
-                        (_straightSticksCount * 120).toString();
-                  }
-                  _showKeypad(straightRunLengthCtl);
-                },
+                key: const ValueKey('rack-custom-straight-length'),
+                onTap: () => _showKeypad(straightRunLengthCtl),
                 child: Container(
                   width: 100,
                   height: 38,
@@ -6978,7 +8120,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   child: Center(
                     child: Text(
                       straightRunLengthCtl.text.isEmpty
-                          ? '${_straightSticksCount * 120}"'
+                          ? 'Enter'
                           : _addInchIfMissing(straightRunLengthCtl.text),
                       style: const TextStyle(
                           color: Colors.white,
@@ -7062,6 +8204,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                               fontWeight: FontWeight.w900)),
                       if (rack.isSharedStage(seg.id))
                         const Text('Shared before split · View only', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                      if (seg.savedResult?.settings.containsKey('needsReview') == true)
+                        const Text('Review after earlier edit',
+                          style: TextStyle(color: Colors.amber, fontSize: 12)),
                       if (isEditing && seg.type == RunSegmentType.straight)
                         Text(_addInchIfMissing(straightRunLengthCtl.text),
                             style: const TextStyle(
@@ -7090,6 +8235,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   data: Theme.of(context)
                       .copyWith(cardColor: const Color(0xFF222222)),
                   child: PopupMenuButton<String>(
+                    key: ValueKey('hub-step-menu-$num'),
                     enabled: !rack.isSharedStage(seg.id),
                     icon: const Icon(Icons.more_vert, color: Colors.white70),
                     onSelected: (val) {
@@ -7106,6 +8252,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                     .replaceAll('"', '');
                           });
                           _showKeypad(straightRunLengthCtl);
+                        } else if (seg.savedResult != null) {
+                          _editHubBend(seg);
                         }
                       }
                     },
@@ -7113,6 +8261,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       if (seg.type == RunSegmentType.straight)
                         const PopupMenuItem(
                             value: 'edit', child: Text('Edit Length')),
+                      if (seg.type == RunSegmentType.bend && seg.savedResult != null)
+                        const PopupMenuItem(value: 'edit', child: Text('Edit Step')),
                       const PopupMenuItem(
                           value: 'delete',
                           child: Text('Remove Step',
@@ -7141,6 +8291,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   _hubDetailRow(
                       'Total Length Added', RackState.inchFmt(seg.length)),
                 ] else if (seg.type == RunSegmentType.bend) ...[
+                  if (seg.savedResult?.settings['needsReview'] case final review?)
+                    Padding(padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(review, style: const TextStyle(color: Colors.amber, fontSize: 15))),
                   if (seg.savedResult != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -7172,18 +8325,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     _hubDetailRow('Offset height', RackState.inchFmt(seg.savedResult!.inputs['Offset height']!)),
                     _hubDetailRow('Angle', '${seg.savedResult!.inputs['Bend angle']}°'),
                   ],
-                  if (seg.distanceAfter90 != null)
+                  if (seg.savedResult case final saved? when saved.panelStraightCuts.isNotEmpty)
+                    _hubDetailRow('Straight cuts after 90 (per pipe)',
+                        _formatPanelStraightCuts(saved.panelStraightCuts)),
+                  if (seg.distanceAfter90 != null &&
+                      (!seg.has90Corner || seg.isBoxTransition))
                     _hubDetailRow('Distance from Back of 90 (OUT)', RackState.inchFmt(seg.distanceAfter90!)),
-                  if (seg.has90Corner) ...[
-                    const SizedBox(height: 12),
-                    _CornerDiagram(
-                      segmentIndex: index,
-                      inOffset: rack.hasCornerSupport(seg.id, incoming: true) ? seg.inSupportOffset : null,
-                      outOffset: rack.hasCornerSupport(seg.id, incoming: false) ? seg.outSupportOffset : null,
-                      isLeftTurn:
-                          seg.direction == 'left' || seg.direction == 'down',
-
-                    ),
+                  if (seg.isBoxTransition && seg.has90Corner)
+                    _buildBoxStartPreview(seg)
+                  else if (seg.has90Corner) ...[
+                    ..._hubCornerDetails(seg, index),
                   ],
                 ],
 
@@ -7212,7 +8363,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
                   segmentItems
                       .add(const Divider(color: Colors.white10, height: 12));
-                  if (seg.type == RunSegmentType.bend && seg.distanceBefore90 != null) {
+                  if (seg.distanceBefore90 != null &&
+                      (!seg.has90Corner || seg.isBoxTransition)) {
                     segmentItems.add(_hubDetailRow(
                         'Distance to Back of 90 (IN)', RackState.inchFmt(seg.distanceBefore90!)));
                   }
@@ -7266,17 +8418,51 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
-  Widget _hubDetailRow(String label, String value, {Color? valueColor}) {
+  List<Widget> _hubCornerDetails(RunSegment segment, int index) {
+    final turnsDown = segment.direction == 'left' || segment.direction == 'down';
+    final plannedOut = rack.supportPositions.any(
+        (position) => rack.plannedCornerSupportStage(position) == index);
+    final incoming = RackState.inchFmt(segment.distanceBefore90!);
+    final outgoing = segment.distanceAfter90 == null
+        ? null
+        : RackState.inchFmt(segment.distanceAfter90!);
+    final inRow = _hubDetailRow('Distance to Back of 90 (IN)', incoming,
+        compact: true);
+    final outRow = outgoing == null
+        ? null
+        : _hubDetailRow('Distance from Back of 90 (OUT)', outgoing,
+            compact: true);
+    return [
+      if (turnsDown) inRow else if (outRow != null) outRow,
+      const SizedBox(height: 6),
+      _CornerDiagram(
+        incoming: incoming,
+        outgoing: outgoing,
+        inOffset: rack.cornerSupportOffset(segment.id, incoming: true),
+        outOffset: rack.cornerSupportOffset(segment.id,
+            incoming: false, includePlanned: plannedOut),
+        plannedOut: plannedOut,
+        turnsDown: turnsDown,
+      ),
+      const SizedBox(height: 6),
+      if (!turnsDown) inRow else if (outRow != null) outRow,
+    ];
+  }
+
+  Widget _hubDetailRow(String label, String value,
+      {Color? valueColor, bool compact = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label,
+          Flexible(
+            fit: compact ? FlexFit.loose : FlexFit.tight,
+            child: Text(label,
               style: const TextStyle(
                   color: Colors.white60,
                   fontSize: 12,
-                  fontWeight: FontWeight.w600))),
+                  fontWeight: FontWeight.w600)),
+          ),
           const SizedBox(width: 8),
           Text(value,
               style: TextStyle(
@@ -7314,6 +8500,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         mainValueDisp = parts[1];
         if (parts.length > 2) {
           distText = parts[2];
+        } else if (cleanTitle == 'Support (Panel)') {
+          distText = mainValueDisp;
+          mainValueDisp = mainValueDisp.split(' from box / panel').first;
         }
       }
     } else {
@@ -7342,6 +8531,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       mainValueDisp = RackState.inchFmt(pos - (index == 0 ? 0 : rack.supportPositions[index - 1]));
       distText = '$mainValueDisp from previous support';
     }
+    if (cleanTitle == 'Support (Panel)' && parentSegmentIndex != null) {
+      final end = rack.runSequence.take(parentSegmentIndex + 1)
+          .fold<double>(0, (sum, segment) => sum + segment.supportLength);
+      mainValueDisp = RackState.inchFmt(end - pos);
+      distText = '$mainValueDisp from box / panel';
+    }
 
     if (cleanTitle == 'Horizontal (off Wall)') {
       distText = '$mainValueDisp from wall';
@@ -7366,7 +8561,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           : '$mainValueDisp from previous support';
     }
 
-    if (parentSegmentIndex != null && !(label?.contains('Turn') ?? false)) {
+    if (parentSegmentIndex != null &&
+        cleanTitle != 'Vertical (from Box)' &&
+        !(label?.contains('Turn') ?? false)) {
       final start = rack.runSequence.take(parentSegmentIndex)
           .fold<double>(0, (sum, s) => sum + s.supportLength);
       distText += '\n${RackState.inchFmt(pos - start)} from stage start';
@@ -7386,7 +8583,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         setState(() {
           _insertSupportAfter = null;
           _editingSupportIndex = index;
-          _editingSupportParentSegmentIndex = parentSegmentIndex;
+          _editingSupportParentSegmentIndex =
+              rack.plannedCornerSupportStage(pos) ?? parentSegmentIndex;
           _editingSupportIsIncoming = label?.contains('Before') ?? false;
           supportPosCtl.text = mainValueDisp.replaceAll('"', '');
           _clearOnNextInput = true;
@@ -7498,6 +8696,22 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.editingResult != null) {
+      return Scaffold(backgroundColor: kBlack, body: Column(children: [
+        Expanded(child: _buildScreen(context)),
+        SafeArea(top: false, child: Material(color: const Color(0xFF222222),
+          child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
+            Expanded(child: Text('Editing Step ${widget.editingStepNumber}',
+              style: const TextStyle(color: kLight, fontWeight: FontWeight.bold))),
+            TextButton(onPressed: () => Navigator.pop(context), style: TextButton.styleFrom(foregroundColor: Colors.white), child: const Text('Cancel')),
+            const SizedBox(width: 8),
+            ElevatedButton(key: const ValueKey('save-hub-step'),
+              onPressed: _canSaveEditedBend ? _saveEditedBend : null,
+              style: ElevatedButton.styleFrom(backgroundColor: kRed, foregroundColor: kLight),
+              child: const Text('Save Changes')),
+          ])))),
+      ]));
+    }
     if (widget.branches != null || widget.savedResult != null) return _buildScreen(context);
     final workspace = _ownedBranches;
     return IndexedStack(index: workspace?.active ?? 0, children: [
@@ -7507,6 +8721,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           create: (_) => workspace.branches[i].rack,
           child: TickerMode(enabled: workspace.active == i,
             child: RackBuilderScreen(branches: workspace, branch: workspace.branches[i],
+              restoredProjectName: widget.restoredProjectName,
+              restoredHubStages: widget.restoredHubStages,
               onBranchSelected: (index) => setState(() => workspace.active = index)))),
     ]);
   }
@@ -7536,24 +8752,39 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         ? rack.allConduits[selectedPipeIndex]
         : rack.current;
 
-    final markA = RackState.inchFmt(conduit.markA);
+    final panelCut = _selectedPanelCut;
+    final markA = RackState.inchFmt(panelCut?.markA ?? conduit.markA);
     final markB = RackState.inchFmt(conduit.markB);
-    final cut = RackState.inchFmt(conduit.ol);
+    final cut = RackState.inchFmt(panelCut?.markC ?? conduit.ol);
+    final clearanceMessages = <String>[
+      if (rack.parallel90ClearanceWarning case final warning?) warning,
+      if (rack.kickClearanceWarning case final warning?) warning,
+      if ((panelCut == null ? rack.benderFitWarning :
+          _resultWithPanelCuts?.settings['benderFitWarning']) case final warning?) warning,
+    ];
+    final bendClearanceWarning = clearanceMessages.isEmpty ? null : clearanceMessages.join('\n');
+    final measuringEndGuide = panelCut == null ? rack.parallel90MeasuringEndGuide : null;
 
     final labels = List.generate(3, (i) => (_currentSet * 3) + i + 1);
     final bool parallel90Complete = _isParallel90sMode &&
         stubCtl.text.trim().isNotEmpty &&
         legCtl.text.trim().isNotEmpty;
+    final boxStart = _isParallel90sMode && _parallel90ShowResults && rack.isFromBox
+        ? _savedStartingPoint
+        : null;
     const spacing = 2.0;
 
     // --- STICKY FOOTER LOGIC ---
     Widget? stickyFooter;
-    if (_showRackSetupStart && !_isOffsetMode) {
-      stickyFooter = _RackSetupGuideBar(
-        text: _isProjectHubVisible
-            ? 'PROJECT HUB: Review your construction stages. Expand a stage to view its supports and geometry. Tap any measurement to edit.'
-            : _rackSetupInfoText,
-        isHubVisible: _isProjectHubVisible,
+    if (_isProjectHubVisible) {
+      stickyFooter = null;
+    } else if (_showRackSetupStart && !_isOffsetMode) {
+      final text = _rackSetupInfoText;
+      stickyFooter = CollapsibleTipsBar(
+        key: ValueKey(text),
+        text: text,
+        horizontalMargin: 0,
+        bottomMargin: 0,
       );
     } else if (!_showRackSetupStart &&
         _isParallel90sMode &&
@@ -7564,17 +8795,48 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         needsDirection: false,
         showResults: false,
         isFromBox: rack.isFromBox,
+        isWall90: rack.parallel90OnWall && _parallel90Direction == 'down' &&
+            (rack.floorElevation?.backOfDown90 != null || _panelBackOf90 != null),
+      );
+    } else if (boxStart?.isBoxTransition == true) {
+      stickyFooter = CollapsibleTipsBar(
+        key: const ValueKey('rack-box-start-tips'),
+        horizontalMargin: 0,
+        bottomMargin: 0,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_boxStartMarksTip(boxStart!)),
+              const SizedBox(height: 8),
+              const Row(children: [
+                _MiniArrowButton(label: '⬅'),
+                SizedBox(width: 8),
+                Expanded(child: Text('Choose the next bend')),
+              ]),
+              const SizedBox(height: 6),
+              const Row(children: [
+                _MiniArrowButton(label: '➡'),
+                SizedBox(width: 8),
+                Expanded(child: Text('Return to starting-point measurements')),
+              ]),
+              const SizedBox(height: 8),
+              const Text(_expandRackViewTip),
+            ],
+          ),
+        ),
       );
     } else if (_isParallel90sMode && _parallel90ShowResults) {
       if (_showHubGuidance || rack.isFromBox || _isVertical90) {
         stickyFooter = _RackInfoBar(
           isVertical90: _isVertical90,
+          isWall90: _isVertical90 && rack.parallel90OnWall,
           isOffsetMode: false,
           isRollingMode: false,
           needsDirection: false,
           showResults: true,
           isFromBox: rack.isFromBox,
-          isHubVisible: false,
         );
       }
     } else if (_isOffsetMode && !_showRackResults) {
@@ -7586,7 +8848,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         isBendingMethod: _showOffsetBendingMethod,
         isGeometry: _showOffsetGeometryResults,
         isFromBox: rack.isFromBox,
-        isHubVisible: _isProjectHubVisible,
       );
     } else if (_isOffsetMode && _showRackResults) {
       if (_showHubGuidance || _isStraightOffset) {
@@ -7597,7 +8858,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           needsDirection: false,
           showResults: true,
           isFromBox: rack.isFromBox,
-          isHubVisible: _isProjectHubVisible,
         );
       }
     } else if (_isKick90sMode && _showKickTypeSelector) {
@@ -7608,22 +8868,43 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         showResults: true,
         isFromBox: false,
         isKick90Results: true,
+        showInsideMiddleOutside: _selectedKickStyle == 'Same Angle 2',
         showKickLandscapeHint: _selectedKickStyle == 'Parallel',
+      );
+    } else if (_isKick90sMode && _showKickMeasurements && _kickTypeConfirmed &&
+        !_showKickBendingMethodCard) {
+      stickyFooter = const CollapsibleTipsBar(
+        key: ValueKey('rack-kick-measurement-tips'),
+        horizontalMargin: 0,
+        bottomMargin: 0,
+        text: 'On the inside pipe, measure Leg Length from the last coupling to the '
+            'wall strut location along the original surface before you make the kick. '
+            'That distance is the adjacent side of the kick triangle.\n\n'
+            'Measure the marks from the stub end. Mark A locates the 90, '
+            'Mark B locates the kick, and Mark C is the cut length.\n\n'
+            'Outer pipes need more length. MAX STUB keeps the leg fixed and sets the '
+            'stub so the longest pipe fits a 10-ft stick.',
       );
     }
 
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: kBlack,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leadingWidth: 165,
+        leadingWidth: 52 + (_canAdvanceToNextBend ? 58 : 0) + (_canGoBackOneStep ? 54 : 0),
         leading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(width: 2),
             IconButton(
-              icon: const Icon(Icons.home, color: kLight, size: 24),
+              icon: Icon(widget.restoredProjectName == null
+                  ? Icons.home : Icons.arrow_back, color: kLight, size: 24),
+              tooltip: widget.restoredProjectName == null ? 'Home' : 'Close reopened rack',
               onPressed: () {
+                if (widget.restoredProjectName != null) {
+                  Navigator.pop(context);
+                  return;
+                }
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(
@@ -7660,12 +8941,19 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         elevation: 0.5,
         title: Transform.translate(
           offset: const Offset(-12, 0),
-          child: const Text(
+          child: const FittedBox(fit: BoxFit.scaleDown, child: Text(
             'Rack Builder',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          ),
+          )),
         ),
         actions: [
+          PwFileButton(key: const ValueKey('rack-pw'), onSelected: (action) => _handleRackFile(switch (action) {
+            PwFileAction.pdf => _RackFileAction.pdf,
+            PwFileAction.share => _RackFileAction.share,
+            PwFileAction.save => _RackFileAction.save,
+            PwFileAction.recall => _RackFileAction.recall,
+            PwFileAction.open => _RackFileAction.open,
+          })),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -7921,10 +9209,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       _BeveledButton(
                                         active: true,
                                         onTap: () {
-                                          if (rack.isRollingMode) {
+                          if (rack.isRollingMode) {
                                             _onRollingInputSubmitted();
                                           } else {
                                             _onOffsetInputSubmitted();
+                                          }
+                                          if (!rack.isArrowMethod &&
+                                              rack.bendingMethod != bending_data.BendingMethod.centerline &&
+                                              rack.bendingMethod != _offsetShoeMethod) {
+                                            rack.setBendingMethod(_offsetShoeMethod, arrow: false);
                                           }
                                           setState(() {
                                             _offsetMeasurementsExpanded = false;
@@ -8052,6 +9345,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               onContinueAnyway: () =>
                                                   _continueKickMeasurements(
                                                       allowOverlength: true),
+                                              panelHeightField: _usesTopViewKick && !rack.isFromBox
+                                                  ? _panelHeightRow(_kickPanelBackOf90) : null,
                                               stubCtl: kickStubCtl,
                                               kickHeightCtl: kickHeightCtl,
                                               kickAngleCtl: kickAngleCtl,
@@ -8100,16 +9395,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                                   _kickInputsReadyForLengthCheck
                                                       ? _kickLongestPipeNumber
                                                       : 0,
-                                              maxStubCanFit:
-                                                  _kickInputsReadyForLengthCheck &&
-                                                      RackState.parseInches(
-                                                                  kickStubCtl
-                                                                      .text) +
-                                                              (120.0 -
-                                                                  _kickLongestCutLength) >=
-                                                          (_selectedRackBender
-                                                                  ?.deduct ??
-                                                              rack.benderTakeup),
+                                              maxStubCanFit: _maximumKickStub != null,
                                               onSpacingTap: () =>
                                                   _showKeypad(runC2C),
                                               onSpaceBetweenTap: () {
@@ -8148,6 +9434,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               subtle: true,
                                               onTap: () {
                                                 if (_showKickTypeSelector) return;
+                                                if (_selectedKickStyle == 'Same Angle 2') {
+                                                  _selectedRackPipe = 0;
+                                                  _currentSet = 0;
+                                                  rack.select(0);
+                                                }
                                                 _applyKickRackInputsToState();
                                                 _sendPipeProgressionOffsetsToRackState();
                                                 _hideKeypad();
@@ -8194,8 +9485,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                                 selectedPipeIndexInSet,
                                             kickDirection: _kickDirection,
                                             assetPath: _kickAssetPath,
-                                            variantLabel:
-                                                _kickVisualVariantLabel,
+                                            variantLabel: _kickInstallationLabel,
                                             labels: labels,
                                             showDots: false,
                                             cardHeight: 210,
@@ -8217,8 +9507,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                           const SizedBox(height: 8),
                                         ],
                                       ],
-                                      if (!_showKickTypeSelector &&
-                                          !_showKickBendingMethodCard)
+                                      if (_showKickTypeCard)
                                         Container(
                                           width: double.infinity,
                                           padding: const EdgeInsets.symmetric(
@@ -8233,9 +9522,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                             ),
                                           ),
                                           child: Text(
-                                            _kickTypeConfirmed
-                                                ? 'Enter the inside pipe (Pipe 1) first. Begin at the stub end: Mark A locates the 90, Mark B locates the kick, and Mark C is the cut length. MAX STUB keeps Leg Length fixed and adjusts Stub Height so the longest pipe finishes at 120".'
-                                                : 'Choose a kick type, then select Kick Up or Down and Turn Left or Right. Compare the preview with your layout, then press Continue to enter the inside-pipe measurements.',
+                                            'Choose a kick type, then select Kick Up or Down and Turn Left or Right. Compare the preview with your layout, then press Continue.',
                                             textAlign: TextAlign.center,
                                             style: const TextStyle(
                                               color: kLight,
@@ -8270,7 +9557,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                 ),
                             ],
                             if (_isParallel90sMode &&
-                                _parallel90ShowResults) ...[
+                                _parallel90ShowResults && !_showParallel90Measurements) ...[
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
@@ -8299,8 +9586,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                         _parallel90ShowResults) ||
                                     (_isKick90sMode &&
                                         _showKickTypeSelector))) ...[
-                              _buildRackPreview(showSizeButtons: false),
+                              _buildRackPreview(showSizeButtons: false, fitToWidth: true),
                               const SizedBox(height: 6),
+                              if (measuringEndGuide != null)
+                                Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Text(measuringEndGuide,
+                                    style: const TextStyle(color: Colors.white70)),
+                                ),
+                              if (bendClearanceWarning != null)
+                                BenderFitNotice(message: bendClearanceWarning),
                               _MarksCard(
                                 markA: markA,
                                 markB: markB,
@@ -8312,14 +9607,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                 isParallel90s: _isParallel90sMode,
                                 parallel90Complete: parallel90Complete,
                                 rack: rack,
+                                panelStraightCuts: _resultWithPanelCuts?.panelStraightCuts,
                               ),
+                              if (boxStart?.isBoxTransition == true)
+                                _buildBoxStartPreview(boxStart!, showHubButton: true),
                               const SizedBox(height: 6),
-                              if (rack.kickClearanceWarning != null)
-                                Padding(padding: const EdgeInsets.all(8),
-                                  child: Text(rack.kickClearanceWarning!,
-                                    style: const TextStyle(color: Colors.amber),
-                                    textAlign: TextAlign.center)),
                               _buildResultPicture(context),
+                              _buildBendResultActions(),
                             ],
                           ],
                         ),
@@ -8327,8 +9621,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ),
                     if (stickyFooter != null)
                       Padding(
-                        padding:
-                            EdgeInsets.fromLTRB(10, 6, 10, bottomSafe + 10),
+                        padding: (boxStart?.isBoxTransition == true) ||
+                            (_isVertical90 && rack.parallel90OnWall && _parallel90ShowResults)
+                            ? const EdgeInsets.fromLTRB(spacing, 2, spacing, 6)
+                            : const EdgeInsets.fromLTRB(10, 2, 10, 6),
                         child: stickyFooter,
                       ),
                   ],
@@ -8424,12 +9720,53 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       bottom: bottomSafe + 5,
                       left: 0,
                       right: 0,
-                      child: NumericInputKeypad(onTap: _onKeypadTap)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isAddingStraightSegment &&
+                              _activeController == straightRunLengthCtl)
+                            Container(
+                              color: kBlack,
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Custom length  ${straightRunLengthCtl.text}',
+                                      style: const TextStyle(
+                                          color: kLight,
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _cancelStraightLength,
+                                    child: const Text('Cancel',
+                                        style: TextStyle(color: kLight)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          NumericInputKeypad(
+                            key: _numericKeypadKey,
+                            onTap: _onKeypadTap,
+                            lengthOnly: _editingFloorHeight,
+                            selectedUnit: _editingFloorHeight
+                                ? _floorHeightInput.unit : null,
+                          ),
+                        ],
+                      )),
               ],
             );
           },
         ),
       ),
+    );
+    return PopScope<void>(
+      canPop: !_reviewingRackSetup,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _reviewingRackSetup) _goBackOneStep();
+      },
+      child: screen,
     );
   }
 
@@ -8439,17 +9776,157 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   bool get _isVertical90 => _isParallel90sMode &&
       (_parallel90Direction == 'up' || _parallel90Direction == 'down');
 
+  int? get _wall90PreviewInsidePipe {
+    if (!_isVertical90) return null;
+    final saved = widget.savedResult;
+    if (saved != null) return int.tryParse(saved.settings['wall90InsidePipe'] ?? '');
+    return rack.parallel90OnWall ? rack.parallel90InsidePipeIndex : null;
+  }
+
+  Widget _buildWall90Preview(int inside, Widget markingPicture) {
+    final down = _parallel90Direction == 'down';
+    final direction = down ? 'Down' : 'Up';
+    final photo = down ? 'parallel_90s_left.png' : 'parallel_90s_right.png';
+    final saved = widget.savedResult;
+    final turn = saved == null
+        ? rack.parallel90WallFeedDirection
+        : saved.settings['wall90FeedDirection'] ?? widget.savedWallFeedDirection;
+    final travelsLeft = turn == 'left';
+    final distanceFromInside = (rack.selectedPipeIndex - inside).abs();
+    final selectedFromInside = distanceFromInside % 3;
+    final selectedDot = down ? 2 - selectedFromInside : selectedFromInside;
+    // The incoming ends of the three pipes have the same heights when flipped.
+    final rowCenters =
+        down ? const [.170, .316, .464] : const [.554, .701, .848];
+    return Container(
+      key: const ValueKey('rack-wall-90-finished-preview'),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text('Wall 90° $direction · Inside pipe ${inside + 1}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: kLight, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Semantics(
+            label: 'Selected pipe ${rack.selectedPipeIndex + 1}',
+            child: LayoutBuilder(builder: (context, constraints) {
+              const dotGutter = 18.0;
+              final width = constraints.maxWidth;
+              final height = math.max(1.0, width - dotGutter) * 1119 / 2122;
+              final dotX = travelsLeft ? width - dotGutter / 2 : dotGutter / 2;
+              return SizedBox(height: height, child: Stack(
+                children: [
+                  Positioned.fill(
+                    left: travelsLeft ? 0 : dotGutter,
+                    right: travelsLeft ? dotGutter : 0,
+                    child: Transform.flip(
+                      flipX: !travelsLeft,
+                      child: Image.asset(
+                        'assets/images/rack_builder/$photo',
+                        key: const ValueKey('rack-wall-90-photo'),
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Finished wall rack turns ${direction.toLowerCase()}',
+                      ),
+                    ),
+                  ),
+                  for (final (slot, center) in rowCenters.indexed)
+                    _dotAt(
+                      dotX - 5,
+                      height * (1 - center) - 5,
+                      slot == selectedDot ? kRed : Colors.white38,
+                      slot: slot,
+                    ),
+                ],
+              ));
+            }),
+          ),
+          markingPicture,
+        ],
+      ),
+    );
+  }
+
+  void _exportToBoxLayout() {
+    var exportSpacing = rack.centerToCenterSpacing;
+    if (rack.calcMode == RackCalcMode.kick90 &&
+        (rack.kick90RackStyle == Kick90RackStyle.sameAngle ||
+            rack.kick90RackStyle == Kick90RackStyle.sameStart)) {
+      final cosine = math.cos(rack.kickAngle * math.pi / 180);
+      if (cosine.abs() > .1) exportSpacing /= cosine;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BoxLayoutModeScreen(
+          prePopulatedConduits: rack.allConduits,
+          preCalculatedCenterToCenter: exportSpacing,
+          preCalculatedCenterMarks: rack.boxCenterMarks,
+          prePopulatedStrutDepth: rack.supportDepth,
+          showBackButton: true,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBendResultActions() {
+    return Padding(
+      padding: EdgeInsets.only(top: _isParallel90sMode && rack.isFromBox ? 2 : 8),
+      child: Row(
+        children: [
+          if (_canAdvanceToNextBend) ...[
+            Expanded(child: _RackResultButton(
+              key: const ValueKey('rack-result-next-bend'),
+              label: 'Next Bend', onTap: _advanceToNextBend,
+            )),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: _RackResultButton(
+            key: const ValueKey('rack-result-export-box-layout'),
+            label: 'Export to\nBox Layout',
+            subtitle: 'Optional',
+            onTap: _exportToBoxLayout,
+          )),
+          if (rack.runSequence.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Expanded(child: _ExpandRackButton(
+              onPressed: () => _openExpandedRackView(
+                  startInSideView: _isParallel90sMode && rack.isFromBox),
+            )),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildResultPicture(BuildContext context) {
-    if (_isStraightOffset) return const SizedBox.shrink();
-    if (_isParallel90sMode && rack.isFromBox) return const SizedBox.shrink();
+    if (_isStraightOffset) {
+      return const SizedBox.shrink();
+    }
+    if (_isParallel90sMode && rack.isFromBox) {
+      return const SizedBox.shrink();
+    }
     final mq = MediaQuery.of(context);
     final conduit = rack.current;
-    final markA = RackState.inchFmt(conduit.markA);
+    final panelCut = _selectedPanelCut;
+    final markFromTail = panelCut?.measureFromTail ?? conduit.measureFromTail;
+    final markA = RackState.inchFmt(panelCut?.markA ?? conduit.markA);
     final markB = RackState.inchFmt(conduit.markB);
-    final cut = RackState.inchFmt(conduit.ol);
-    final selectedPipeIndexInSet = rack.selectedPipeIndex % 3;
-    return SizedBox(
-                                height: (_isVertical90 ? 0.5 : 1.0) * math.max(
+    final cut = RackState.inchFmt(panelCut?.markC ?? conduit.ol);
+    final selectedPipe = rack.selectedPipeIndex;
+    var selectedPhotoPipe = selectedPipe % 3;
+    if (_isKick90sMode && _selectedKickStyle == 'Same Angle 2' && selectedPipe > 0) {
+      // The photo represents the inside, the middle of the rack, and the outside.
+      selectedPhotoPipe = selectedPipe == rack.allConduits.length - 1 ? 2 : 1;
+    }
+    final inside = _wall90PreviewInsidePipe;
+    final markingPicture = SizedBox(
+                                height: inside != null
+                                    ? math.max(96.0, (mq.size.width - 36) * .24)
+                                    : (_isVertical90 ? 0.5 : 1.0) * math.max(
                                   (mq.size.width - 20) * (designH / designW),
                                   mq.size.height *
                                       (_isKick90sMode
@@ -8460,7 +9937,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                           : resultsCardHeightViewportFraction),
                                 ),
                                 child: Container(
-                                  decoration: BoxDecoration(
+                                  key: const ValueKey('rack-result-picture'),
+                                  decoration: inside != null ? null : BoxDecoration(
                                     border: Border.all(
                                         color: const Color(0xFFC0C0C0),
                                         width: 1.5),
@@ -8636,7 +10114,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       }
 
                                       Color dotColorForVisual(int visualIndex) {
-                                        return selectedPipeIndexInSet ==
+                                        return selectedPhotoPipe ==
                                                 visualPipeIndex(visualIndex)
                                             ? kRed
                                             : Colors.white38;
@@ -8645,6 +10123,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       return Stack(
                                         clipBehavior: Clip.hardEdge,
                                         children: <Widget>[
+                                          Positioned.fill(
+                                            child: Stack(children: [
                                           if (!_isVertical90 && widget.savedResult != null && currentAsset.isEmpty && !_isKick90sMode)
                                             const Positioned.fill(child: Center(child: Text('No photograph available for this saved direction.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)))),
                                           if (_isKick90sMode &&
@@ -8652,8 +10132,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                             Positioned.fill(
                                               child: _MissingKickPhoto(
                                                 style: _selectedKickStyle,
-                                                variantLabel:
-                                                    _kickVisualVariantLabel,
+                                                variantLabel: _kickInstallationLabel,
                                               ),
                                             ),
                                           if (!_isVertical90 && !(_isKick90sMode &&
@@ -8722,14 +10201,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                                 sx(dotPosX),
                                                 sy(dY1),
                                                 dotColorForVisual(
-                                                    _isKick90sMode ? 0 : 2)),
+                                                    _isKick90sMode ? 0 : 2),
+                                                slot: 0),
                                             _dotAt(sx(dotPosX2), sy(dY2),
-                                                dotColorForVisual(1)),
+                                                dotColorForVisual(1), slot: 1),
                                             _dotAt(
                                                 sx(dotPosX3),
                                                 sy(dY3),
                                                 dotColorForVisual(
-                                                    _isKick90sMode ? 2 : 0)),
+                                                    _isKick90sMode ? 2 : 0),
+                                                slot: 2),
                                           ],
                                           Positioned(
                                             left: sx(bottomPipePaddingX),
@@ -8744,20 +10225,19 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                             ),
                                           ),
                                           () {
-                                            final bool measureFromLeft =
-                                                !rack.current.measureFromTail;
                                             double pA, pB, pC;
                                             if (_isParallel90sMode) {
+                                              final markFromLeg = markFromTail;
                                               final p90MarkBottom =
                                                   _parallel90Direction == 'left'
                                                       ? p90BottomMarkGlue_Left
                                                       : p90BottomMarkGlue_Right;
-                                              pA = measureFromLeft
-                                                  ? sx(p90MarkA_Right_X)
-                                                  : sx(p90MarkA_Left_X);
-                                              pC = measureFromLeft
-                                                  ? sx(p90MarkC_Left_X)
-                                                  : sx(p90MarkC_Right_X);
+                                              pA = markFromLeg
+                                                  ? sx(p90MarkA_Left_X)
+                                                  : sx(p90MarkA_Right_X);
+                                              pC = markFromLeg
+                                                  ? sx(p90MarkC_Right_X)
+                                                  : sx(p90MarkC_Left_X);
                                               return Stack(
                                                 children: [
                                                   _downMarkAtBottom(
@@ -8832,6 +10312,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               );
                                             }
                                           }(),
+                                            ]),
+                                          ),
                                           Positioned(
                                             left: 0,
                                             right: 0,
@@ -8840,8 +10322,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               expanded: _showInfo,
                                               onMore: () => setState(
                                                   () => _showInfo = !_showInfo),
-                                              measureFromTail:
-                                                  rack.current.measureFromTail,
+                                              measureFromTail: markFromTail,
                                               showOnLeftOverride:
                                                   _isKick90sMode ? true : null,
                                             ),
@@ -8852,25 +10333,107 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                   ),
                                 ),
                               );
+    return inside == null ? markingPicture : _buildWall90Preview(inside, markingPicture);
   }
 
-  SavedBendResult _captureHubResult() => rack.captureResult({
+  SavedBendResult _captureHubResult({List<double> riserCuts = const [],
+      double? panelEntryHeight, double? panelBentDrop,
+      List<double> panelStraightCuts = const []}) =>
+      rack.captureResult({
     'view': _isParallel90sMode ? 'parallel90' : (_isKick90sMode ? 'kick90' : 'offset'),
-    'style': _selectedKickStyle, 'kickDirection': _kickDirection,
+    if (_isVertical90 && rack.parallel90OnWall)
+      'wall90InsidePipe': '${rack.parallel90InsidePipeIndex}',
+    if (rack.parallel90WallFeedDirection case final turn?
+        when _isVertical90 && rack.parallel90OnWall)
+      'wall90FeedDirection': turn,
+    if (panelEntryHeight != null) 'panelEntryAboveFloor': '$panelEntryHeight',
+    'style': _selectedKickStyle,
+    'kickDirection': _isKick90sMode && _usesTopViewKick
+        ? _kickPlanDirection : _kickDirection,
     'kickVertical': _kickVerticalDirection,
+    if (_isKick90sMode && _usesTopViewKick) ...{
+      'kickTurnArrow': _kickDirection,
+      'kickVerticalTurn': _kickOutletDirection,
+    },
     'asset': _isParallel90sMode ? _parallel90AssetPath :
         (_isKick90sMode ? (_kickAssetPath ?? '') : _offsetAssetPath),
     'spacingMode': _rackSpacingIsCenterToCenter ? 'Center to center' : 'Space between',
     'enteredSpacing': runC2C.text,
     'strutLength': strutLengthCtl.text,
+    if (_isParallel90sMode && rack.isFromBox) ...{
+      if (_boxToStrutTop case final rise?) ...{
+        'boxToRack': '${_calculateStartingPointStub()}',
+        'boxRackReference': 'Top of rack',
+        'boxToStrut': '${rise - (rack.floorStrutToTop ? 0 : rack.supportDepth)}',
+        'boxStrutReference': rack.floorStrutToTop ? 'Top of strut' : 'Bottom of strut',
+        'strutAboveFloor': '${rack.startingRackAboveFloor!}',
+      } else ...{
+        'boxToRack': '${rack.distanceFromBox}',
+        'boxRackReference': rack.measureToTop ? 'Top of rack' : 'Bottom of rack',
+      },
+      'boxSupportDepth': '${rack.supportDepth}',
+      if (riserCuts.isNotEmpty) 'boxRiserCuts': riserCuts.join(','),
+    },
     if (_isKick90sMode && _kickHandoffActive && widget.initialKick?.clearanceWarning != null)
       'sourceClearanceWarning': widget.initialKick!.clearanceWarning!,
-  });
+  }, panelBentDrop: panelBentDrop, panelStraightCuts: panelStraightCuts);
+
+  String _boxStartMarksTip(RunSegment stage) {
+    const meaning = 'Mark A locates the 90 and Mark C gives the cut length.';
+    final pipes = stage.savedResult?.pipes ?? const [];
+    if (pipes.length == 1) {
+      return 'Use the shown Mark A and Mark C for this conduit. $meaning';
+    }
+    if (stage.hasMatchingBoxStartMarks) {
+      return 'Same Mark A and Mark C for all conduits. $meaning';
+    }
+    return 'Tap a pipe in the rack strip to see its marks. $meaning';
+  }
+
+  Widget _buildBoxStartPreview(RunSegment stage, {bool showHubButton = false}) {
+    final profile = RackBoxStartPainter.fromStage(rack, stage);
+    final settings = stage.savedResult?.settings;
+    final boxToRack = double.tryParse(settings?['boxToStrut'] ?? settings?['boxToRack'] ?? '');
+    final depth = double.tryParse(settings?['boxSupportDepth'] ?? '');
+    final strutReference = settings?['boxStrutReference'];
+    final reference = strutReference ?? settings?['boxRackReference'];
+    final boxHeight = rack.startingBoxAboveFloor;
+    final strutHeight = double.tryParse(settings?['strutAboveFloor'] ?? '') ??
+        (strutReference != null && boxHeight != null && boxToRack != null
+            ? boxHeight + boxToRack : null);
+    final pipes = stage.savedResult?.pipes;
+    final selected = pipes != null && pipes.isNotEmpty
+        ? pipes[rack.selectedPipeIndex.clamp(0, pipes.length - 1)]
+        : null;
+    final sameMarks = stage.hasMatchingBoxStartMarks;
+
+    return _BoxStartPreview(
+      profile: profile,
+      boxToRack: boxToRack != null && boxToRack > 0 ? boxToRack : profile.rise,
+      reference: boxToRack != null && boxToRack > 0
+          ? reference
+          : null,
+      supportDepth: depth,
+      floorMeasurement: strutReference != null && strutHeight != null
+          ? 'Finished floor to ${strutReference.toLowerCase()} ${RackState.feetInchFmt(strutHeight)}'
+          : null,
+      riserCuts: stage.riserCuts,
+      markA: selected == null ? null : RackState.inchFmt(selected.markA),
+      markC: selected == null ? null : RackState.inchFmt(selected.markC),
+      sameMarks: sameMarks,
+      onOpenHub: showHubButton
+          ? () => _toggleProjectHub(expandStage: stage.id)
+          : null,
+    );
+  }
 
   void _openSavedResult(SavedBendResult saved) {
+    final stageIndex = rack.runSequence.indexWhere((stage) => stage.savedResult == saved);
+    final wallFeed = saved.settings.containsKey('wall90InsidePipe')
+        ? rack.wallKickBeforeStage(stageIndex)?.wallKickTurn : null;
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
       ChangeNotifierProvider(create: (_) => RackState.fromSavedResult(saved),
-        child: RackBuilderScreen(savedResult: saved))));
+        child: RackBuilderScreen(savedResult: saved, savedWallFeedDirection: wallFeed))));
   }
 
   Widget _buildSavedResults(BuildContext context) {
@@ -8903,6 +10466,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       appBar: AppBar(title: Text('Saved $title'), backgroundColor: kBlack),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(10), children: [
         const Text('Saved results • Read-only', style: TextStyle(color: Colors.white70)),
+        if (saved.settings['needsReview'] case final review?)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(review, style: const TextStyle(color: Colors.amber, fontSize: 16))),
+        if (saved.settings['benderFitWarning'] case final warning?)
+          BenderFitNotice(message: warning),
         if (saved.settings['kickClearanceWarning'] != null)
           Text(saved.settings['kickClearanceWarning']!, style: const TextStyle(color: Colors.amber)),
         if (saved.settings['kickClearanceWarning'] == null && saved.settings['sourceClearanceWarning'] != null)
@@ -8912,16 +10480,27 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           onSelected: (_) => setState(() { rack.select(i); _selectedRackPipe = i; _currentSet = i ~/ 3; }),
         ))),
         _hubDetailRow('Pipe ${rack.selectedPipeIndex + 1}', '${pipe.size} ${pipe.conduitType.toUpperCase()}'),
+        if (saved.settings['parallel90ClearanceWarning'] case final warning?)
+          Text(warning, style: const TextStyle(color: Colors.amber)),
+        if (rack.parallel90MeasuringEndGuide case final guide?)
+          Text(guide, style: const TextStyle(color: Colors.white70)),
         _hubDetailRow('Mark A', RackState.inchFmt(pipe.markA)),
         if (!_isParallel90sMode) _hubDetailRow('Mark B', RackState.inchFmt(pipe.markB)),
         _hubDetailRow('Mark C / Cut', RackState.inchFmt(pipe.markC)),
+        if (saved.settings.containsKey('panelEntryAboveFloor') ||
+            saved.panelStraightCuts.isNotEmpty)
+          _hubDetailRow('Straight Pipe After 90',
+              _formatPanelStraightCuts(saved.panelStraightCuts)),
+        if (saved.settings['boxRiserCuts'] case final cuts?)
+          _hubDetailRow('Straight riser cuts, from box up',
+              cuts.split(',').map(double.parse).map(RackState.inchFmt).join(' + ')),
         // The same picture/mark renderer as the active calculator, with frozen data.
         _buildResultPicture(context),
         const SizedBox(height: 12),
         _hubDetailRow('Bender', pipe.bender ?? 'Custom / unspecified'),
         _hubDetailRow('Method', saved.settings['arrow'] == 'true' ? 'Arrow' : saved.settings['method']!),
         _hubDetailRow('Orientation', saved.settings['reverse'] == 'true' ? 'Reverse' : 'Forward'),
-        _hubDetailRow('Direction', _isKick90sMode ? _kickVisualVariantLabel :
+        _hubDetailRow('Direction', _isKick90sMode ? _kickInstallationLabel :
           (_isParallel90sMode ? saved.settings['direction']! : const {'-1': 'Left', '0': 'Up', '1': 'Right', '2': 'Down'}[saved.settings['offsetDirection']] ?? 'Unspecified')),
         if (_isOffsetMode) _hubDetailRow('Layout', saved.settings['layout'] == 'towardObstruction' ? 'Toward obstruction' : 'Past obstruction'),
         _hubDetailRow(saved.settings['spacingMode']!, saved.settings['enteredSpacing']!),
@@ -8941,10 +10520,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
-  Widget _dotAt(double x, double bottom, Color color) => Positioned(
+  Widget _dotAt(double x, double bottom, Color color, {required int slot}) => Positioned(
         left: x,
         bottom: bottom,
         child: Container(
+          key: ValueKey('rack-result-photo-dot-$slot'),
           width: 10,
           height: 10,
           decoration: BoxDecoration(
@@ -9012,11 +10592,11 @@ class _MiniArrowButton extends StatelessWidget {
   const _MiniArrowButton({
     super.key,
     required this.label,
-    required this.onTap,
+    this.onTap,
   });
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -9059,10 +10639,82 @@ class _MiniArrowButton extends StatelessWidget {
   }
 }
 
+class _FloorHeightInput {
+  final double? current;
+  String _feet = '';
+  String _inches = '';
+  String _fraction = '';
+  bool _editingFeet = false;
+  bool hasEdited = false;
+
+  _FloorHeightInput(this.current) {
+    final current = this.current;
+    if (current == null) return;
+    final sixteenths = (current * 16).round();
+    final feet = sixteenths ~/ 192;
+    if (feet > 0) _feet = feet.toString();
+    final inches = RackState.inchFmt((sixteenths % 192) / 16, addInchMark: false);
+    final parts = inches.split(' ');
+    if (parts.first.contains('/')) {
+      _fraction = parts.first;
+    } else {
+      if (parts.first != '0' || feet == 0) _inches = parts.first;
+      if (parts.length == 2) _fraction = parts.last;
+    }
+  }
+
+  String get unit => _editingFeet ? 'FT' : 'IN';
+  String get inchText => [_inches, _fraction].where((part) => part.isNotEmpty).join(' ');
+  String get display => [
+    if (_editingFeet || _feet.isNotEmpty) "${_feet.isEmpty ? '0' : _feet}'",
+    if (!_editingFeet || inchText.isNotEmpty) '${inchText.isEmpty ? '0' : inchText}"',
+  ].join(' ');
+
+  double? get height {
+    if (!hasEdited) return current;
+    if (_feet.isEmpty && inchText.isEmpty) return null;
+    return (double.tryParse(_feet) ?? 0) * 12 + RackState.parseInches(inchText);
+  }
+
+  void press(String key) {
+    if (key == 'IN' || key == 'FT') {
+      _editingFeet = key == 'FT';
+      return;
+    }
+    if (!hasEdited && key != '⌫') {
+      _feet = '';
+      _inches = '';
+      _fraction = '';
+    }
+    hasEdited = true;
+    if (key.contains('/')) {
+      _editingFeet = false;
+      _fraction = key;
+    } else if (key == '⌫') {
+      if (_feet.isNotEmpty && (_editingFeet || inchText.isEmpty)) {
+        _feet = _feet.substring(0, _feet.length - 1);
+        _editingFeet = true;
+      } else if (_fraction.isNotEmpty) {
+        _fraction = '';
+        _editingFeet = false;
+      } else if (_inches.isNotEmpty) {
+        _inches = _inches.substring(0, _inches.length - 1);
+        _editingFeet = false;
+      }
+    } else if (_editingFeet) {
+      _feet += key;
+    } else {
+      _inches += key;
+    }
+  }
+}
+
 class _BeveledButton extends StatelessWidget {
   const _BeveledButton({
+    super.key,
     this.active = false,
     this.redOutline = false,
+    this.greenOutline = false,
     this.subtle = false,
     this.primary = false, // High contrast Primary style
     required this.onTap,
@@ -9075,6 +10727,7 @@ class _BeveledButton extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget child;
   final bool redOutline;
+  final bool greenOutline;
   final bool subtle;
   final bool primary;
   final double height;
@@ -9112,14 +10765,14 @@ class _BeveledButton extends StatelessWidget {
         color: subtle && !active ? Colors.transparent : null,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: redOutline
+          color: greenOutline ? kGreen : redOutline
               ? kRed
               : primary
                   ? const Color(0xFFE0E0E0) // Bright Silver for Pop
                   : subtle
                       ? Colors.white38
                       : const Color(0xFF8C8C8C),
-          width: (redOutline || primary) ? 1.7 : 0.9,
+          width: (greenOutline || redOutline || primary) ? 1.7 : 0.9,
         ),
       ),
       child: Material(
@@ -9219,6 +10872,7 @@ class _SectionTitleButton extends StatelessWidget {
           if (onReset != null) ...[
             Container(width: 1, color: Colors.white24, height: height * 0.6),
             GestureDetector(
+              key: ValueKey('rack-reset-$label'),
               behavior: HitTestBehavior.opaque,
               onTap: onReset,
               child: Container(
@@ -9255,6 +10909,9 @@ class _StyledPipeChip extends StatelessWidget {
   }
 }
 
+String _formatPanelStraightCuts(List<double> cuts) =>
+    cuts.isEmpty ? RackState.inchFmt(0) : cuts.map(RackState.inchFmt).join(' + ');
+
 class _MarksCard extends StatelessWidget {
   const _MarksCard({
     required this.markA,
@@ -9263,6 +10920,7 @@ class _MarksCard extends StatelessWidget {
     required this.cut,
     this.isParallel90s = false,
     this.parallel90Complete = false,
+    this.panelStraightCuts,
     required this.rack,
   });
 
@@ -9272,6 +10930,7 @@ class _MarksCard extends StatelessWidget {
   final String cut;
   final bool isParallel90s;
   final bool parallel90Complete;
+  final List<double>? panelStraightCuts;
   final RackState rack;
 
   @override
@@ -9302,48 +10961,15 @@ class _MarksCard extends StatelessWidget {
             const SizedBox(height: 2),
           ],
           _row('Mark C', cut, valueHot: false),
+          if (panelStraightCuts case final cuts?) ...[
+            const SizedBox(height: 2),
+            _row('Straight Pipe After 90', _formatPanelStraightCuts(cuts)),
+          ],
           if (!isParallel90s) ...[
             const SizedBox(height: 2),
             _row('Angle',
                 '${rack.current.angle.toStringAsFixed(rack.current.angle % 1 == 0 ? 0 : 1)}°'),
           ],
-          const SizedBox(height: 4),
-          if (!rack.isFromBox)
-            _BeveledButton(
-              height: 34,
-              subtle: true,
-              onTap: () {
-                double exportSpacing = rack.centerToCenterSpacing;
-                if (rack.calcMode == RackCalcMode.kick90 &&
-                    (rack.kick90RackStyle == Kick90RackStyle.sameAngle ||
-                        rack.kick90RackStyle == Kick90RackStyle.sameStart)) {
-                  final angleRad = rack.kickAngle * math.pi / 180.0;
-                  if (math.cos(angleRad).abs() > 0.1) {
-                    exportSpacing =
-                        rack.centerToCenterSpacing / math.cos(angleRad);
-                  }
-                }
-
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => BoxLayoutModeScreen(
-                      prePopulatedConduits: rack.allConduits,
-                      preCalculatedCenterToCenter: exportSpacing,
-                      preCalculatedCenterMarks: rack.boxCenterMarks,
-                      showBackButton: true,
-                    ),
-                  ),
-                );
-              },
-              child: const Text(
-                'EXPORT TO BOX LAYOUT (Optional)',
-                style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700),
-              ),
-            ),
         ],
       ),
     );
@@ -9356,15 +10982,17 @@ class _MarksCard extends StatelessWidget {
   }) {
     return Row(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFFE0E0E0),
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFFE0E0E0),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
         Container(
           width: 150,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -9487,6 +11115,13 @@ class _OffsetInputCard extends StatelessWidget {
           if (isExpanded) ...[
             const SizedBox(height: 6),
             _inputRow(
+              'Distance to Obstruction',
+              distanceCtl,
+              onDistanceTap,
+              activeController == distanceCtl,
+            ),
+            const SizedBox(height: 6),
+            _inputRow(
               'Offset Height',
               heightCtl,
               onHeightTap,
@@ -9499,13 +11134,6 @@ class _OffsetInputCard extends StatelessWidget {
               onAngleTap,
               activeController == angleCtl,
               suffix: '°',
-            ),
-            const SizedBox(height: 6),
-            _inputRow(
-              'Distance to Obstruction',
-              distanceCtl,
-              onDistanceTap,
-              activeController == distanceCtl,
             ),
             const SizedBox(height: 10),
             Row(
@@ -9747,6 +11375,13 @@ class _RollingInputCard extends StatelessWidget {
           if (isExpanded) ...[
             const SizedBox(height: 6),
             _inputRow(
+              'Distance to Obstruction',
+              distanceCtl,
+              onDistanceTap,
+              activeController == distanceCtl,
+            ),
+            const SizedBox(height: 6),
+            _inputRow(
               'Vertical Offset',
               verticalCtl,
               onVerticalTap,
@@ -9766,13 +11401,6 @@ class _RollingInputCard extends StatelessWidget {
               onAngleTap,
               activeController == angleCtl,
               suffix: '°',
-            ),
-            const SizedBox(height: 6),
-            _inputRow(
-              'Distance to Obstruction',
-              distanceCtl,
-              onDistanceTap,
-              activeController == distanceCtl,
             ),
             const SizedBox(height: 10),
             Row(
@@ -10147,6 +11775,7 @@ class _Kick90RackInputCard extends StatelessWidget {
     required this.onUseNotch,
     required this.onUseCenterline,
     required this.onKickMatchBendTap,
+    this.panelHeightField,
     this.onBack,
     this.onNext,
     this.isFromBox = false,
@@ -10155,6 +11784,7 @@ class _Kick90RackInputCard extends StatelessWidget {
     this.onToggleStrut,
     this.measureToTop = true,
   });
+  final Widget? panelHeightField;
   final bool isExpanded;
   final VoidCallback onHeaderTap;
   final VoidCallback onContinue;
@@ -10280,35 +11910,6 @@ class _Kick90RackInputCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
             ],
-            _row(
-              'Stub Height',
-              stubCtl,
-              onStubTap,
-              activeController == stubCtl,
-              trailingInput: _BeveledButton(
-                width: 78,
-                height: 30,
-                onTap: maxStubCanFit ? onUseMaxStub : null,
-                child: const Text(
-                  'MAX STUB',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            if (!isFromBox) ...[
-              _row(
-                'Leg Length',
-                legCtl,
-                onLegTap,
-                activeController == legCtl,
-              ),
-              const SizedBox(height: 6),
-            ],
             _row('Kick Height', kickHeightCtl, onKickHeightTap,
                 activeController == kickHeightCtl),
             const SizedBox(height: 6),
@@ -10327,7 +11928,34 @@ class _Kick90RackInputCard extends StatelessWidget {
                 activeController == kickAngleCtl,
                 suffix: '°',
               ),
+            const SizedBox(height: 6),
+            if (!isFromBox) ...[
+              _row('Leg Length', legCtl, onLegTap, activeController == legCtl),
+              const SizedBox(height: 6),
+            ],
+            _row(
+              'Stub Height',
+              stubCtl,
+              onStubTap,
+              activeController == stubCtl,
+              trailingInput: _BeveledButton(
+                width: 78,
+                height: 30,
+                onTap: onUseMaxStub,
+                child: const Text('MAX STUB',
+                    style: TextStyle(color: kLight, fontSize: 9,
+                        fontWeight: FontWeight.w900)),
+              ),
+            ),
             const SizedBox(height: 8),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text(
+                'Use the inside pipe (Pipe 1). Enter the kick geometry and '
+                'leg length first, then enter Stub Height or tap MAX STUB.',
+                style: TextStyle(color: kLight, fontSize: 13),
+              ),
+            ),
             if (showLengthWarning)
               Container(
                 padding: const EdgeInsets.all(10),
@@ -10341,7 +11969,7 @@ class _Kick90RackInputCard extends StatelessWidget {
                   children: [
                     Text(
                       maxStubCanFit
-                          ? '⚠️ Pipe $longestPipeNumber exceeds 10ft by $overageLabel. Keep Leg Length fixed and tap MAX STUB, edit Stub Height, or continue anyway.'
+                          ? '⚠️ Pipe $longestPipeNumber exceeds 10 ft by $overageLabel. Tap MAX STUB to keep the leg fixed, or shorten Leg Length to keep more stub.'
                           : '⚠️ This Kick 90 cannot fit on a 10ft stick by reducing Stub Height to the bender minimum. Change the geometry or continue anyway.',
                       style: const TextStyle(
                         color: Colors.amber,
@@ -10389,6 +12017,7 @@ class _Kick90RackInputCard extends StatelessWidget {
                   ],
                 ),
               ),
+            if (panelHeightField != null) panelHeightField!,
             if (onBack != null && onNext != null) ...[
               Row(
                 children: [
@@ -10601,6 +12230,8 @@ class _Parallel90MeasurementsCard extends StatelessWidget {
     required this.c2cValue,
     this.measureToTop = true,
     this.onAlignEnds,
+    this.panelHeightField,
+    required this.showSpacing,
   });
 
   final TextEditingController stubCtl;
@@ -10626,6 +12257,8 @@ class _Parallel90MeasurementsCard extends StatelessWidget {
   final String spacingValue;
   final String c2cValue;
   final VoidCallback? onAlignEnds;
+  final Widget? panelHeightField;
+  final bool showSpacing;
 
   @override
   Widget build(BuildContext context) {
@@ -10704,15 +12337,21 @@ class _Parallel90MeasurementsCard extends StatelessWidget {
                   : null,
             ),
           ],
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Container(height: 1, color: Colors.white24),
-          ),
-          const SizedBox(height: 10),
-          _displayRow('Space Between Pipes', spacingValue),
-          const SizedBox(height: 6),
-          _displayRow('Center to Center', c2cValue),
+          if (panelHeightField != null) ...[
+            const SizedBox(height: 8),
+            panelHeightField!,
+          ],
+          if (showSpacing) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Container(height: 1, color: Colors.white24),
+            ),
+            const SizedBox(height: 10),
+            _displayRow('Space Between Pipes', spacingValue),
+            const SizedBox(height: 6),
+            _displayRow('Center to Center', c2cValue),
+          ],
         ],
       ),
     );
@@ -10862,47 +12501,6 @@ class _FullStickToggle extends StatelessWidget {
   }
 }
 
-class _RackSetupGuideBar extends StatelessWidget {
-  const _RackSetupGuideBar({
-    required this.text,
-    this.isHubVisible = false,
-  });
-
-  final String text;
-  final bool isHubVisible;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(
-        minHeight: 58,
-      ),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(180),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isHubVisible ? kLight : const Color(0xFFC8C8C8),
-          width: 1.5,
-        ),
-      ),
-      child: Center(
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: kLight,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            height: 1.35,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RackInfoBar extends StatelessWidget {
   const _RackInfoBar({
     required this.isOffsetMode,
@@ -10912,25 +12510,38 @@ class _RackInfoBar extends StatelessWidget {
     this.isBendingMethod = false,
     this.isGeometry = false,
     this.isFromBox = false,
-    this.isHubVisible = false,
     this.isKick90Results = false,
+    this.showInsideMiddleOutside = false,
     this.showKickLandscapeHint = false,
     this.isStraightOffset = false,
     this.isVertical90 = false,
+    this.isWall90 = false,
   });
 
   final bool isOffsetMode;
   final bool isStraightOffset;
   final bool isVertical90;
+  final bool isWall90;
   final bool isRollingMode;
   final bool needsDirection;
   final bool showResults;
   final bool isBendingMethod;
   final bool isGeometry;
   final bool isFromBox;
-  final bool isHubVisible;
   final bool isKick90Results;
+  final bool showInsideMiddleOutside;
   final bool showKickLandscapeHint;
+
+  static const _resultTipStyle = TextStyle(
+      color: kLight, fontSize: 16, fontWeight: FontWeight.w700, height: 1.3);
+  static const _pipeGroupTip =
+      'Tap a pipe in the rack strip to see its marks. The picture shows up to '
+      'three pipes at a time. On a larger rack, scroll the strip and tap '
+      'Pipe 4 to see the next group, Pipes 4–6. Pipe 4 follows Pipe 3 in the rack.';
+  static const _expandedRunTip =
+      '$_expandRackViewTip '
+      'Tap H to open the Hub, review saved stages and material totals, '
+      'or add the next section.';
 
   Widget _arrow(int quarterTurns) {
     return RotatedBox(
@@ -10950,18 +12561,7 @@ class _RackInfoBar extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget content;
 
-    if (isHubVisible) {
-      content = const Text(
-        'PROJECT HUB: Review your construction stages. Expand a stage to view its supports and geometry. Tap any measurement to edit.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: kLight,
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
-        ),
-      );
-    } else if (showResults && isKick90Results) {
+    if (showResults && isKick90Results) {
       content = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -10974,6 +12574,15 @@ class _RackInfoBar extends StatelessWidget {
               fontWeight: FontWeight.w700,
               height: 1.3,
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            showInsideMiddleOutside
+                ? 'Tap a pipe in the rack strip to see its marks. The photo dots '
+                    'indicate the inside, middle, or outside of the rack.\n\n$_expandedRunTip'
+                : '$_pipeGroupTip\n\n$_expandedRunTip',
+            textAlign: TextAlign.center,
+            style: _resultTipStyle,
           ),
           if (showKickLandscapeHint) ...[
             const SizedBox(height: 8),
@@ -11003,10 +12612,12 @@ class _RackInfoBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (isVertical90) ...[
-            const Text(
-              'For up/down 90s, pipes with the same size and bender use the same Mark A and Mark C measurements. Mark A locates the 90 using the take-up; Mark C is the cut length.',
+            Text(
+              isWall90
+                  ? 'Start with the inside pipe shown in the preview. Tap each pipe in the rack strip to see its marks and which end to measure from.'
+                  : 'For up/down 90s, pipes with the same size and bender use the same Mark A and Mark C measurements. Mark A locates the 90 using the take-up. Mark C is the cut length.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: kLight, fontSize: 16,
+              style: const TextStyle(color: kLight, fontSize: 16,
                   fontWeight: FontWeight.w700, height: 1.3)),
             const SizedBox(height: 8),
           ],
@@ -11014,8 +12625,8 @@ class _RackInfoBar extends StatelessWidget {
             const Text(
               'These offsets go straight up or down, so pipes with the same size '
               'and bender use the same marks and cut length. Left/right parallel '
-              'offsets shift the marks between pipes.\n\n'
-              'Tap H to review saved results, supports, and material totals after each bend.',
+              'offsets shift the marks between pipes. Tap a pipe in the rack '
+              'strip to see its marks.',
               textAlign: TextAlign.center,
               style: TextStyle(color: kLight, fontSize: 16,
                   fontWeight: FontWeight.w700, height: 1.3),
@@ -11023,20 +12634,26 @@ class _RackInfoBar extends StatelessWidget {
           else if (isFromBox)
             const Text(
               'These 90s come straight out from the wall, so pipes with the same size '
-              'and bender use the same measurements.\n\n'
-              'After each bend, tap H to review your saved results, support locations, '
-              'and running material totals in the Hub.',
+              'and bender use the same measurements. Tap a pipe in the rack '
+              'strip to see its marks.',
               textAlign: TextAlign.center,
               style: TextStyle(color: kLight, fontSize: 16,
                   fontWeight: FontWeight.w700, height: 1.3),
             )
-          else const Text(
-            'Select pipes above to view each mark.',
+          else Text(
+            isVertical90
+                ? 'Tap a pipe in the rack strip to see its marks.'
+                : isOffsetMode
+                    ? _pipeGroupTip
+                    : 'Start with Pipe 1 on the inside of the 90 and work '
+                        'outward in rack order. $_pipeGroupTip',
             textAlign: TextAlign.center,
-            style: TextStyle(
-                color: kLight, fontSize: 16, fontWeight: FontWeight.w700),
+            style: _resultTipStyle,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
+          const Text(_expandedRunTip,
+              textAlign: TextAlign.center, style: _resultTipStyle),
+          const SizedBox(height: 8),
           // ALIGNED LEGEND TABLE
           SizedBox(
             width: 260,
@@ -11196,6 +12813,14 @@ class _RackInfoBar extends StatelessWidget {
           ),
         ],
       );
+    } else if (!showResults && isWall90) {
+      content = const Text(
+        'Measure from the last coupling to the back of the inside 90. Enter the '
+        'drop or tap MAX PIPE. Enter a box or panel height to calculate any '
+        'straight pipe needed after the 90.',
+        textAlign: TextAlign.center,
+        style: _resultTipStyle,
+      );
     } else if (!showResults && isFromBox) {
       content = const Text(
         'Enter vertical Stub and distance from Box Top to Strut. Use TOP if pipe rests on hardware (adds OD) or BOT if hanging (exact mark). Adjust spacing if needed.',
@@ -11220,20 +12845,13 @@ class _RackInfoBar extends StatelessWidget {
       );
     }
 
-    return Container(
-      constraints: const BoxConstraints(minHeight: 40), // Reduced from 50
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-          horizontal: 14, vertical: 4), // Tightened from 6
-      decoration: BoxDecoration(
-        color: isHubVisible ? kBlack : Colors.black.withAlpha(180),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isHubVisible ? kLight : const Color(0xFFC8C8C8),
-          width: 1.5,
-        ),
-      ),
-      child: Center(child: content),
+    return CollapsibleTipsBar(
+      key: ValueKey((isOffsetMode, isRollingMode, needsDirection, showResults,
+          isBendingMethod, isGeometry, isFromBox, isKick90Results,
+          showKickLandscapeHint, isStraightOffset, isVertical90)),
+      horizontalMargin: 0,
+      bottomMargin: 0,
+      child: content,
     );
   }
 }
@@ -11265,13 +12883,28 @@ class _InfoBar extends StatelessWidget {
     const textStyle =
         TextStyle(color: kLight, fontSize: 16, fontWeight: FontWeight.w800);
 
-    final bool measureFromLeft = !measureFromTail;
-
-    // USER RULE:
-    // measureFromLeft (Long Tail) -> Indicator on RIGHT, Arrow RIGHT
-    // !measureFromLeft (Short Tail) -> Indicator on LEFT, Arrow LEFT
+    // The side after the 90 is drawn on the left of the straight pipe.
     final bool showOnLeft =
-        showOnLeftOverride ?? (forceOnLeft || !measureFromLeft);
+        showOnLeftOverride ?? (forceOnLeft || measureFromTail);
+    const instruction = Flexible(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('Measure from this end', style: textStyle),
+      ),
+    );
+    final arrow = Transform.translate(
+      offset: Offset(
+        0,
+        showOnLeft
+            ? measureInstructionLeftArrowYShift
+            : measureInstructionRightArrowYShift,
+      ),
+      child: RotatedBox(
+        quarterTurns: showOnLeft ? 2 : 0,
+        child: const Text('➜',
+            key: ValueKey('rack-measuring-end-arrow'), style: chunkyStyle),
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -11289,28 +12922,181 @@ class _InfoBar extends StatelessWidget {
           mainAxisAlignment:
               showOnLeft ? MainAxisAlignment.start : MainAxisAlignment.end,
           children: [
-            if (showOnLeft) ...[
-              // Arrow points LEFT on the Left side
-              Transform.translate(
-                offset: const Offset(0, measureInstructionLeftArrowYShift),
-                child: const RotatedBox(
-                  quarterTurns: 2,
-                  child: Text("➜", style: chunkyStyle),
-                ),
-              ),
-              const SizedBox(width: measureInstructionArrowGap),
-              const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text('Measure from this end', style: textStyle))),
-            ] else ...[
-              // Arrow points RIGHT on the Right side
-              const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text('Measure from this end', style: textStyle))),
-              const SizedBox(width: measureInstructionArrowGap),
-              Transform.translate(
-                offset: const Offset(0, measureInstructionRightArrowYShift),
-                child: const Text("➜", style: chunkyStyle),
-              ),
-            ],
+            showOnLeft ? arrow : instruction,
+            const SizedBox(width: measureInstructionArrowGap),
+            showOnLeft ? instruction : arrow,
           ],
         ),
+      ),
+    );
+  }
+}
+
+const _expandRackViewTip =
+    'Tap Expand to open the rack view, where you can hold and drag a strut dot '
+    'to move it. Open Strut → Add strut, then tap the run to add a strut.';
+
+class _ExpandRackButton extends StatelessWidget {
+  const _ExpandRackButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return _RackResultButton(
+      key: const ValueKey('rack-result-expand'),
+      label: 'Expand',
+      onTap: onPressed,
+    );
+  }
+}
+
+class _RackResultButton extends StatelessWidget {
+  const _RackResultButton({
+    super.key, required this.label, required this.onTap, this.subtitle,
+  });
+
+  final String label;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+          color: kLight, fontSize: subtitle == null ? 14 : 12,
+          fontWeight: FontWeight.w700),
+    );
+    return _BeveledButton(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: subtitle == null ? 14 : 6),
+        child: subtitle == null ? text : FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              text,
+              Text(subtitle!, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxStartPreview extends StatelessWidget {
+  const _BoxStartPreview({
+    required this.profile,
+    required this.boxToRack,
+    required this.reference,
+    required this.supportDepth,
+    required this.floorMeasurement,
+    required this.riserCuts,
+    required this.markA,
+    required this.markC,
+    required this.sameMarks,
+    this.onOpenHub,
+  });
+
+  final RackBoxStartPainter profile;
+  final double boxToRack;
+  final String? reference;
+  final double? supportDepth;
+  final String? floorMeasurement;
+  final List<double> riserCuts;
+  final String? markA;
+  final String? markC;
+  final bool sameMarks;
+  final VoidCallback? onOpenHub;
+
+  @override
+  Widget build(BuildContext context) {
+    const labelStyle = TextStyle(color: Colors.white, fontSize: 15);
+    final diagram = Semantics(
+      image: true,
+      label: 'Conduit rises from the box on the right, then turns left into the rack.',
+      child: CustomPaint(painter: profile),
+    );
+    final measurements = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Box to ${reference?.toLowerCase() ?? 'rack'} ${RackState.inchFmt(boxToRack)}'
+          '\nOff wall ${RackState.inchFmt(profile.run)}'
+          '${supportDepth == null || supportDepth! <= 0 ? '' : ' (includes ${RackState.inchFmt(supportDepth!)} strut)'}',
+          style: labelStyle,
+        ),
+        for (final (index, support) in profile.verticalSupports.indexed)
+          Text(
+            index == 0
+                ? 'Vertical support ${RackState.inchFmt(support)} from box'
+                : 'Next support ${RackState.inchFmt(support - profile.verticalSupports[index - 1])} from last support',
+            style: labelStyle,
+          ),
+        if (riserCuts.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          for (final (index, cut) in riserCuts.indexed)
+            Text('Pipe ${index + 1} · ${RackState.inchFmt(cut)}'
+                '${cut == RunSegment.stockStickLength ? ' full stick' : ' cut'}',
+                style: labelStyle),
+          Text('Pipe ${riserCuts.length + 1} · 90° bend', style: labelStyle),
+          if (markC != null) Text('Mark C = $markC', style: labelStyle),
+          if (markA != null) Text('Mark A = $markA (stub mark)', style: labelStyle),
+          if (sameMarks)
+            const Text('Same Mark A and Mark C for all conduits.', style: labelStyle),
+          const SizedBox(height: 6),
+        ],
+        if (profile.horizontalSupport != null)
+          Text('Horizontal support ${RackState.inchFmt(profile.horizontalSupport!)} from wall',
+              style: labelStyle),
+        if (floorMeasurement != null) Text(floorMeasurement!, style: labelStyle),
+      ],
+    );
+    return Container(
+      key: const ValueKey('rack-starting-point-picture'),
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF16181B),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('90 Up from Box',
+                    style: TextStyle(color: kLight, fontWeight: FontWeight.w800)),
+              ),
+              if (onOpenHub != null)
+                _RackResultButton(
+                  label: 'Open Hub',
+                  onTap: onOpenHub!,
+                ),
+            ],
+          ),
+          LayoutBuilder(builder: (context, constraints) {
+            if (profile.rise <= profile.run * 2 || constraints.maxWidth < 255) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [SizedBox(height: 174, child: diagram), measurements],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(flex: 3, child: measurements),
+                Expanded(flex: 2,
+                    child: SizedBox(height: 285, child: diagram)),
+              ],
+            );
+          }),
+        ],
       ),
     );
   }
@@ -11318,122 +13104,88 @@ class _InfoBar extends StatelessWidget {
 
 class _CornerDiagram extends StatelessWidget {
   const _CornerDiagram({
-    super.key,
-    required this.segmentIndex,
+    required this.incoming,
+    required this.outgoing,
     required this.inOffset,
     required this.outOffset,
-    required this.isLeftTurn,
+    required this.plannedOut,
+    required this.turnsDown,
   });
 
-  final int segmentIndex;
+  final String incoming;
+  final String? outgoing;
   final double? inOffset;
   final double? outOffset;
-  final bool isLeftTurn;
+  final bool plannedOut;
+  final bool turnsDown;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final double w = constraints.maxWidth;
-      const double h = 140.0;
-
-      const double cornerXFactor = 0.25;
-      final double cornerYFactor = isLeftTurn ? 0.30 : 0.70;
-      final Offset corner = Offset(w * cornerXFactor, h * cornerYFactor);
-
-      const double hLen = 120.0;
-      const double vLen = 80.0;
-
-      return Container(
-        height: h,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Stack(
-          children: [
-            CustomPaint(
-              size: Size(w, h),
-              painter: _CornerPainter(isLeftTurn: isLeftTurn),
-            ),
-
-            // IN Group (Horizontal) - Centered on arrow
-            Positioned(
-              left: corner.dx + (hLen / 2) - 25,
-              top: isLeftTurn ? corner.dy - 40 : corner.dy + 16,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (inOffset != null) _BlueprintInput(
-                    value: RackState.inchFmt(inOffset!).replaceAll('"', ''),
-                    onTap: () {},
-                  ),
-                  const SizedBox(width: 8),
-                  const Text('IN',
-                      style: TextStyle(
-                          color: kLight,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900)),
-                ],
-              ),
-            ),
-
-            // OUT Group (Vertical) - Centered on leg
-            Positioned(
-              left: corner.dx - 70, // Nudged right
-              top: isLeftTurn
-                  ? corner.dy + (vLen / 2) - 24
-                  : corner.dy - (vLen / 2) - 24, // Better vertical centering
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const Text('OUT',
-                      style: TextStyle(
-                          color: kLight,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 8), // More space below word OUT
-                  if (outOffset != null) _BlueprintInput(
-                    value: RackState.inchFmt(outOffset!).replaceAll('"', ''),
-                    onTap: () {},
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    });
-  }
-}
-
-class _BlueprintInput extends StatelessWidget {
-  const _BlueprintInput({required this.value, required this.onTap});
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Text(
-          '$value"',
-          style: const TextStyle(
-            color: kLight,
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-            shadows: [Shadow(color: Colors.black, blurRadius: 4)],
-          ),
-        ),
+    const height = 126.0;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white10),
       ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        final painter = _CornerPainter(
+          turnsDown: turnsDown,
+          hasInSupport: inOffset != null,
+          hasOutSupport: outOffset != null,
+          plannedOut: plannedOut,
+        );
+        final corner = painter.corner(size);
+        final inletSupport = painter.inSupport(size);
+        final outletSupport = painter.outSupport(size);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(painter: painter),
+            Positioned(
+              left: inletSupport.dx + 8,
+              right: 8,
+              top: corner.dy + (turnsDown ? -25 : 7),
+              child: _label('IN  $incoming'),
+            ),
+            if (outgoing != null)
+              Positioned(
+                left: 4,
+                width: corner.dx - 10,
+                top: (corner.dy + outletSupport.dy) / 2 - 14,
+                child: _label('OUT\n$outgoing'),
+              ),
+            if (inOffset != null)
+              Positioned(
+                left: inletSupport.dx - 52,
+                width: 104,
+                top: corner.dy + (turnsDown ? 11 : -27),
+                child: _label('Strut ${RackState.inchFmt(inOffset!)}',
+                    color: kGreen),
+              ),
+            if (outOffset != null)
+              Positioned(
+                left: corner.dx + 13,
+                top: outletSupport.dy - 8,
+                child: _label(
+                    '${plannedOut ? 'Planned strut' : 'Strut'} ${RackState.inchFmt(outOffset!)}',
+                    color: kGreen),
+              ),
+          ],
+        );
+      }),
     );
   }
+
+  Widget _label(String text, {Color color = kLight}) => Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800),
+      );
 }
+
 
 class _MiniArrowIndicator extends StatelessWidget {
   const _MiniArrowIndicator({required this.isLeft});
@@ -11479,109 +13231,94 @@ class _MiniArrowIndicator extends StatelessWidget {
 }
 
 class _CornerPainter extends CustomPainter {
-  _CornerPainter({required this.isLeftTurn});
-  final bool isLeftTurn;
+  const _CornerPainter({
+    required this.turnsDown,
+    required this.hasInSupport,
+    required this.hasOutSupport,
+    required this.plannedOut,
+  });
+
+  final bool turnsDown;
+  final bool hasInSupport;
+  final bool hasOutSupport;
+  final bool plannedOut;
+
+  double get outDirection => turnsDown ? 1 : -1;
+
+  Offset corner(Size size) =>
+      Offset(size.width * .24, turnsDown ? 34 : size.height - 34);
+  Offset inSupport(Size size) => Offset(size.width * .62, corner(size).dy);
+  Offset outSupport(Size size) =>
+      Offset(corner(size).dx, turnsDown ? size.height - 18 : 18);
 
   @override
   void paint(Canvas canvas, Size size) {
-    const double cornerXFactor = 0.25;
-    final double cornerYFactor = isLeftTurn ? 0.30 : 0.70;
-    const double hLen = 120.0;
-    const double vLen = 80.0;
-    const double tickGap = 5.0;
-    const double tickLen = 14.0;
-
-    final Offset corner =
-        Offset(size.width * cornerXFactor, size.height * cornerYFactor);
-
+    final elbow = corner(size);
+    final outletSupport = outSupport(size);
+    final endY = plannedOut
+        ? outletSupport.dy - 21 * outDirection
+        : turnsDown ? size.height - 7 : 7.0;
     final pipePaint = Paint()
-      ..color = Colors.white.withAlpha(120) // Solid contrast
+      ..color = Colors.white54
       ..strokeWidth = 3.5
       ..style = PaintingStyle.stroke;
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - 12, elbow.dy)
+        ..lineTo(elbow.dx, elbow.dy)
+        ..lineTo(elbow.dx, endY),
+      pipePaint,
+    );
 
     final arrowPaint = Paint()
       ..color = kGreen
-      ..strokeWidth = 3.5 // Bolder green arrows
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 3.5;
+    _drawArrow(canvas, Offset(size.width - 16, elbow.dy), elbow, arrowPaint);
+    _drawArrow(canvas, elbow, Offset(elbow.dx, endY), arrowPaint);
 
-    final tickPaint = Paint()
-      ..color = Colors.white // Solid white ticks
-      ..strokeWidth = 2.0 // Bolder white ticks
-      ..style = PaintingStyle.stroke;
-
-    // Draw Pipe (The conduit)
-    final path = Path();
-    path.moveTo(size.width * 0.95, corner.dy);
-    path.lineTo(corner.dx, corner.dy);
-    if (!isLeftTurn) {
-      path.lineTo(corner.dx, size.height * 0.05);
-    } else {
-      path.lineTo(corner.dx, size.height * 0.95);
+    final strutPaint = Paint()
+      ..color = const Color(0xFF6BE5A7)
+      ..strokeWidth = 3;
+    if (hasInSupport) {
+      final point = inSupport(size);
+      canvas.drawLine(
+          point - const Offset(0, 10), point + const Offset(0, 10), strutPaint);
     }
-    canvas.drawPath(path, pipePaint);
-
-    if (!isLeftTurn) {
-      // RIGHT TURN (Bottom-Left Corner)
-      // Horizontal Arrow: From right, point LEFT into corner
-      _drawArrow(canvas, corner + Offset(hLen, 0), const Offset(-1, 0), hLen,
-          arrowPaint);
-      // Vertical Arrow: From corner, point UP
-      _drawArrow(canvas, corner, const Offset(0, -1), vLen, arrowPaint);
-
-      // Ticks (Outside of the L-shape)
-      // Corner Ticks
-      canvas.drawLine(Offset(corner.dx, corner.dy + tickGap),
-          Offset(corner.dx, corner.dy + tickGap + tickLen), tickPaint);
-      canvas.drawLine(Offset(corner.dx - tickGap, corner.dy),
-          Offset(corner.dx - tickGap - tickLen, corner.dy), tickPaint);
-
-      // End Ticks
-      canvas.drawLine(Offset(corner.dx + hLen, corner.dy + tickGap),
-          Offset(corner.dx + hLen, corner.dy + tickGap + tickLen), tickPaint);
-      canvas.drawLine(Offset(corner.dx - tickGap, corner.dy - vLen),
-          Offset(corner.dx - tickGap - tickLen, corner.dy - vLen), tickPaint);
-    } else {
-      // LEFT TURN (Top-Left Corner)
-      // Horizontal Arrow: From right, point LEFT into corner
-      _drawArrow(canvas, corner + Offset(hLen, 0), const Offset(-1, 0), hLen,
-          arrowPaint);
-      // Vertical Arrow: From corner, point DOWN
-      _drawArrow(canvas, corner, const Offset(0, 1), vLen, arrowPaint);
-
-      // Ticks (Outside of the L-shape)
-      // Corner Ticks
-      canvas.drawLine(Offset(corner.dx, corner.dy - tickGap),
-          Offset(corner.dx, corner.dy - tickGap - tickLen), tickPaint);
-      canvas.drawLine(Offset(corner.dx - tickGap, corner.dy),
-          Offset(corner.dx - tickGap - tickLen, corner.dy), tickPaint);
-
-      // End Ticks
-      canvas.drawLine(Offset(corner.dx + hLen, corner.dy - tickGap),
-          Offset(corner.dx + hLen, corner.dy - tickGap - tickLen), tickPaint);
-      canvas.drawLine(Offset(corner.dx - tickGap, corner.dy + vLen),
-          Offset(corner.dx - tickGap - tickLen, corner.dy + vLen), tickPaint);
+    if (hasOutSupport) {
+      if (plannedOut) {
+        final guide = Paint()
+          ..color = Colors.white54
+          ..strokeWidth = 1.5;
+        for (final gap in [4.0, 12.0]) {
+          final start = Offset(elbow.dx, endY + gap * outDirection);
+          canvas.drawLine(start, start + Offset(0, 4 * outDirection), guide);
+        }
+      }
+      canvas.drawLine(
+          outletSupport - const Offset(10, 0),
+          outletSupport + const Offset(10, 0), strutPaint);
     }
   }
 
-  void _drawArrow(
-      Canvas canvas, Offset start, Offset dir, double length, Paint paint) {
-    final Offset end = start + Offset(dir.dx * length, dir.dy * length);
-    canvas.drawLine(start, end, paint);
-    const double headSize = 10;
-    final Path head = Path();
-    if (dir.dx != 0) {
-      head.moveTo(end.dx, end.dy);
-      head.lineTo(end.dx - dir.dx * headSize, end.dy - headSize / 1.8);
-      head.lineTo(end.dx - dir.dx * headSize, end.dy + headSize / 1.8);
-    } else {
-      head.moveTo(end.dx, end.dy);
-      head.lineTo(end.dx - headSize / 1.8, end.dy - dir.dy * headSize);
-      head.lineTo(end.dx + headSize / 1.8, end.dy - dir.dy * headSize);
-    }
-    head.close();
-    canvas.drawPath(head, paint..style = PaintingStyle.fill);
+  void _drawArrow(Canvas canvas, Offset start, Offset end, Paint paint) {
+    final direction = (end - start) / (end - start).distance;
+    final base = end - direction * 8;
+    final wing = Offset(-direction.dy, direction.dx) * 4.5;
+    canvas.drawLine(start, base, paint);
+    canvas.drawPath(
+      Path()
+        ..moveTo(end.dx, end.dy)
+        ..lineTo((base + wing).dx, (base + wing).dy)
+        ..lineTo((base - wing).dx, (base - wing).dy)
+        ..close(),
+      paint,
+    );
   }
 
   @override
-  bool shouldRepaint(CustomPainter oldDelegate) => true;
+  bool shouldRepaint(_CornerPainter oldDelegate) =>
+      turnsDown != oldDelegate.turnsDown ||
+      hasInSupport != oldDelegate.hasInSupport ||
+      hasOutSupport != oldDelegate.hasOutSupport ||
+      plannedOut != oldDelegate.plannedOut;
 }

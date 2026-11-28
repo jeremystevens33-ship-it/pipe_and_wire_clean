@@ -29,6 +29,8 @@ class MotorCalculationsCodeScreen extends StatelessWidget {
             'For a continuous-duty motor over 1 hp: maximum 125% of nameplate current if marked service factor is at least 1.15 OR marked temperature rise is 40°C or less. Otherwise, maximum 115%. See 430.32(A)(1).',
             'Example: nameplate 18A and service factor 1.15 → 22.5A maximum overload trip/rating. Without either qualifying marking → 20.7A.',
             'Follow the overload manufacturer’s selection and dial instructions; a dial marked in motor amps may already include the trip factor. Do not automatically set that dial to 125% of nameplate amps.',
+            'At 1 hp or less, a separate overload device for an automatically started motor follows 430.32(A)(1) through 430.32(B)(1). Permanently installed, nonautomatically started motors follow the applicable provisions in (A) or (B) through 430.32(D)(1). Select that setup before using the nameplate percentage calculation.',
+            'Built-in thermal, electronic, integral or impedance protection follows its applicable 430.32 provisions and motor markings/listing; a separate overload dial setting is not automatically needed. Nonpermanent, manually started motors require the conditions in 430.32(D)(2), rather than an assumed separate-device calculation.',
           ],
         ),
         CodeExpandSection(
@@ -51,7 +53,7 @@ class MotorCalculationsCodeScreen extends StatelessWidget {
       codeRefs: [
         '2023 NEC 430.6(A)(1), (2); Tables 430.247–430.250 — Current basis',
         '430.22(A); 110.14(C); 310.15 — Conductors and ampacity checks',
-        '430.32(A)(1), (C); 110.3(B) — Overloads and installation instructions',
+        '430.32(A)(1), (B), (C), (D); 110.3(B) — Overloads and installation instructions',
         'Table 430.52(C)(1); 430.52(C)(1)(a), (b) — Branch protective devices',
         '240.4(G); 240.6(A) — Motor conductor protection and standard ratings',
       ],

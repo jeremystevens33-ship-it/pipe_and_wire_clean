@@ -90,7 +90,9 @@ class _RackChangeEditorState extends State<RackChangeEditor> {
         problem = 'These pipe sizes need more space.';
       }
     }
-    final length = strut.isEmpty ? width + 3.25 : RackState.parseInches(strut);
+    final length = strut.isEmpty
+        ? RackState.suggestedStrutLength(width)
+        : RackState.parseInches(strut);
     if (!length.isFinite || length < width) problem = 'Strut length must fit the pipe width.';
     if (problem != null) { setState(() => error = problem); return; }
     widget.onApply(RackChange(chosen.map((i) => sources[i]).toList(),
@@ -122,7 +124,8 @@ class _RackChangeEditorState extends State<RackChangeEditor> {
       const Text('Tap a pipe to remove or restore it.', style: TextStyle(color: Colors.white70)),
       const SizedBox(height: 8),
       _dimension('Edge to Edge Distance of Pipes', RackState.inchFmt(width)),
-      _dimension('Suggested Strut Length', strut.isEmpty ? RackState.inchFmt(width + 3.25) : strut,
+      _dimension('Suggested Strut Length', strut.isEmpty
+          ? RackState.inchFmt(RackState.suggestedStrutLength(width)) : strut,
         onTap: () => setState(() { editing = 'strut'; clearInput = true; })),
       const SizedBox(height: 8),
       button(details ? 'Pipe Sizes / Spacing ▴' : 'Pipe Sizes / Spacing ▾',
@@ -236,7 +239,7 @@ class _RackSplitEditorState extends State<RackSplitEditor> {
       Text(
       '${group == 1 ? "Branch" : "Continuing rack"}\n'
       'Edge to Edge Distance of Pipes: ${RackState.inchFmt(width)}\n'
-      'Suggested Strut Length: ${RackState.inchFmt(width + 3.25)}',
+      'Suggested Strut Length: ${RackState.inchFmt(RackState.suggestedStrutLength(width))}',
       textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
     ]));
   }

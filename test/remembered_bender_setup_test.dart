@@ -1,0 +1,224 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pipe_and_wire_clean/bending_data.dart' as b;
+import 'package:pipe_and_wire_clean/remembered_bender_setup.dart';
+import 'package:pipe_and_wire_clean/kick_90.dart';
+import 'package:pipe_and_wire_clean/back_to_back_90_2.dart';
+import 'package:pipe_and_wire_clean/offset_starting_point_screen.dart';
+import 'package:pipe_and_wire_clean/saddle_bend_screen.dart';
+import 'package:pipe_and_wire_clean/bender_starting_point_screen.dart';
+import 'package:pipe_and_wire_clean/segmented_90_plus_radius_screen.dart';
+import 'package:pipe_and_wire_clean/rack_builder_11.dart';
+import 'package:pipe_and_wire_clean/rack_state.dart';
+
+void main() {
+  final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
+    conduitSize: '2.0', conduitType: b.ConduitType.rigid).single;
+
+  setUp(() async {
+    await RememberedBenderSetup.load();
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('identity survives a fresh preferences instance without copying catalog numbers', () async {
+    await RememberedBenderSetup.remember(model);
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(RememberedBenderSetup.storageKey)!;
+    expect(raw, isNot(contains('deduct')));
+    expect(raw, isNot(contains('clr')));
+    SharedPreferences.setMockInitialValues({RememberedBenderSetup.storageKey: raw});
+    final restored = await RememberedBenderSetup.load();
+    expect(restored, same(model));
+    expect(restored!.conduitType, b.ConduitType.rigid);
+  });
+
+  test('latest change wins and unsupported sizes, materials and deleted customs do not restore', () async {
+    final hydraulic = b.matchingBenderModels(brand: b.greenlee881CtOneShotBrand,
+      conduitSize: '4.0', conduitType: b.ConduitType.emt).single;
+    await Future.wait([RememberedBenderSetup.remember(model), RememberedBenderSetup.remember(hydraulic)]);
+    expect((await RememberedBenderSetup.load())!.brand, b.greenlee881CtOneShotBrand);
+    expect(RememberedBenderSetup.resolve(brand: hydraulic.brand, size: '1.0', type: b.ConduitType.emt), isNull);
+    expect(RememberedBenderSetup.resolve(brand: model.brand, size: '2.0', type: b.ConduitType.pvc), isNull);
+    final custom = b.Bender(brand: 'My shoe', model: 'Shop A', conduitSize: '1.0',
+      conduitType: b.ConduitType.emt, deduct: 8, gain: 4, clr: 5);
+    await RememberedBenderSetup.remember(custom);
+    expect(await RememberedBenderSetup.load(), isNull);
+    expect(await RememberedBenderSetup.load(custom: [custom]), same(custom));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(RememberedBenderSetup.storageKey, '{broken');
+    expect(await RememberedBenderSetup.load(), isNull);
+  });
+
+  for (final screen in <Widget>[
+    const Kick90Screen(), const BackToBack90ScreenV2(), const OffsetStartingPointScreen(),
+    const SaddleBendScreen(), const BenderStartingPointScreen(), const Segmented90PlusRadiusScreen(),
+  ]) {
+    testWidgets('${screen.runtimeType} prefills remembered setup and offers Change Bender', (tester) async {
+      await tester.runAsync(() => RememberedBenderSetup.remember(model));
+      await tester.pumpWidget(MaterialApp(home: screen));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final stored = await tester.runAsync(() => RememberedBenderSetup.load());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final dynamic state = tester.state(find.byType(screen.runtimeType));
+      expect(find.byType(CurrentBenderSetup), findsOneWidget,
+        reason: 'stored=${stored?.brand}, last=${state.lastBenderBrand}, revision=${state.setupRevision}');
+      final summary = tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup));
+      expect(summary.bender.brand, model.brand);
+      expect(summary.bender.conduitSize, '2.0');
+      expect(summary.bender.conduitType, b.ConduitType.rigid);
+      expect(summary.bender.deduct, model.deduct);
+      expect(find.text('Change Bender'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('changing size/material retains only a supported bender and persists the new selection', (tester) async {
+    await tester.runAsync(() => RememberedBenderSetup.remember(model));
+    await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    final emt = find.text('EMT').first;
+    await tester.ensureVisible(emt);
+    await tester.tap(emt);
+    await tester.pump();
+    var summary = tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup));
+    expect(summary.bender.brand, model.brand);
+    expect(summary.bender.conduitType, b.ConduitType.emt);
+    final change = find.text('Change Bender');
+    await tester.ensureVisible(change);
+    await tester.tap(change);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final choice = find.text(b.greenlee555CxDxComboBrand);
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    summary = tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup));
+    expect(summary.bender.brand, b.greenlee555CxDxComboBrand);
+    await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    expect(tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup)).bender.brand,
+      b.greenlee555CxDxComboBrand);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('new Rack Builder prefills material/default size and keeps pipe count manual', (tester) async {
+    await tester.runAsync(() => RememberedBenderSetup.remember(model));
+    final rack = RackState();
+    addTearDown(rack.dispose);
+    await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
+      value: rack, child: const RackBuilderScreen())));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    final dynamic state = tester.state(find.byType(RackBuilderScreen));
+    expect(state.rackDefaultPipeSizeCtl.text, '2"');
+    expect(state.rackPipeCountCtl.text, isEmpty);
+    expect(state.lastBenderBrand, model.brand);
+    expect(rack.allConduits.first.conduitType.name, 'grc');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('unsupported size clears the remembered hydraulic bender data', (tester) async {
+    final hydraulic = b.matchingBenderModels(brand: b.greenlee881CtOneShotBrand,
+      conduitSize: '4.0', conduitType: b.ConduitType.emt).single;
+    await tester.runAsync(() => RememberedBenderSetup.remember(hydraulic));
+    await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('4"').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('1"').last);
+    await tester.pump();
+    final dynamic state = tester.state(find.byType(Kick90Screen));
+    expect(state.currentBenderSetup, isNull);
+    expect(state.takeUpCtrl.text, isEmpty);
+    expect(state.radiusCtrl.text, isEmpty);
+    expect(find.text('Select Bender Brand'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Start New Bend clears measurements and keeps the same setup', (tester) async {
+    await tester.runAsync(() => RememberedBenderSetup.remember(model));
+    await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final dynamic state = tester.state(find.byType(Kick90Screen));
+    expect(state.currentBenderSetup, isNotNull);
+    state.stubCtrl.text = '60';
+    state.kickCtrl.text = '12';
+    state.angleCtrl.text = '30';
+    state.legCtrl.text = '60';
+    await tester.pump();
+    state.calculate();
+    await tester.pump();
+    expect(state.markAOut, isNotEmpty);
+    final restart = find.text('Start New Bend');
+    await tester.scrollUntilVisible(restart, 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(restart);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(restart);
+    await tester.pump();
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    expect(state.stubCtrl.text, isEmpty);
+    expect(state.kickCtrl.text, isEmpty);
+    expect(state.currentBenderSetup.brand, model.brand);
+    expect(state.currentBenderSetup.conduitType, b.ConduitType.rigid);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Hub edit retains frozen benders and does not rewrite the new-work preference', (tester) async {
+    await tester.runAsync(() => RememberedBenderSetup.remember(model));
+    final rack = RackState();
+    addTearDown(rack.dispose);
+    rack.setPipeProgressionOffsets([0], sizes: ['1"']);
+    rack.assignBenderToSize(b.matchingBenderModels(brand: b.greenlee555CxDxSingleBrand,
+      conduitSize: '1.0', conduitType: b.ConduitType.emt).single);
+    rack.setStubLength(60);
+    rack.setLegLength(40);
+    final saved = rack.captureResult({'view': 'parallel90', 'style': 'Parallel',
+      'kickDirection': 'right', 'kickVertical': 'up', 'spacingMode': 'Center to center',
+      'enteredSpacing': '2"'});
+    final before = jsonEncode(saved.toJson());
+    await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider(
+      create: (_) => RackState.fromSavedResult(saved),
+      child: RackBuilderScreen(editingResult: saved, editingStepNumber: 1))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(jsonEncode(saved.toJson()), before);
+    expect((await tester.runAsync(() => RememberedBenderSetup.load()))!.brand, model.brand);
+    final dynamic state = tester.state(find.byType(RackBuilderScreen));
+    expect(state.rack.allConduits.first.benderBrand, b.greenlee555CxDxSingleBrand);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}

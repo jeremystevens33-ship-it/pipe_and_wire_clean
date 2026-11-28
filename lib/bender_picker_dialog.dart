@@ -59,8 +59,9 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                        Wrap(
+                      spacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
                         Text(
                           name,
@@ -72,12 +73,13 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
                           ),
                         ),
                         if (name == 'SAVED BENDERS') ...[
-                          const SizedBox(width: 10),
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 2),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
                             child: Text(
-                              '(Long press to edit or delete)',
-                              style: TextStyle(
+                              widget.onDelete == null
+                                  ? '(Long press to edit)'
+                                  : '(Long press to edit or delete)',
+                              style: const TextStyle(
                                 color: Colors.white60,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -115,6 +117,17 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
                     child: _BeveledButton(
                       active: selected,
                       onTap: () {
+                        if (type == 'setup_info') {
+                          showDialog<void>(context: context, builder: (context) => AlertDialog(
+                            backgroundColor: const Color(0xFF212121),
+                            title: Text(name, style: const TextStyle(color: Colors.white)),
+                            content: SingleChildScrollView(child: Text(brandData['details']!,
+                              style: const TextStyle(color: Colors.white, fontSize: 16))),
+                            actions: [TextButton(onPressed: () => Navigator.pop(context),
+                              child: const Text('CLOSE'))],
+                          ));
+                          return;
+                        }
                         Navigator.of(context).pop();
                         widget.onSelected(name);
                       },
@@ -127,14 +140,14 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
                         alignment: Alignment.centerLeft,
                         child: Padding(
                           padding: const EdgeInsets.only(left: 14),
-                          child: Text(
-                            name,
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(
+                            brandData['label'] ?? name,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
-                          ),
+                          )),
                         ),
                       ),
                     ),
@@ -194,7 +207,7 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
             },
             child: const Text('EDIT', style: TextStyle(color: Colors.blue)),
           ),
-          TextButton(
+          if (widget.onDelete != null) TextButton(
             onPressed: () {
               Navigator.pop(context); // Close choice dialog
               setState(() {

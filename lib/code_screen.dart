@@ -22,6 +22,9 @@ import 'code_sections/panelboards_overcurrent_code_screen.dart';
 import 'code_sections/continuous_load_code_screen.dart';
 import 'code_sections/branch_circuit_load_basics_code_screen.dart';
 import 'code_sections/motor_calculations_code_screen.dart';
+import 'code_sections/load_calculation_code_screen.dart';
+import 'code_sections/service_neutral_sizing_code_screen.dart';
+
 /// --------------------
 /// FONT SCALE CONTROL
 /// --------------------
@@ -39,7 +42,16 @@ const Color kPanelOuter = Color(0xFF0B0B0D);
 const Color kPanelInner = Color(0xFF121214);
 const Color kRowBg = Color(0xFF17171A);
 
-enum CodeCategory { conductors, raceways, boxes, equipment, grounding, loads, voltage, motors }
+enum CodeCategory {
+  conductors,
+  raceways,
+  boxes,
+  equipment,
+  grounding,
+  loads,
+  voltage,
+  motors
+}
 
 class CodeScreen extends StatefulWidget {
   final CodeCategory? initialCategory;
@@ -65,14 +77,30 @@ class _CodeScreenState extends State<CodeScreen> {
     if (widget.initialCategory != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         switch (widget.initialCategory!) {
-          case CodeCategory.conductors: _conductorsCtrl.expand(); break;
-          case CodeCategory.raceways: _racewaysCtrl.expand(); break;
-          case CodeCategory.boxes: _boxesCtrl.expand(); break;
-          case CodeCategory.equipment: _equipmentCtrl.expand(); break;
-          case CodeCategory.grounding: _groundingCtrl.expand(); break;
-          case CodeCategory.loads: _loadsCtrl.expand(); break;
-          case CodeCategory.voltage: _voltageCtrl.expand(); break;
-          case CodeCategory.motors: _motorsCtrl.expand(); break;
+          case CodeCategory.conductors:
+            _conductorsCtrl.expand();
+            break;
+          case CodeCategory.raceways:
+            _racewaysCtrl.expand();
+            break;
+          case CodeCategory.boxes:
+            _boxesCtrl.expand();
+            break;
+          case CodeCategory.equipment:
+            _equipmentCtrl.expand();
+            break;
+          case CodeCategory.grounding:
+            _groundingCtrl.expand();
+            break;
+          case CodeCategory.loads:
+            _loadsCtrl.expand();
+            break;
+          case CodeCategory.voltage:
+            _voltageCtrl.expand();
+            break;
+          case CodeCategory.motors:
+            _motorsCtrl.expand();
+            break;
         }
       });
     }
@@ -137,7 +165,6 @@ class _CodeScreenState extends State<CodeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _racewaysCtrl,
                 onOpened: () => _openOnly(_racewaysCtrl),
@@ -147,7 +174,7 @@ class _CodeScreenState extends State<CodeScreen> {
                   _TopicRow(
                     title: 'Conduit & Tubing Fill (40% rule)',
                     codeHint: 'Ch. 9',
-                    onTap: () => _go( ConduitFillCodeScreen()),
+                    onTap: () => _go(ConduitFillCodeScreen()),
                   ),
                   _TopicRow(
                     title: 'Strapping & Support Requirements',
@@ -172,7 +199,6 @@ class _CodeScreenState extends State<CodeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _boxesCtrl,
                 onOpened: () => _openOnly(_boxesCtrl),
@@ -182,7 +208,7 @@ class _CodeScreenState extends State<CodeScreen> {
                   _TopicRow(
                     title: 'Box fill',
                     codeHint: '314.16',
-                    onTap: () => _go( BoxFillBasicsCodeScreen()),
+                    onTap: () => _go(BoxFillBasicsCodeScreen()),
                   ),
                   _TopicRow(
                     title: 'Junction / Pull Box Sizing #4 AWG and up',
@@ -197,7 +223,6 @@ class _CodeScreenState extends State<CodeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _equipmentCtrl,
                 onOpened: () => _openOnly(_equipmentCtrl),
@@ -212,7 +237,6 @@ class _CodeScreenState extends State<CodeScreen> {
                   _TopicRow(
                     title: 'Disconnect Requirements',
                     codeHint: '110.25 / 110.26',
-
                     onTap: () => _go(const DisconnectRequirementsCodeScreen()),
                   ),
                   _TopicRow(
@@ -223,18 +247,17 @@ class _CodeScreenState extends State<CodeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _groundingCtrl,
                 onOpened: () => _openOnly(_groundingCtrl),
                 title: 'Grounding & Bonding',
                 subtitle: 'EGC, GEC, bonding, electrodes',
                 children: [
-
                   _TopicRow(
                     title: 'Grounding & Bonding Quick Reference',
                     codeHint: '2023 NEC / Article 250',
-                    onTap: () => _go(const GroundingBondingQuickSheetCodeScreen()),
+                    onTap: () =>
+                        _go(const GroundingBondingQuickSheetCodeScreen()),
                   ),
                   _TopicRow(
                     title: 'Neutral-Ground Bond Location',
@@ -244,7 +267,8 @@ class _CodeScreenState extends State<CodeScreen> {
                   _TopicRow(
                     title: 'Grounding Electrode Conductor (GEC)',
                     codeHint: '250.66',
-                    onTap: () => _go(const GroundingElectrodeConductorCodeScreen()),
+                    onTap: () =>
+                        _go(const GroundingElectrodeConductorCodeScreen()),
                   ),
                   _TopicRow(
                     title: 'Equipment Bonding & EGC',
@@ -254,7 +278,8 @@ class _CodeScreenState extends State<CodeScreen> {
                   _TopicRow(
                     title: 'Sizing',
                     codeHint: '250.122 / 250.66',
-                    onTap: () => _go(const GroundingConductorSizingCodeScreen()),
+                    onTap: () =>
+                        _go(const GroundingConductorSizingCodeScreen()),
                   ),
                 ],
               ),
@@ -275,10 +300,19 @@ class _CodeScreenState extends State<CodeScreen> {
                     codeHint: '210',
                     onTap: () => _go(const BranchCircuitLoadBasicsCodeScreen()),
                   ),
+                  _TopicRow(
+                    title: 'Dwelling Load Calculations',
+                    codeHint: '220 — Standard / optional methods',
+                    onTap: () => _go(const LoadCalculationCodeScreen()),
+                  ),
+                  _TopicRow(
+                    title: 'Service & Neutral Sizing',
+                    codeHint: '220.61 / 230 / 250 / 310.12',
+                    onTap: () => _go(const ServiceNeutralSizingCodeScreen()),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _voltageCtrl,
                 onOpened: () => _openOnly(_voltageCtrl),
@@ -293,7 +327,6 @@ class _CodeScreenState extends State<CodeScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-
               _CategoryTile(
                 controller: _motorsCtrl,
                 onOpened: () => _openOnly(_motorsCtrl),
@@ -378,7 +411,7 @@ class _CategoryTile extends StatelessWidget {
               if (open) onOpened();
             },
             tilePadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
             collapsedIconColor: Colors.white70,
             iconColor: kPWRed,
@@ -518,8 +551,7 @@ class _TopicRow extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.chevron_right,
-                            color: Colors.white54),
+                        const Icon(Icons.chevron_right, color: Colors.white54),
                       ],
                     ),
                   ),

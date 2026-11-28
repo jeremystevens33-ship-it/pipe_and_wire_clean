@@ -4,9 +4,35 @@ import AVFoundation
 import Speech
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate {
   private var jobSpeech: JobSpeechBridge?
   private var shareChannel: FlutterMethodChannel?
+  private var fileImport: FlutterResult?
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    fileImport?(nil)
+    fileImport = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard let reply = fileImport else { return }
+    fileImport = nil
+    guard let url = urls.first else { reply(nil); return }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let handle = try FileHandle(forReadingFrom: url)
+      defer { handle.closeFile() }
+      let bytes = handle.readData(ofLength: 1024 * 1024 + 1)
+      guard bytes.count <= 1024 * 1024, let text = String(data: bytes, encoding: .utf8) else {
+        reply(FlutterError(code: "file", message: "Choose a UTF-8 Pipe & Wire file smaller than 1 MB.", details: nil))
+        return
+      }
+      reply(text)
+    } catch {
+      reply(FlutterError(code: "file", message: "Could not read this file. Save it to Files and try again.", details: nil))
+    }
+  }
 
   override func application(
     _ application: UIApplication,
@@ -18,8 +44,22 @@ import Speech
       jobSpeech = JobSpeechBridge(messenger: controller.binaryMessenger)
       let channel = FlutterMethodChannel(name: "pipe_and_wire/share", binaryMessenger: controller.binaryMessenger)
       shareChannel = channel
-      channel.setMethodCallHandler { [weak controller] call, reply in
-        guard call.method == "shareText" else {
+      channel.setMethodCallHandler { [weak self, weak controller] call, reply in
+        if call.method == "openFile" {
+          guard let self = self, let controller = controller,
+                controller.view.window != nil, controller.presentedViewController == nil,
+                self.fileImport == nil else {
+            reply(FlutterError(code: "busy", message: "Close the current menu before choosing a file.", details: nil))
+            return
+          }
+          self.fileImport = reply
+          let picker = UIDocumentPickerViewController(documentTypes: ["public.data"], in: .import)
+          picker.delegate = self
+          picker.allowsMultipleSelection = false
+          controller.present(picker, animated: true)
+          return
+        }
+        guard call.method == "shareText" || call.method == "shareFile" else {
           reply(FlutterMethodNotImplemented)
           return
         }
@@ -33,7 +73,25 @@ import Speech
           reply(FlutterError(code: "busy", message: "Close the current menu and try sharing again.", details: nil))
           return
         }
-        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        var items: [Any] = [text]
+        var sharedFile: URL?
+        if call.method == "shareFile" {
+          guard let filename = arguments["filename"] as? String,
+                filename.range(of: "^[A-Za-z0-9_.-]{1,100}\\.pw$", options: .regularExpression) != nil,
+                text.utf8.count <= 1024 * 1024 else {
+            reply(FlutterError(code: "file", message: "Invalid Pipe & Wire file.", details: nil))
+            return
+          }
+          let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+          do { try text.write(to: url, atomically: true, encoding: .utf8) }
+          catch {
+            reply(FlutterError(code: "file", message: "Could not prepare the file.", details: nil))
+            return
+          }
+          sharedFile = url
+          items = [url]
+        }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let popover = sheet.popoverPresentationController {
           popover.sourceView = controller.view
           popover.sourceRect = CGRect(x: controller.view.bounds.midX,
@@ -42,6 +100,7 @@ import Speech
           popover.permittedArrowDirections = []
         }
         sheet.completionWithItemsHandler = { _, _, _, error in
+          if let url = sharedFile { try? FileManager.default.removeItem(at: url) }
           if error != nil {
             reply(FlutterError(code: "share", message: "Sharing could not finish. Please try again.", details: nil))
           } else {

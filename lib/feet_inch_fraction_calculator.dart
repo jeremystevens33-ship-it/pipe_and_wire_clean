@@ -1,3 +1,4 @@
+import 'collapsible_tips_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:fraction/fraction.dart';
 import 'main_menu_screen.dart';
@@ -536,28 +537,11 @@ class _InfoBar extends StatelessWidget {
   const _InfoBar();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF9E9E9E), width: 1.5),
-      ),
-      child: const Text(
-        'Press ✓ for answer. Long-press ✓ to convert to inches.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const CollapsibleTipsBar(
+    horizontalMargin: 0,
+    text: 'Press ✓ for answer. Long-press ✓ to convert to inches.',
+  );
 }
-
 
 class _TopBar extends StatelessWidget {
   final InputMode activeMode;

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pipe And Wire Clean</string>
+	<string>Pipe &amp; Wire</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Use the microphone to dictate tasks, worker names, materials, and daily notes.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Use motion sensors to measure tilt in the Angle Finder and Level.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turn your spoken tasks, worker names, materials, and daily notes into editable text.</string>
 	<key>UILaunchStoryboardName</key>

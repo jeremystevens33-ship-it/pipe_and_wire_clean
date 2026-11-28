@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'code_topic_screen.dart';
 import 'continuous_load_code_screen.dart';
+import 'load_calculation_code_screen.dart';
 
 class BranchCircuitLoadBasicsCodeScreen extends StatelessWidget {
   const BranchCircuitLoadBasicsCodeScreen({super.key});
@@ -54,6 +55,13 @@ class BranchCircuitLoadBasicsCodeScreen extends StatelessWidget {
         '240.4(D), (G); 110.14(C) — Conductor protection and terminal limits',
       ],
       branchLinks: [
+        CodeBranchLink(
+          label: 'Dwelling Load Calculations — feeder/service demand',
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => const LoadCalculationCodeScreen())),
+        ),
         CodeBranchLink(
           label: 'Continuous Load — the 125% Rule',
           onTap: () => Navigator.push(

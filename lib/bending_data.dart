@@ -3,58 +3,280 @@ import 'dart:math' as math;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'bender_catalog.dart';
+export 'bender_catalog.dart';
+
 enum BendingMethod { notch, centerline, hook }
-enum ConduitType { emt, imc, rigid, pvc }
 enum MarkBMethod { pushThrough, reverseBender }
-enum OffsetLayoutDirection { towardObstruction, pastObstruction }
+// =============================================================================
+// SEGMENTED BENDS — CENTERED MARKS (reviewed November 6, 2026)
+// =============================================================================
+// Reference: Greenlee 884/885 manual IM 961 REV 11, pp. 10–11.
+// https://cdn.greenlee.com/resources/media?key=7b356e19-00c8-41d3-8e38-0c2c4325930b&languageCode=en&type=document
+// Finished stub and leg are OUTSIDE dimensions, including the curve.
+// Surface/support compensation locates the pipe surface; developed length and
+// gain must use CENTERLINE radius (CLR), not that contacting surface radius.
+// Developed = CLR * angle in radians. Midpoint = stub - CLR - OD/2 + developed/2.
+// N shots means N bends and N-1 intervals. First = midpoint - (N-1)*pitch/2:
+// odd counts place a shot at the midpoint; even counts straddle it equally.
+// Field layout uses a repeat pitch rounded to 1/16 and a first mark rounded to
+// 1/16. Generate every tape mark from those SAME numbers to avoid contradictory
+// spacing/list views. Rounding changes the achieved radius/dimensions slightly;
+// it is NOT a universal 1/16-inch finished-accuracy guarantee.
+// This is geometric layout, not a model-specific shoe-clearance, springback or
+// ram-travel calculation. Greenlee's shot ranges are suggestions, not fit limits.
+// Audit and rounding tradeoffs are recorded in SEGMENTED_90_MATH_AUDIT.md.
 
-class Bender {
-  const Bender({
-    required this.brand,
-    this.model,
-    this.displayName,
-    required this.conduitSize,
-    required this.conduitType,
-    required this.clr,
-    required this.deduct,
-    required this.gain,
-  });
+double segmentedTapeRound(double inches) => (inches * 16).round() / 16;
 
-  final String brand;
-  final String? model;
-  final String? displayName;
-  final String conduitSize;
-  final ConduitType conduitType;
-  final double clr;
-  final double deduct;
-  final double gain;
+double segmentedCenterlineRadius({
+  required double measuredRadius,
+  required double pipeOD,
+  required double support,
+  required bool followsInside,
+}) =>
+    followsInside
+        ? measuredRadius - support - pipeOD / 2
+        : measuredRadius + support + pipeOD / 2;
 
-  // Serialization for storing custom benders
-  Map<String, dynamic> toJson() => {
-        'brand': brand,
-        'model': model,
-        'displayName': displayName,
-        'conduitSize': conduitSize,
-        'conduitType': conduitType.toString().split('.').last,
-        'clr': clr,
-        'deduct': deduct,
-        'gain': gain,
-      };
+/// Inverse of the surface/support conversion above, for From Length.
+double segmentedMeasuredRadius({
+  required double centerlineRadius,
+  required double pipeOD,
+  required double support,
+  required bool followsInside,
+}) =>
+    followsInside
+        ? centerlineRadius + support + pipeOD / 2
+        : centerlineRadius - support - pipeOD / 2;
 
-  // Deserialization for loading custom benders
-  factory Bender.fromJson(Map<String, dynamic> json) => Bender(
-        brand: json['brand'],
-        model: json['model'] ?? json['brand'],
-        displayName: json['displayName'],
-        conduitSize: json['conduitSize'],
-        conduitType: ConduitType.values.firstWhere(
-            (e) => e.toString().split('.').last == json['conduitType'],
-            orElse: () => ConduitType.emt),
-        clr: (json['clr'] as num).toDouble(),
-        deduct: (json['deduct'] as num).toDouble(),
-        gain: (json['gain'] as num).toDouble(),
-      );
+double segmentedDevelopedLength(double centerlineRadius, double angleDegrees) =>
+    centerlineRadius * angleDegrees * math.pi / 180;
+
+double segmentedAngleFromLength(
+        double centerlineRadius, double developedLength) =>
+    developedLength / centerlineRadius * 180 / math.pi;
+
+double segmentedRadiusFromLength(double developedLength, double angleDegrees) =>
+    developedLength / (angleDegrees * math.pi / 180);
+
+List<double> segmentedCenteredMarks({
+  required double midpoint,
+  required int shots,
+  required double spacing,
+  bool roundFirst = true,
+}) {
+  if (shots < 1 || !spacing.isFinite || spacing <= 0 || !midpoint.isFinite) {
+    throw ArgumentError(
+        'Positive spacing, finite midpoint and shots required.');
+  }
+  final first = midpoint - (shots - 1) * spacing / 2;
+  final start = roundFirst ? segmentedTapeRound(first) : first;
+  return List<double>.unmodifiable(
+      List.generate(shots, (i) => start + i * spacing));
 }
+
+class Segmented90Layout {
+  const Segmented90Layout(
+      {required this.centerlineRadius,
+      required this.developedLength,
+      required this.midpoint,
+      required this.spacing,
+      required this.marks,
+      required this.anglePerShot,
+      required this.cutLength,
+      required this.warning});
+  final double centerlineRadius;
+  final double developedLength;
+  final double midpoint;
+  final double spacing;
+  final List<double> marks;
+  final double anglePerShot;
+  final double? cutLength;
+  final String? warning;
+}
+
+Segmented90Layout calculateSegmented90({
+  required double centerlineRadius,
+  required double pipeOD,
+  required double stubHeight,
+  required int shots,
+  double? legLength,
+}) {
+  if (![centerlineRadius, pipeOD, stubHeight]
+          .every((v) => v.isFinite && v > 0) ||
+      shots < 1 ||
+      (legLength != null && (!legLength.isFinite || legLength <= 0))) {
+    throw ArgumentError('Positive finite dimensions and shot count required.');
+  }
+  final developed = segmentedDevelopedLength(centerlineRadius, 90);
+  final pitch = segmentedTapeRound(developed / shots);
+  if (pitch <= 0) {
+    throw ArgumentError('Too many shots for sixteenth-inch spacing.');
+  }
+  final tangent = stubHeight - centerlineRadius - pipeOD / 2;
+  final midpoint = tangent + developed / 2;
+  final marks =
+      segmentedCenteredMarks(midpoint: midpoint, shots: shots, spacing: pitch);
+  final cut = legLength == null
+      ? null
+      : segmentedTapeRound(stubHeight +
+          legLength -
+          ((2 - math.pi / 2) * centerlineRadius + pipeOD));
+  String? warning;
+  if (tangent < 0 || marks.first < 0) {
+    warning = 'The curve will not fit within this stub height. '
+        'Increase the stub height or reduce the radius. Do not use these marks.';
+  } else if (legLength != null &&
+      (legLength < centerlineRadius + pipeOD / 2 || cut! < marks.last)) {
+    warning = 'The curve will not fit within this leg length. '
+        'Increase the leg length or reduce the radius. Do not use these marks.';
+  }
+  return Segmented90Layout(
+      centerlineRadius: centerlineRadius,
+      developedLength: developed,
+      midpoint: midpoint,
+      spacing: pitch,
+      marks: marks,
+      anglePerShot: 90 / shots,
+      cutLength: cut,
+      warning: warning);
+}
+
+/// Arc-only candidate layout and coupling advisory. Uses centerline developed
+/// length and centered marks; scoring selects among the UI's requested angles.
+/// The two-inch coupling buffer is a layout advisory, not a shoe-fit guarantee.
+Map<String, dynamic> calculateSegmentedArcOption({
+  required double targetDeg,
+  required double actualArcAngleDeg,
+  required double runLength,
+  double stickLength = 120,
+  double couplingKeepClear = 2,
+}) {
+  if (![targetDeg, actualArcAngleDeg, runLength, stickLength]
+          .every((value) => value.isFinite && value > 0) ||
+      !couplingKeepClear.isFinite ||
+      couplingKeepClear < 0) {
+    throw ArgumentError('Positive arc dimensions and angles required.');
+  }
+  final int bendMarks = math.max(2, (actualArcAngleDeg / targetDeg).round());
+
+  final double actualAnglePerBend = actualArcAngleDeg / bendMarks;
+  final double spacing = runLength / bendMarks;
+  final double firstBendFromStart = spacing / 2.0;
+  final double lastBendFromEnd = spacing / 2.0;
+  final int sticksRequired = (runLength / stickLength).ceil();
+  final double finalStickCut = runLength - (stickLength * (sticksRequired - 1));
+
+  final marks = segmentedCenteredMarks(
+      midpoint: runLength / 2,
+      shots: bendMarks,
+      spacing: spacing,
+      roundFirst: false);
+
+  bool hitsCoupling = false;
+  for (final mark in marks) {
+    for (double coupling = stickLength;
+        coupling < runLength;
+        coupling += stickLength) {
+      if ((mark - coupling).abs() < couplingKeepClear) {
+        hitsCoupling = true;
+        break;
+      }
+    }
+    if (hitsCoupling) break;
+  }
+
+  final double eighthError = ((spacing * 8) - (spacing * 8).round()).abs();
+
+  final double score = (hitsCoupling ? 1000.0 : 0.0) +
+      ((actualAnglePerBend - targetDeg).abs() * 100.0) +
+      (eighthError * 10.0) +
+      ((targetDeg - 5.0).abs());
+
+  return {
+    'targetDeg': targetDeg,
+    'bendMarks': bendMarks,
+    'actualAnglePerBend': actualAnglePerBend,
+    'spacing': spacing,
+    'firstBendFromStart': firstBendFromStart,
+    'lastBendFromEnd': lastBendFromEnd,
+    'sticksRequired': sticksRequired,
+    'finalStickCut': finalStickCut,
+    'hitsCoupling': hitsCoupling,
+    'marks': marks,
+    'runLength': runLength,
+    'score': score,
+  };
+}
+
+/// Convert bend centers to marks measured from each piece's finished start.
+/// Reverse feed changes the sign of the reference correction, not the tape
+/// origin. The bounds check locates the mark on the piece; shoe and roller
+/// clearance must be checked for the actual bender setup.
+List<({int shot, int piece, double mark, bool reverse, bool outside})>
+    segmentedReferenceMarks({
+  required List<double> centers,
+  required double angleDeg,
+  required BendingMethod method,
+  required Bender? bender,
+  required double pipeOD,
+  required double? runLength,
+  double? stickLength,
+  bool reverseEndShots = false,
+}) {
+  return List.generate(centers.length, (index) {
+    final center = centers[index];
+    final piece = stickLength == null ? 0 : (center / stickLength).floor();
+    final start = piece * (stickLength ?? 0);
+    final end = stickLength == null
+        ? runLength
+        : math.min(runLength!, start + stickLength);
+    final reverse = reverseEndShots &&
+        (index == centers.length - 1 ||
+            (end != null && centers[index + 1] >= end));
+    final mark = bender == null
+        ? center - start
+        : convertCenterMarkToBenderReference(
+            centerMark: center - start,
+            method: method,
+            clr: bender.clr,
+            deduct: bender.deduct,
+            pipeOD: pipeOD,
+            angleDeg: angleDeg,
+            reverse: reverse,
+          );
+    return (
+      shot: index + 1,
+      piece: piece + 1,
+      mark: mark,
+      reverse: reverse,
+      outside: mark < 0 || (end != null && mark > end - start),
+    );
+  });
+}
+
+/// Try nearby whole shot counts within the 3°–6° preset range when the
+/// preset layouts place a mark too close to an internal stick joint.
+Map<String, dynamic>? findSegmentedArcCouplingAlternative({
+  required double actualArcAngleDeg,
+  required double runLength,
+}) {
+  final firstCount = math.max(2, (actualArcAngleDeg / 6).ceil());
+  final lastCount = (actualArcAngleDeg / 3).floor();
+  for (var count = firstCount; count <= lastCount && count < firstCount + 120;
+      count++) {
+    final option = calculateSegmentedArcOption(
+      targetDeg: actualArcAngleDeg / count,
+      actualArcAngleDeg: actualArcAngleDeg,
+      runLength: runLength,
+    );
+    if (option['hitsCoupling'] == false) return option;
+  }
+  return null;
+}
+
+enum OffsetLayoutDirection { towardObstruction, pastObstruction }
 
 /// Centralized storage for custom benders
 class BenderStore {
@@ -111,164 +333,66 @@ const Map<String, double> grcOD = {
   '0.5': 0.840, '0.75': 1.050, '1.0': 1.315, '1.25': 1.660, '1.5': 1.900,
   '2.0': 2.375, '2.5': 2.875, '3.0': 3.500, '3.5': 4.000, '4.0': 4.500,
 };
-const Map<String, String> pipeSizes = {
-  '0.5': '1/2"', '0.75': '3/4"', '1.0': '1"', '1.25': '1 1/4"', '1.5': '1 1/2"',
-  '2.0': '2"', '2.5': '2 1/2"', '3.0': '3"', '3.5': '3 1/2"', '4.0': '4"',
-};
-// Used for the smart GRC default logic
-const List<String> pipeSizeOrder = [
-  '0.5',
-  '0.75',
-  '1.0',
-  '1.25',
-  '1.5',
-  '2.0',
-  '2.5',
-  '3.0',
-  '3.5',
-  '4.0'
-];
-
-final List<Bender> benderDatabase = [
-  // ===========================================================================
-  // HAND BENDERS
-  // ===========================================================================
-
-  // Gardner Bender (Hand)
-  const Bender(brand: 'Gardner Bender', model: '960 Big Ben', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 3.69, deduct: 5.0, gain: 2.29),
-  const Bender(brand: 'Gardner Bender', model: '961 Big Ben', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 4.74, deduct: 6.0, gain: 2.96),
-  const Bender(brand: 'Gardner Bender', model: '961 Big Ben', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 4.74, deduct: 6.0, gain: 2.87),
-  const Bender(brand: 'Gardner Bender', model: '962 Big Ben', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 5.81, deduct: 8.0, gain: 3.66),
-  const Bender(brand: 'Gardner Bender', model: '962 Big Ben', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 5.81, deduct: 8.0, gain: 3.54),
-
-  // Greenlee (Hand)
-  const Bender(brand: 'Greenlee', model: '840', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.1875, deduct: 5.0, gain: 2.503),
-  const Bender(brand: 'Greenlee', model: '841', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.125, deduct: 6.0, gain: 3.122),
-  const Bender(brand: 'Greenlee', model: '841', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5.125, deduct: 6.0, gain: 3.040),
-  const Bender(brand: 'Greenlee', model: '842', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.5, deduct: 8.0, gain: 3.953),
-  const Bender(brand: 'Greenlee', model: '842', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 6.5, deduct: 8.0, gain: 3.840),
-  const Bender(brand: 'Greenlee', model: '843', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.625, deduct: 11.0, gain: 5.641),
-  const Bender(brand: 'Greenlee', model: '843', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.625, deduct: 11.0, gain: 5.446),
-
-  // Ideal (Hand)
-  const Bender(brand: 'Ideal', model: '74-031', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.34375, deduct: 5.0, gain: 2.570),
-  const Bender(brand: 'Ideal', model: '74-032', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.203125, deduct: 6.0, gain: 3.155),
-  const Bender(brand: 'Ideal', model: '74-032', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5.203125, deduct: 6.0, gain: 3.073),
-  const Bender(brand: 'Ideal', model: '74-033', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 7.0, deduct: 8.0, gain: 4.167),
-  const Bender(brand: 'Ideal', model: '74-033', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 7.0, deduct: 8.0, gain: 4.054),
-  const Bender(brand: 'Ideal', model: '74-066', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.75, deduct: 11.0, gain: 5.694),
-  const Bender(brand: 'Ideal', model: '74-066', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.75, deduct: 11.0, gain: 5.499),
-
-  // Klein (Hand)
-  const Bender(brand: 'Klein (Iron)', model: '56208', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.3125, deduct: 5.0, gain: 2.557),
-  const Bender(brand: 'Klein (Iron)', model: '56209', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.125, deduct: 6.0, gain: 3.122),
-  const Bender(brand: 'Klein (Iron)', model: '56209', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5.125, deduct: 6.0, gain: 3.040),
-  const Bender(brand: 'Klein (Iron)', model: '56210', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.5, deduct: 8.0, gain: 3.953),
-  const Bender(brand: 'Klein (Iron)', model: '56210', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 6.5, deduct: 8.0, gain: 3.840),
-  const Bender(brand: 'Klein (Iron)', model: '56211', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.625, deduct: 11.0, gain: 5.641),
-  const Bender(brand: 'Klein (Iron)', model: '56211', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.625, deduct: 11.0, gain: 5.446),
-  const Bender(brand: 'Klein (Aluminum)', model: '56206', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 5.0, deduct: 5.0, gain: 2.854),
-  const Bender(brand: 'Klein (Aluminum)', model: '56207', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 6.0, deduct: 6.0, gain: 3.497),
-  const Bender(brand: 'Klein (Aluminum)', model: '56207', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 6.0, deduct: 6.0, gain: 3.415),
-
-  // Milwaukee (Hand)
-  const Bender(brand: 'Milwaukee', model: '48-22-4080', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.5, deduct: 5.0, gain: 2.637),
-  const Bender(brand: 'Milwaukee', model: '48-22-4081', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.25, deduct: 6.0, gain: 3.175),
-  const Bender(brand: 'Milwaukee', model: '48-22-4081', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5.25, deduct: 6.0, gain: 3.093),
-  const Bender(brand: 'Milwaukee', model: '48-22-4082', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.5, deduct: 8.0, gain: 3.953),
-  const Bender(brand: 'Milwaukee', model: '48-22-4082', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 6.5, deduct: 8.0, gain: 3.840),
-
-  // ===========================================================================
-  // MECHANICAL BENDERS
-  // ===========================================================================
-
-  // Greenlee 1818
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '0.5', conduitType: ConduitType.rigid, deduct: 6.0, clr: 2.65625, gain: 1.980),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '0.75', conduitType: ConduitType.rigid, deduct: 8.125, clr: 4.50000, gain: 2.981),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.0', conduitType: ConduitType.rigid, deduct: 10.25, clr: 5.87500, gain: 3.837),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.25', conduitType: ConduitType.rigid, deduct: 12.375, clr: 7.12500, gain: 4.729),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.5', conduitType: ConduitType.rigid, deduct: 15.0, clr: 9.00000, gain: 5.762),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '2.0', conduitType: ConduitType.rigid, deduct: 16.3125, clr: 10.50000, gain: 6.882),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '0.75', conduitType: ConduitType.emt, deduct: 8.6875, clr: 5.09375, gain: 3.106),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.0', conduitType: ConduitType.emt, deduct: 10.25, clr: 6.40625, gain: 3.910),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.25', conduitType: ConduitType.emt, deduct: 12.625, clr: 7.625, gain: 4.786),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '1.5', conduitType: ConduitType.emt, deduct: 12.9375, clr: 8.28125, gain: 5.290),
-  const Bender(brand: 'Greenlee 1818', model: '', conduitSize: '2.0', conduitType: ConduitType.emt, deduct: 15.0, clr: 9.1875, gain: 6.145),
-
-  // Gardner Bender Sidewinder
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.25, deduct: 6.5, gain: 2.53),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.375, deduct: 7.875, gain: 3.228),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.75, deduct: 10.75, gain: 4.059),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 8.75, deduct: 13.0, gain: 5.266),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.5', conduitType: ConduitType.emt, clr: 8.28125, deduct: 13.0, gain: 5.29),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '2.0', conduitType: ConduitType.emt, clr: 9.1875, deduct: 15.0, gain: 6.145),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 4.375, deduct: 5.0625, gain: 2.718),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 4.5, deduct: 7.5, gain: 2.981),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 5.75, deduct: 8.125, gain: 3.783),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.25', conduitType: ConduitType.rigid, clr: 7.25, deduct: 13.0, gain: 4.768),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '1.5', conduitType: ConduitType.rigid, clr: 8.25, deduct: 15.0, gain: 5.441),
-  const Bender(brand: 'Gardner Bender Sidewinder', model: '', conduitSize: '2.0', conduitType: ConduitType.rigid, clr: 9.5, deduct: 16.25, gain: 6.452),
-
-  // ===========================================================================
-  // ELECTRIC BENDERS
-  // ===========================================================================
-
-  // Greenlee 555
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '0.5', conduitType: ConduitType.emt, deduct: 7.25, clr: 4.3125, gain: 2.557),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '0.5', conduitType: ConduitType.rigid, deduct: 7.5, clr: 4.25, gain: 2.664),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '0.75', conduitType: ConduitType.emt, deduct: 9.0, clr: 5.5, gain: 3.283),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '0.75', conduitType: ConduitType.rigid, deduct: 9.0, clr: 5.4375, gain: 3.384),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.0', conduitType: ConduitType.emt, deduct: 11.0, clr: 7.0, gain: 4.167),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.0', conduitType: ConduitType.rigid, deduct: 11.0, clr: 6.9375, gain: 4.293),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.25', conduitType: ConduitType.emt, deduct: 14.0, clr: 8.8125, gain: 5.292),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.25', conduitType: ConduitType.rigid, deduct: 14.0, clr: 8.75, gain: 5.416),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.5', conduitType: ConduitType.emt, deduct: 12.75, clr: 8.375, gain: 5.336),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '1.5', conduitType: ConduitType.rigid, deduct: 14.25, clr: 8.25, gain: 5.441),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '2.0', conduitType: ConduitType.emt, deduct: 13.375, clr: 9.25, gain: 6.176),
-  const Bender(brand: 'Greenlee 555', model: '', conduitSize: '2.0', conduitType: ConduitType.rigid, deduct: 16.125, clr: 9.0, gain: 6.238),
-
-  // Gardner Bender Cyclone
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.375, deduct: 7.625, gain: 2.584),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.375, deduct: 8.5, gain: 3.228),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.5, deduct: 11.0, gain: 3.953),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 7.84375, deduct: 13.0, gain: 4.877),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.5', conduitType: ConduitType.emt, clr: 8.375, deduct: 13.5, gain: 5.336),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '2.0', conduitType: ConduitType.emt, clr: 9.65625, deduct: 15.5, gain: 6.342),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 4.375, deduct: 7.75, gain: 2.718),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 5.3125, deduct: 9.0, gain: 3.330),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 6.21875, deduct: 11.0, gain: 3.984),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.25', conduitType: ConduitType.rigid, clr: 7.71875, deduct: 12.75, gain: 4.973),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '1.5', conduitType: ConduitType.rigid, clr: 8.234375, deduct: 13.5, gain: 5.435),
-  const Bender(brand: 'Gardner Bender Cyclone B2000', model: '', conduitSize: '2.0', conduitType: ConduitType.rigid, clr: 9.453125, deduct: 15.75, gain: 6.432),
-
-  // ===========================================================================
-  // HYDRAULIC BENDERS
-  // ===========================================================================
-
-  // Greenlee 881 Cam Track
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '2.5', conduitType: ConduitType.rigid, clr: 13.5, deduct: 21.5, gain: 8.669),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '3.0', conduitType: ConduitType.rigid, clr: 15.0, deduct: 24.25, gain: 9.938),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '3.5', conduitType: ConduitType.rigid, clr: 17.5, deduct: 28.25, gain: 11.511),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '4.0', conduitType: ConduitType.rigid, clr: 20.875, deduct: 32.5, gain: 13.460),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '2.5', conduitType: ConduitType.emt, clr: 13.5, deduct: 21.5, gain: 8.669),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '3.0', conduitType: ConduitType.emt, clr: 15.0, deduct: 24.0, gain: 9.938),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '3.5', conduitType: ConduitType.emt, clr: 17.5, deduct: 27.75, gain: 11.511),
-  const Bender(brand: 'Greenlee 881', model: '', conduitSize: '4.0', conduitType: ConduitType.emt, clr: 20.875, deduct: 32.25, gain: 13.460),
-
-  // Gardner Bender Ultra-E
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '2.5', conduitType: ConduitType.rigid, clr: 13.5, deduct: 15.625, gain: 8.669),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '3.0', conduitType: ConduitType.rigid, clr: 15.875, deduct: 18.25, gain: 10.314),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '3.5', conduitType: ConduitType.rigid, clr: 18.5, deduct: 21.25, gain: 11.940),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '4.0', conduitType: ConduitType.rigid, clr: 21.0, deduct: 24.125, gain: 13.513),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '2.5', conduitType: ConduitType.emt, clr: 13.5, deduct: 15.625, gain: 8.669),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '3.0', conduitType: ConduitType.emt, clr: 15.875, deduct: 18.25, gain: 10.314),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '3.5', conduitType: ConduitType.emt, clr: 18.5, deduct: 21.25, gain: 11.940),
-  const Bender(brand: 'Gardner Bender Ultra-E', model: '', conduitSize: '4.0', conduitType: ConduitType.emt, clr: 21.0, deduct: 24.125, gain: 13.513),
-];
-
 // This helper function calculate 90° gain based on CLR and OD.
 // The gainConstant (2 - (pi / 2)) is approximately 0.4292.
 // Formula: Gain90 = ((2 - (π / 2)) * CLR) + OD
+/// Minimum distance from the measuring end to the 90° bend mark, in inches.
+/// Sources are the Greenlee 881/881CT manual, Table 2, and the Greenlee 1818
+/// manual, Bending Chart (minimum stub length minus deduct). The Greenlee 555
+/// deduct table adds 2 inches. The Cyclone B2000 stub-up diagram and Ultra
+/// Eegor B400 instructions show 2 inches beyond the clamp or U-strap.
+/// Returns null when this table has no clearance for the combination.
+double? minimum90MarkFromEnd({
+  required String? brand,
+  required String size,
+  required ConduitType conduitType,
+}) {
+  switch (brand) {
+    case greenlee555ClassicBrand:
+    case greenlee555CxDxSingleBrand:
+    case greenlee555CxDxComboBrand:
+    case 'Greenlee 555':
+    case 'Gardner Bender Cyclone B2000':
+      return (conduitType == ConduitType.emt ||
+              conduitType == ConduitType.rigid ||
+              conduitType == ConduitType.imc) &&
+          const {'0.5', '0.75', '1.0', '1.25', '1.5', '2.0'}.contains(size)
+          ? 2
+          : null;
+    case 'Gardner Bender Ultra-E':
+      return (conduitType == ConduitType.emt ||
+              conduitType == ConduitType.rigid ||
+              conduitType == ConduitType.imc) &&
+          const {'2.5', '3.0', '3.5', '4.0'}.contains(size)
+          ? 2
+          : null;
+    case greenlee881CtOneShotBrand:
+    case 'Greenlee 881':
+      const emt = {'2.5': 2.5, '3.0': 3.0, '3.5': 3.5, '4.0': 4.0};
+      const rigid = {'2.5': 2.5, '3.0': 2.5, '3.5': 2.5, '4.0': 2.5};
+      return switch (conduitType) {
+        ConduitType.emt => emt[size],
+        ConduitType.rigid || ConduitType.imc => rigid[size],
+        _ => null,
+      };
+    case 'Greenlee 1818':
+      const emt = {
+        '0.75': 1.0, '1.0': 1.0, '1.25': 1.5, '1.5': 1.75, '2.0': 2.0,
+      };
+      const rigid = {
+        '0.5': 1.0, '0.75': 1.0, '1.0': 1.0, '1.25': 1.5,
+        '1.5': 1.75, '2.0': 2.0,
+      };
+      return switch (conduitType) {
+        ConduitType.emt => emt[size],
+        ConduitType.rigid => rigid[size],
+        _ => null,
+      };
+    default:
+      return null;
+  }
+}
+
 double calculateGain90(double clr, double od) {
   const double gainConstant = 2 - (math.pi / 2); // Approx. 0.4292
   return (gainConstant * clr) + od;
@@ -281,101 +405,12 @@ double calculateCLRFromGain(double gain, double od) {
   return (gain - od) / gainConstant;
 }
 
-// This helper function calculates the 90° travel for a given CLR.
+// Developed conduit arc length for a nominal 90, not hydraulic ram movement
+// or a machine's scale reading. Ram targets require their own setup/material
+// table and snug-up calibration; never substitute this arc length for them.
 // Formula: Travel90 = (π * CLR) / 2
 double calculateTravel90(double clr) {
   return (math.pi * clr) / 2;
-}
-
-const Set<String> mechanicalBenderBrands = {
-  'Greenlee 1818',
-  'Gardner Bender Sidewinder',
-};
-
-const Set<String> electricBenderBrands = {
-  'Greenlee 555',
-  'Gardner Bender Cyclone B2000',
-};
-
-const Set<String> hydraulicBenderBrands = {
-  'Greenlee 881',
-  'Gardner Bender Ultra-E',
-};
-
-const Set<String> mechanicalElectricBenderBrands = {
-  ...mechanicalBenderBrands,
-  ...electricBenderBrands,
-  ...hydraulicBenderBrands,
-};
-
-// =============================================================================
-// Centralized Bender Selection Logic
-// =============================================================================
-
-/// Returns grouped brand lists for dropdowns (Hand, Mechanical, Electric, Hydraulic).
-List<Map<String, String>> getGroupedBenderBrands() {
-  final handBenders = benderDatabase
-      .where((b) => !mechanicalElectricBenderBrands.contains(b.brand))
-      .map((b) => b.brand).toSet().toList()..sort();
-
-  final mechanical = benderDatabase
-      .where((b) => mechanicalBenderBrands.contains(b.brand))
-      .map((b) => b.brand).toSet().toList()..sort();
-
-  final electric = benderDatabase
-      .where((b) => electricBenderBrands.contains(b.brand))
-      .map((b) => b.brand).toSet().toList()..sort();
-
-  final hydraulic = benderDatabase
-      .where((b) => hydraulicBenderBrands.contains(b.brand))
-      .map((b) => b.brand).toSet().toList()..sort();
-
-  return [
-    {'type': 'header', 'name': 'HAND BENDERS'},
-    ...handBenders.map((name) => {'type': 'bender', 'name': name}),
-    {'type': 'header', 'name': 'MECHANICAL BENDERS'},
-    ...mechanical.map((name) => {'type': 'bender', 'name': name}),
-    {'type': 'header', 'name': 'ELECTRIC BENDERS'},
-    ...electric.map((name) => {'type': 'bender', 'name': name}),
-    {'type': 'header', 'name': 'HYDRAULIC BENDERS'},
-    ...hydraulic.map((name) => {'type': 'bender', 'name': name}),
-  ];
-}
-
-/// Returns a map of pipe sizes filtered by the capacity of the selected brand.
-Map<String, String> getFilteredPipeSizes(String? brand) {
-  if (brand == null) return pipeSizes;
-
-  final List<String> availableSizes = [];
-
-  // Rules based on brand names
-  if (brand.contains('555') ||
-      brand.contains('1818') ||
-      brand.contains('Cyclone') ||
-      brand.contains('Sidewinder')) {
-    // Machine/Electric Benders: Capped at 2"
-    final int maxIndex = pipeSizeOrder.indexOf('2.0');
-    availableSizes.addAll(pipeSizeOrder.sublist(0, maxIndex + 1));
-  } else if (brand.contains('881') || brand.contains('Ultra-E')) {
-    // Large Hydraulic Benders: 2.5" to 4"
-    availableSizes.addAll(['2.5', '3.0', '3.5', '4.0']);
-  } else if (brand.contains('Aluminum')) {
-    // Specialized Klein Aluminum: Capped at 3/4"
-    final int maxIndex = pipeSizeOrder.indexOf('0.75');
-    availableSizes.addAll(pipeSizeOrder.sublist(0, maxIndex + 1));
-  } else if (brand.contains('Milwaukee')) {
-    // Milwaukee Iron Hand Benders: Capped at 1"
-    final int maxIndex = pipeSizeOrder.indexOf('1.0');
-    availableSizes.addAll(pipeSizeOrder.sublist(0, maxIndex + 1));
-  } else {
-    // Standard Hand Benders (Ideal, Greenlee, Klein Iron, Big Ben): Capped at 1-1/4"
-    final int maxIndex = pipeSizeOrder.indexOf('1.25');
-    availableSizes.addAll(pipeSizeOrder.sublist(0, maxIndex + 1));
-  }
-
-  return Map.fromEntries(
-    pipeSizes.entries.where((entry) => availableSizes.contains(entry.key)),
-  );
 }
 
 // =============================================================================
@@ -2287,15 +2322,11 @@ double calculateSaddle3PointTotalShrink({
 // Step 1: Mark B is the Center of Bend (Distance + Shrink).
 // Step 2: Outside Marks are placed at Mark B +/- the Gap.
 //
-// Pro Method (Push-Through):
-//
-// Use the NOTCH on your bender for all three marks.
-// Bend Mark A (1st Bend) to the outside angle.
-// Push the pipe forward through the bender and bend Mark B (2nd Bend) to double that angle.
-// Push the pipe forward through the bender and bend Mark C (3rd Bend) to the outside angle.
-//
-// The app automatically determines which mark (Nearest or Furthest) 
-// should be Mark A to maximize your leverage on the pipe.
+// Final result labels are A=farthest, B=middle, C=closest to the tape origin.
+// Both outside bends use the outside angle; the center bend uses twice it.
+// The helper below retains legacy A=near/C=far station names internally;
+// calculateSaddle3Point maps them to the result labels. Feed-reference
+// conversions remain independent of the displayed letter ordering.
 //
 double calculateSaddle3PointMark({
   required double centerDistance,
@@ -2390,19 +2421,13 @@ Saddle3PointResult calculateSaddle3Point({
   required double runLength,
   BendingMethod method = BendingMethod.notch,
 }) {
-  // Leverage-First Logic:
-  // If the center is more than half the pipe length away,
-  // we start at the furthest mark and push back toward the start.
+  // Keep the existing hook/notch feed-reference conversion, but label marks
+  // consistently from the measuring origin: A farthest, B middle, C closest.
+  // The helper's legacy A/C station names mean near/far respectively.
   final bool isLong = centerDistance > (runLength / 2.0);
 
-  double mA, mC;
-  if (isLong) {
-    mA = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'C', reverse: true, method: method);
-    mC = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'A', reverse: true, method: method);
-  } else {
-    mA = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'A', reverse: false, method: method);
-    mC = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'C', reverse: false, method: method);
-  }
+  final mA = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'C', reverse: isLong, method: method);
+  final mC = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'A', reverse: isLong, method: method);
 
   final mB = calculateSaddle3PointMark(centerDistance: centerDistance, height: height, angleDeg: angleDeg, pipeOD: pipeOD, clr: clr, deduct: deduct, markType: 'B', reverse: isLong, method: method);
   final mD = calculateSaddle3PointCutLength(runLength: runLength, height: height, angleDeg: angleDeg);
@@ -2479,8 +2504,9 @@ double calculateSaddle4PointShrinkPerOffset({
 // Radius Adjustment:
 //
 // We add the Radius Adjustment to move the centers of bends B and C 
-// slightly outside the edges of the box. This ensures the "flat" part 
-// of the riser clears the corners of the obstruction perfectly.
+// outside the obstruction's half-length on the developed pipe. This is
+// half the bend arc length, not an added physical clearance margin or a
+// verified outside-conduit envelope check around the obstruction corners.
 //
 // Pro Method:
 //

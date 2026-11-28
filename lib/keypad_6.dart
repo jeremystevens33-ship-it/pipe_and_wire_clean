@@ -8,10 +8,12 @@ const kGreen = Color(0xFF4CAF50);
 
 class AlphaInputKeypad extends StatelessWidget {
   final Function(String) onTap;
+  final List<String> extraKeys;
 
   const AlphaInputKeypad({
     super.key,
     required this.onTap,
+    this.extraKeys = const [],
   });
 
   @override
@@ -79,9 +81,11 @@ class AlphaInputKeypad extends StatelessWidget {
                 _buildKey('B'),
                 _buildKey('N'),
                 _buildKey('M'),
-                _buildBlank(),
-                _buildBlank(),
-                _buildBlank(),
+                for (var i = 0; i < 3; i++)
+                  if (i < extraKeys.length)
+                    _buildKey(extraKeys[i])
+                  else
+                    _buildBlank(),
               ],
             ),
           ),
@@ -176,7 +180,7 @@ class AlphaInputKeypad extends StatelessWidget {
 
     final Color buttonColor = isConfirm ? kGreen : const Color(0xFF4E4E52);
     final Color splashColor =
-    isConfirm ? Colors.lightGreen : const Color(0xFF616161);
+        isConfirm ? Colors.lightGreen : const Color(0xFF616161);
 
     final String outputValue = switch (value) {
       'SPACE' => ' ',
@@ -203,20 +207,20 @@ class AlphaInputKeypad extends StatelessWidget {
           child: Center(
             child: isIcon
                 ? Icon(
-              value == '⌫'
-                  ? Icons.backspace_outlined
-                  : Icons.check_circle,
-              color: kLight,
-              size: 20,
-            )
+                    value == '⌫'
+                        ? Icons.backspace_outlined
+                        : Icons.check_circle,
+                    color: kLight,
+                    size: 20,
+                  )
                 : Text(
-              value,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: kLight,
-              ),
-            ),
+                    value,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: kLight,
+                    ),
+                  ),
           ),
         ),
       ),

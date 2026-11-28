@@ -42,12 +42,20 @@ class MaterialChoice {
         'name': name,
         'units': units,
         'sizeKind': sizeKind,
+        'family': family,
+        'variant': variant,
+        'quickSizes': quickSizes,
+        'defaultSize': defaultSize,
       };
   factory MaterialChoice.fromJson(Map<String, dynamic> json) => MaterialChoice(
         json['category'] as String,
         json['name'] as String,
         units: List<String>.from(json['units'] as List),
         sizeKind: json['sizeKind'] as String,
+        family: json['family'] as String?,
+        variant: json['variant'] as String?,
+        quickSizes: List<String>.from(json['quickSizes'] as List? ?? []),
+        defaultSize: json['defaultSize'] as String? ?? '',
       );
   String get identity =>
       '${category.trim().toLowerCase()}|${splitMaterialName(category, name).name.toLowerCase()}';

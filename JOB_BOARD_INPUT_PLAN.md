@@ -1,5 +1,7 @@
 # Job Board input and microphone plan
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
 Requested October 10, 2026; status reconciled October 11. Material entry, Daily
 Notes, task titles, workers, and details now use field microphones and inline
 app keyboards on Android, with cursor/selection editing and live speech previews.

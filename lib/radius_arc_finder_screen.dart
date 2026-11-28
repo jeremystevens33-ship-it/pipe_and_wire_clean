@@ -1,3 +1,4 @@
+import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -135,14 +136,15 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                Flexible(child: Text(
                   label,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: isEnabled ? Colors.white : Colors.grey.shade500,
                     fontSize: fontSize,
                     fontWeight: FontWeight.w700,
                   ),
-                ),
+                )),
                 if (isCheckmark) ...[
                   const SizedBox(width: 8),
                   const Icon(Icons.check_circle, color: Color(0xFF4CAF50), size: 24),
@@ -957,27 +959,8 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
           'Step 3: Calculations Complete. Segment Angle represents the arc coverage. Arc Length is the developed distance along the curve.';
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.black.withAlpha(128),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
-        ),
-        child: Text(
-          infoText,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            height: 1.4,
-          ),
-        ),
-      ),
-    );
+    return CollapsibleTipsBar(text: infoText, large: true);
+
   }
 
   @override
@@ -1089,27 +1072,29 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-              child: ListView(
-                controller: _scrollController,
-                children: [
-                  _buildMethodSection(),
-                  const SizedBox(height: 6),
-                  _buildMeasurementsSection(),
-                  const SizedBox(height: 6),
-                  _buildResultsSection(),
-                ],
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                child: ListView(
+                  controller: _scrollController,
+                  children: [
+                    _buildMethodSection(),
+                    const SizedBox(height: 6),
+                    _buildMeasurementsSection(),
+                    const SizedBox(height: 6),
+                    _buildResultsSection(),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (!_isKeypadVisible) _buildInfoBar(),
-          if (_isKeypadVisible)
-            NumericInputKeypad(onTap: _onKeypadTap),
-        ],
+            if (!_isKeypadVisible) _buildInfoBar(),
+            if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
+          ],
+        ),
       ),
     );
   }

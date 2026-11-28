@@ -1,0 +1,282 @@
+import 'dart:math' as math;
+import 'bender_catalog.dart';
+
+/// Manufacturer limits and geometric checks are deliberately separate.
+/// No finding is a certification that a complete bend sequence fits a machine.
+class BenderFitFinding {
+  const BenderFitFinding(this.code, this.message, {this.limit, this.available});
+  final String code;
+  final String message;
+  final double? limit;
+  final double? available;
+}
+
+bool hasVerified555Limits(Bender bender) =>
+    const {greenlee555ClassicBrand, greenlee555CxDxSingleBrand,
+      greenlee555CxDxComboBrand}.contains(bender.brand) &&
+    const {'0.5', '0.75', '1.0', '1.25', '1.5', '2.0'}
+        .contains(bender.conduitSize) &&
+    const {ConduitType.emt, ConduitType.rigid}.contains(bender.conduitType);
+
+// Greenlee 99936372 / IM1448 Rev14 (04/25), pp.15–16 (Classic);
+// 52065584 Rev3 (01/19), pp.11–12 (Single); 52055799 Rev3 (08/13),
+// pp.17–18 (Combo). Stub and Offset Table dimensions are inches.
+double? minimum555Stub(Bender bender) =>
+    hasVerified555Limits(bender) ? bender.deduct + 2 : null;
+
+HydraulicShoeSetup? _verified881Shoe(Bender bender) {
+  if (bender.conduitType != ConduitType.emt && bender.conduitType != ConduitType.rigid) return null;
+  final shoe = hydraulicShoeSetup(bender.brand, bender.conduitSize);
+  return shoe?.calculationsSupported == true ? shoe : null;
+}
+
+double? minimumBenderStub(Bender bender) =>
+    _verified881Shoe(bender)?.minimumStub(bender.conduitType) ?? minimum555Stub(bender);
+
+double? minimumBenderMarkFromEnd(Bender bender) =>
+    _verified881Shoe(bender)?.minimumMark(bender.conduitType) ??
+    (hasVerified555Limits(bender) ? 2 : null);
+
+// Greenlee IM981 Rev20 pp.28–31: explicit MINIMUM H rows, inches.
+// These are offset heights from the Special Bending Information Chart, not
+// shoe CLR, mark spacings, kick separations or an end-grip specification.
+// Chart finished-curve radii remain separate from nominal shoe CLR.
+double? minimumBenderOffsetHeight(Bender bender, double angle) {
+  if (_verified881Shoe(bender) == null) return minimum555OffsetHeight(bender, angle);
+  const angles = [15.0, 22.5, 30.0, 45.0, 60.0];
+  final index = angles.indexOf(angle);
+  if (index < 0) return null;
+  const emt = {
+    '2.5': [2.54, 4.47, 6.80, 12.49, 19.23],
+    '3.0': [2.62, 4.72, 7.30, 13.73, 21.48],
+    '3.5': [3.00, 5.43, 8.42, 15.87, 24.86],
+    '4.0': [3.67, 6.53, 10.01, 18.60, 28.86],
+  };
+  const rigid = {
+    '2.5': [2.54, 4.47, 6.80, 12.49, 19.23],
+    '3.0': [2.68, 4.81, 7.42, 13.90, 21.68],
+    '3.5': [3.12, 5.60, 8.64, 16.19, 25.24],
+    // The manual actually prints 10.13591. Do not round the check down.
+    '4.0': [3.73, 6.62, 10.13591, 18.78, 29.08],
+  };
+  return (bender.conduitType == ConduitType.emt ? emt : rigid)[bender.conduitSize]?[index];
+}
+
+List<BenderFitFinding> _stubFindings(Bender bender, double stub) {
+  final findings = <BenderFitFinding>[];
+  final minimum = minimumBenderStub(bender);
+  final shoe = _verified881Shoe(bender);
+  if (minimum == null) {
+    findings.add(const BenderFitFinding('stubUnknown',
+        'Minimum stub is not verified for this bender setup. Check bender fit.'));
+  } else if (stub < minimum - 1e-8) {
+    findings.add(BenderFitFinding('stubMinimum',
+      'Selected measuring end: stub ${_inches(stub)}; minimum ${_inches(minimum)}'
+      '${shoe == null ? ' (take-up + 2")' : ' (Greenlee Table 2)'}.',
+      limit: minimum, available: stub));
+  }
+  if (shoe != null) {
+    final mark = stub - bender.deduct;
+    final minMark = shoe.minimumMark(bender.conduitType);
+    if (mark < minMark - 1e-8) {
+      findings.add(BenderFitFinding('saddleMarkMinimum',
+        'Saddle mark ${_inches(mark)} from the end; minimum ${_inches(minMark)}.',
+        available: mark, limit: minMark));
+    }
+    findings.add(BenderFitFinding('shoeSetup',
+      '881CT one-shot shoe group ${shoe.group}: align the 90° mark with the outside edge of the saddle. '
+      'Use the matching one-shot follow bar.'));
+  }
+  return findings;
+}
+
+/// Minimum OFFSET HEIGHT, not a mark-to-mark spacing or generic kick limit.
+/// Only angles with explicit capacity rows are supported; no interpolation.
+double? minimum555OffsetHeight(Bender bender, double angle) {
+  if (!hasVerified555Limits(bender)) return null;
+  final index = const ['0.5', '0.75', '1.0', '1.25', '1.5', '2.0']
+      .indexOf(bender.conduitSize);
+  final heights = switch (angle) {
+    15 => const [2.0, 2.0, 4.0, 4.0, 4.0, 6.0],
+    30 => const [4.0, 4.0, 6.0, 8.0, 8.0, 10.0],
+    45 => const [6.0, 8.0, 8.0, 10.0, 12.0, 14.0],
+    _ => null,
+  };
+  return heights?[index];
+}
+
+String _inches(double value) {
+  final ticks = (value.abs() * 16).round();
+  final whole = ticks ~/ 16;
+  var numerator = ticks % 16;
+  var denominator = 16;
+  while (numerator > 0 && numerator.isEven) {
+    numerator ~/= 2;
+    denominator ~/= 2;
+  }
+  final fraction = numerator == 0 ? '' : '$numerator/$denominator';
+  final number = whole > 0 ? '$whole${fraction.isEmpty ? '' : ' $fraction'}'
+      : fraction.isEmpty ? '0' : fraction;
+  return '${value < 0 && ticks > 0 ? '-' : ''}$number"';
+}
+
+List<BenderFitFinding> check90BenderFit({required Bender bender,
+  required double stub, required double otherLeg, required double pipeOD,
+  double? pieceLength}) {
+  if (![stub, otherLeg, pipeOD, bender.clr, bender.deduct].every((v) => v.isFinite)) {
+    return [const BenderFitFinding('invalid', 'Bender fit cannot be checked: invalid dimensions.')];
+  }
+  final findings = _stubFindings(bender, stub);
+  final envelope = bender.clr + pipeOD / 2;
+  if (bender.clr <= 0 || pipeOD <= 0) {
+    findings.add(const BenderFitFinding('geometryUnknown', 'Bend radius/diameter is missing; check bend fit.'));
+  } else if (math.min(stub, otherLeg) < envelope - 1e-8) {
+    findings.add(BenderFitFinding('curveRoom',
+        'Bend geometry needs at least ${_inches(envelope)} on each side of the 90.',
+        limit: envelope, available: math.min(stub, otherLeg)));
+  }
+  if (pieceLength != null) {
+    final center = stub - envelope + math.pi * bender.clr / 4;
+    findings.addAll(checkBendPiece(bender: bender, centers: [center],
+      angles: const [90], pieceLength: pieceLength));
+  }
+  return findings;
+}
+
+/// Nominal curve bounds on one unbroken piece, measured from the same end.
+/// Extensions across couplings cannot supply room for a bend or its grip.
+/// This does not change layout geometry or establish machine grip clearance.
+List<BenderFitFinding> checkBendPiece({required Bender bender,
+  required List<double> centers, required List<double> angles,
+  required double pieceLength}) {
+  if (centers.isEmpty || centers.length != angles.length ||
+      ![pieceLength, bender.clr, ...centers, ...angles].every((v) => v.isFinite) ||
+      pieceLength <= 0 || bender.clr <= 0 || angles.any((a) => a <= 0 || a > 180)) {
+    return [const BenderFitFinding('invalid', 'Piece fit cannot be checked: invalid dimensions.')];
+  }
+  final findings = <BenderFitFinding>[];
+  final available = math.min(pieceLength, 120.0);
+  if (pieceLength > 120 + 1e-8) {
+    findings.add(BenderFitFinding('pieceLength',
+      'Bent piece requires ${_inches(pieceLength)}; a 10-foot stick provides 120". '
+      'Plan separate pieces and keep every bend clear of the couplings.',
+      limit: 120, available: pieceLength));
+  }
+  var first = double.infinity;
+  var last = double.negativeInfinity;
+  for (var i = 0; i < centers.length; i++) {
+    final halfArc = math.pi * bender.clr * angles[i] / 360;
+    first = math.min(first, centers[i] - halfArc);
+    last = math.max(last, centers[i] + halfArc);
+  }
+  if (first < -1e-8 || last > available + 1e-8) {
+    findings.add(const BenderFitFinding('curveOutsidePiece',
+      'A bend curve extends beyond this piece. Extra pipe across a coupling does not count as bending room.'));
+  }
+  findings.add(BenderFitFinding('endGripUnknown',
+    'Straight pipe before/after the bend curves: ${_inches(math.max(0, first))} / '
+    '${_inches(math.max(0, available - last))}. '
+    'Minimum end grip and bend-order clearance are not verified for this setup; check shoe/roller fit.',
+    available: math.min(first, available - last)));
+  return findings;
+}
+
+List<BenderFitFinding> checkOffsetBenderFit({required Bender bender,
+  required double height, required double angle,
+  List<double>? centers, double? pieceLength}) {
+  if (!height.isFinite || !angle.isFinite || height <= 0 || angle <= 0 || angle >= 90) {
+    return [const BenderFitFinding('invalid', 'Offset fit cannot be checked: invalid height or angle.')];
+  }
+  final minimum = minimumBenderOffsetHeight(bender, angle);
+  final findings = <BenderFitFinding>[];
+  if (minimum == null) {
+    findings.add(const BenderFitFinding('offsetUnknown',
+        'Minimum offset is not verified for this bender/angle. Check shoe and roller clearance between bends.'));
+  } else if (height < minimum - 1e-8) {
+    findings.add(BenderFitFinding('offsetMinimum',
+      '${_inches(height)} offset at $angle°; manufacturer minimum '
+      '${_inches(minimum)} for this conduit size.', limit: minimum, available: height));
+  }
+  if (centers != null && pieceLength != null) {
+    findings.addAll(checkBendPiece(bender: bender, centers: centers,
+      angles: List.filled(centers.length, angle), pieceLength: pieceLength));
+  }
+  return findings;
+}
+
+/// [center] is the developed center-of-bend mark, independent of hook/notch.
+/// [pieceLength] ends at the cut/coupling, never at the far end of an extension.
+List<BenderFitFinding> checkKickBenderFit({required Bender bender,
+  required double stub, required double pipeOD, required double angle,
+  required double center, required double pieceLength}) {
+  if (![stub, pipeOD, angle, center, pieceLength, bender.clr].every((v) => v.isFinite) ||
+      angle <= 0 || angle >= 90 || bender.clr <= 0 || pipeOD <= 0 || pieceLength <= 0) {
+    return [const BenderFitFinding('invalid', 'Kick fit cannot be checked: invalid dimensions.')];
+  }
+  final findings = _stubFindings(bender, stub);
+  final halfArc = math.pi * bender.clr * angle / 360;
+  final curve90End = stub - bender.clr - pipeOD / 2 + math.pi * bender.clr / 2;
+  final gap = center - halfArc - curve90End;
+  final tail = math.min(pieceLength, 120.0) - center - halfArc;
+  findings.addAll(checkBendPiece(bender: bender, centers: [center],
+    angles: [angle], pieceLength: pieceLength).where((v) => v.code == 'pieceLength'));
+  if (gap < -1e-8) {
+    findings.add(BenderFitFinding('curveOverlap',
+      'Kick curve overlaps the 90 by ${_inches(-gap)}; increase bend separation.', available: gap));
+  }
+  if (center - halfArc < -1e-8 || tail < -1e-8) {
+    findings.add(BenderFitFinding('curveOutsidePiece',
+        'Kick curve extends beyond this piece. Extra pipe across a coupling does not count as bending room.', available: tail));
+  }
+  findings.add(BenderFitFinding('kickGripUnknown',
+      'After the kick curve: ${_inches(math.max(0, tail))} straight on this piece. '
+      'Minimum end grip and bend-order clearance are not verified; check shoe/roller fit before bending.', available: tail));
+  // A planning caution, not a manufacturer grip minimum. Only surface it
+  // when less than one foot of this actual piece remains beyond the curve.
+  if (tail >= 0 && tail < 12 - 1e-8) {
+    findings.add(BenderFitFinding('shortKickTail',
+      'Only ${_inches(tail)} of straight pipe remains after the kick curve. '
+      'Check shoe/roller grip before bending; shorten the layout or plan a separate piece if needed.',
+      available: tail));
+  }
+  return findings;
+}
+
+List<BenderFitFinding> checkBackToBackBenderFit({required Bender bender,
+  required double stub1, required double stub2, required double distance,
+  required double pipeOD}) {
+  final findings = <BenderFitFinding>[];
+  for (final entry in [(1, stub1), (2, stub2)]) {
+    for (final finding in check90BenderFit(bender: bender, stub: entry.$2,
+        otherLeg: distance, pipeOD: pipeOD)) {
+      findings.add(BenderFitFinding(finding.code,
+        'Bend ${entry.$1}: ${finding.message}',
+        limit: finding.limit, available: finding.available));
+    }
+  }
+  final envelope = 2 * bender.clr + pipeOD;
+  if (bender.clr > 0 && pipeOD > 0 && distance < envelope - 1e-8) {
+    findings.add(BenderFitFinding('curveOverlap',
+      'Back-to-back distance ${_inches(distance)} is below the '
+      '${_inches(envelope)} needed for two nominal 90° curves.',
+      available: distance, limit: envelope));
+  }
+  final cut = stub1 + distance + stub2 - 2 * bender.gain;
+  final center1 = stub1 - bender.clr - pipeOD / 2 + math.pi * bender.clr / 4;
+  final center2 = cut - (stub2 - bender.clr - pipeOD / 2 + math.pi * bender.clr / 4);
+  findings.addAll(checkBendPiece(bender: bender, centers: [center1, center2],
+    angles: const [90, 90], pieceLength: cut));
+  findings.add(const BenderFitFinding('sequenceUnknown',
+    'Shoe/roller clearance for the second bend and chosen feed method is not verified. Check bender fit; reversing is not an automatic solution.'));
+  return findings;
+}
+
+String? benderFitText(Iterable<BenderFitFinding> findings) {
+  // Setup instructions and unknown limits are reference notes, not evidence
+  // that an otherwise ordinary layout has a fit problem.
+  const referenceOnly = {'stubUnknown', 'offsetUnknown', 'endGripUnknown',
+    'kickGripUnknown', 'sequenceUnknown', 'shoeSetup', 'saddleUnknown'};
+  final messages = findings.where((finding) => !referenceOnly.contains(finding.code))
+      .map((finding) => finding.message).toSet().toList();
+  return messages.isEmpty ? null : messages.join('\n');
+}

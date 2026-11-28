@@ -1,3 +1,4 @@
+import 'job_board_info_bar.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,10 @@ import 'job_material_voice.dart';
 import 'job_input_field.dart';
 import 'app_share.dart';
 import 'job_inventory.dart';
+import 'job_material_button_editor.dart';
+import 'crew_sharing_screen.dart';
+import 'crew_changes.dart';
+import 'crew_packet.dart';
 
 const _silver = Color(0xFFC0C0C0);
 const _red = Color(0xFFE53935);
@@ -211,6 +216,20 @@ class _TaskAccordionScope extends InheritedWidget {
       owner != oldWidget.owner;
 }
 
+class _TaskHeader extends StatefulWidget {
+  const _TaskHeader({super.key, required this.builder});
+  final Widget Function(bool, ValueChanged<bool>) builder;
+  @override
+  State<_TaskHeader> createState() => _TaskHeaderState();
+}
+
+class _TaskHeaderState extends State<_TaskHeader> {
+  bool _expanded = false;
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(_expanded, (value) => setState(() => _expanded = value));
+}
+
 class BoardTask {
   BoardTask(
       {required this.id,
@@ -288,6 +307,14 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   final List<MaterialChoice> _rememberedMaterials = [];
   final List<InventoryItem> _inventory = [];
   final List<String> _savedLocations = [];
+  final List<String> _crewNames = [];
+  final _workerControllers = <String, ExpansibleController>{};
+  final _workerHeaderKeys = <String, GlobalKey>{};
+  String _activeWorker = '';
+  bool _activeForeman = true;
+  final _workersHeaderKey = GlobalKey();
+  final _locationsHeaderKey = GlobalKey();
+  final _materialsHeaderKey = GlobalKey();
   bool _jobMaterialsOpen = false;
   final Map<String, int> _materialPickerRevision = {};
   bool _loading = true;
@@ -298,11 +325,44 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   static const _tasksPerPage = 5;
   int _taskPage = 0;
   bool _taskListOpen = false;
+  int? _openMainSection;
+  final _mainControllers = <int, ExpansibleController>{
+    for (var i = 2; i <= 6; i++) i: ExpansibleController()
+  };
+  void _mainExpanded(int section, bool expanded) {
+    if (expanded) {
+      setState(() {
+        _openMainSection = section;
+        _activeBoardSection = section;
+        _infoText = _mainSectionTip(section);
+        if (section != 1) _taskListOpen = false;
+      });
+      for (final entry in _mainControllers.entries) {
+        if (entry.key != section && entry.value.isExpanded)
+          entry.value.collapse();
+      }
+    } else if (_openMainSection == section) {
+      setState(() {
+        _openMainSection = null;
+        _activeBoardSection = null;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _workerControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _mainControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
   final _taskListHeaderKey = GlobalKey();
   bool _draggingTask = false;
   int? _activeBoardSection;
-  int? _boardSectionNumber(String title) =>
-      int.tryParse(RegExp(r'^([2-6])\. ').firstMatch(title)?.group(1) ?? '');
 
   String _cleanLocation(String value) =>
       value.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -330,13 +390,32 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   }
 
   void _activateSection(int section) {
-    if (_activeBoardSection != section)
-      setState(() => _activeBoardSection = section);
+    if (_activeBoardSection != section) {
+      setState(() {
+        _activeBoardSection = section;
+        _infoText = _mainSectionTip(section);
+      });
+    }
   }
 
   String _infoText = 'Add a task, or open a section to work on your job.';
 
+  String _mainSectionTip(int section) => _sectionTip(switch (section) {
+        1 => '1. Task list',
+        2 => '2. Job materials',
+        3 => '3. Location',
+        4 => '4. Workers',
+        5 => '5. Calendar & due dates',
+        _ => '6. Daily notes',
+      });
+
   String _sectionTip(String title) {
+    if (title == '1. Task list') {
+      return 'Open a task to see its workers, location, materials, progress and dates. Use Add for new tasks. Check a task’s box when complete; left/right arrows browse five tasks at a time.';
+    }
+    if (title == '4. Workers') {
+      return 'View assignments and start/due dates. Update progress, request materials, or send a completion or blocker update. Open File reviews a received .pw update or opens a shared rack. Restore replaces this board with the backup saved before the last board import.';
+    }
     if (title.contains('Location')) {
       return 'Add a location when editing a task. Open an area to see its tasks.';
     }
@@ -344,7 +423,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       return 'Choose a material or tap the microphone. Check its size and quantity before adding.';
     }
     if (title.contains('Workers') || title.contains('worker')) {
-      return 'Assign full names. Say “and” between names, or number them 1, 2, 3.';
+      return 'View or assign workers for this task. Enter full names separated by commas, using typing or voice.';
     }
     if (title.contains('Daily notes')) {
       return 'Write a note inside a task to link it. All notes appear in Daily notes.';
@@ -398,32 +477,507 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         _savedLocations
             .addAll((data['locations'] as List? ?? []).cast<String>());
       }
+      await _loadCrewNames();
     } catch (_) {
       _loadFailed = true;
     }
     if (mounted) setState(() => _loading = false);
   }
 
-  void _save() {
+  Map<String, dynamic> _boardData() => {
+        'tasks': _tasks.map((t) => t.toJson()).toList(),
+        'daily': _daily,
+        'locations': _locations,
+        'compactTasks': _compactTasks,
+        'inventory': _inventory.map((item) => item.toJson()).toList(),
+        'generalMaterials':
+            _generalMaterials.materials.map((m) => m.toJson()).toList(),
+        'materialButtons':
+            _rememberedMaterials.map((choice) => choice.toJson()).toList(),
+      };
+
+  Future<void> _applySharedBoard(Map<String, dynamic> data,
+      {bool backup = true}) async {
+    // Parse everything before mutating the board. Malformed files leave it intact.
+    final tasks = (data['tasks'] as List)
+        .map((value) => BoardTask.fromJson(Map<String, dynamic>.from(value)))
+        .toList();
+    if (tasks.map((task) => task.id).toSet().length != tasks.length ||
+        tasks.any((task) =>
+            task.id.isEmpty ||
+            task.title.trim().isEmpty ||
+            !['Not started', 'In progress', 'Blocked', 'Completed']
+                .contains(task.status)))
+      throw const FormatException('Invalid or duplicate task IDs.');
+    final daily = (data['daily'] as List)
+        .map((value) => Map<String, String>.from(value))
+        .toList();
+    if (daily.any((note) => note['text'] == null || note['date'] == null))
+      throw const FormatException('Invalid daily note.');
+    final inventory = (data['inventory'] as List)
+        .map(
+            (value) => InventoryItem.fromJson(Map<String, dynamic>.from(value)))
+        .toList();
+    if (inventory.any((item) =>
+            !item.balance.isFinite ||
+            item.balance < 0 ||
+            !item.low.isFinite ||
+            item.low < 0 ||
+            item.name.isEmpty ||
+            item.unit.isEmpty) ||
+        inventory.map((item) => item.identity).toSet().length !=
+            inventory.length)
+      throw const FormatException(
+          'Invalid inventory counts or duplicate items.');
+    final materials = (data['generalMaterials'] as List)
+        .map((value) => JobMaterial.fromJson(Map<String, dynamic>.from(value)))
+        .toList();
+    final buttons = (data['materialButtons'] as List)
+        .map((value) =>
+            MaterialChoice.fromJson(Map<String, dynamic>.from(value)))
+        .toList();
+    if (buttons.any((button) =>
+        button.units.isEmpty || button.name.isEmpty || button.category.isEmpty))
+      throw const FormatException('Invalid material button.');
+    final locations = (data['locations'] as List).cast<String>();
+    final compact = data['compactTasks'] as bool? ?? true;
+    await _pendingSave;
+    if (!mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (backup &&
+        !await prefs.setString(
+            'job_board_before_import_v1', jsonEncode(_boardData())))
+      throw StateError(
+          'Could not back up the current board. Import cancelled.');
+    if (!mounted) return;
+    _tasks
+      ..clear()
+      ..addAll(tasks);
+    _daily
+      ..clear()
+      ..addAll(daily);
+    _inventory
+      ..clear()
+      ..addAll(inventory);
+    _generalMaterials.materials
+      ..clear()
+      ..addAll(materials);
+    _rememberedMaterials
+      ..clear()
+      ..addAll(buttons);
+    _savedLocations
+      ..clear()
+      ..addAll(locations);
+    _compactTasks = compact;
+    _filter = 'All';
+    _taskPage = 0;
+    _taskListOpen = false;
+    _activeBoardSection = null;
+    _materialPickerRevision.clear();
+    _save(collectCrewChanges: false);
+    await _pendingSave;
+    if (prefs.getString(_storageKey) != jsonEncode(_boardData()))
+      throw StateError(
+          'Could not persist this update. Your previous board backup is available.');
+  }
+
+  Future<void> _openCrewSharing({String? action, bool? foreman}) async {
+    final destination = await Navigator.push<String>(
+        context,
+        MaterialPageRoute<String>(
+            builder: (_) => Theme(
+                data: _jobBoardTheme,
+                child: CrewSharingScreen(
+                    initialAction: action,
+                    initialForeman: foreman,
+                    addWorkers: _addWorkers,
+                    removeWorker: _removeWorker,
+                    getBoard: () async {
+                      await _pendingSave;
+                      return jsonDecode(jsonEncode(_boardData()))
+                          as Map<String, dynamic>;
+                    },
+                    applyBoard: _applySharedBoard,
+                    restoreBoard: () async {
+                      final raw = (await SharedPreferences.getInstance())
+                          .getString('job_board_before_import_v1');
+                      if (raw == null)
+                        throw StateError(
+                            'No previous imported-board backup is available.');
+                      await _applySharedBoard(
+                          Map<String, dynamic>.from(jsonDecode(raw)),
+                          backup: false);
+                    }))));
+    await _loadCrewNames();
+    if (mounted) {
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (destination == 'tasks') {
+          _openTaskList();
+        } else if (destination == 'locations' || destination == 'materials') {
+          final section = destination == 'locations' ? 3 : 2;
+          _mainExpanded(section, true);
+          _mainControllers[section]?.expand();
+          Future<void>.delayed(const Duration(milliseconds: 280), () {
+            final target =
+                (section == 3 ? _locationsHeaderKey : _materialsHeaderKey)
+                    .currentContext;
+            if (mounted && target != null && target.mounted) {
+              Scrollable.ensureVisible(target,
+                  alignment: 0, duration: const Duration(milliseconds: 200));
+            }
+          });
+        } else if (destination == 'workers' ||
+            (action != null && !_activeForeman && _activeWorker.isNotEmpty)) {
+          _mainExpanded(4, true);
+          _mainControllers[4]?.expand();
+          if (!_activeForeman && _activeWorker.isNotEmpty) {
+            _openMyAssignments();
+          } else {
+            Future<void>.delayed(const Duration(milliseconds: 280), () {
+              final target = _workersHeaderKey.currentContext;
+              if (mounted && target != null && target.mounted) {
+                Scrollable.ensureVisible(target,
+                    alignment: 0, duration: const Duration(milliseconds: 200));
+              }
+            });
+          }
+        }
+      });
+    }
+  }
+
+  Future<void> _loadCrewNames() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('pipe_wire_crew_v1');
+    if (raw == null) return;
+    final data = jsonDecode(raw) as Map;
+    _activeWorker = data['name'] as String? ?? '';
+    _activeForeman = data['foreman'] as bool? ?? true;
+    _crewNames
+      ..clear()
+      ..addAll((data['roster'] as List).map((p) => p['name'] as String));
+  }
+
+  Future<void> _addWorkers() async {
+    final values = await _form(
+        'Add workers', ['Names (separate with commas)'], [''],
+        multiline: 0, confirmLabel: 'Done');
+    if (values == null || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('pipe_wire_crew_v1');
+    final data = raw == null
+        ? <String, dynamic>{
+            'name': '',
+            'profileId': '',
+            'job': '',
+            'foreman': true,
+            'roster': <dynamic>[],
+            'reports': <dynamic>[],
+            'applied': <dynamic>[]
+          }
+        : Map<String, dynamic>.from(jsonDecode(raw));
+    final roster = data['roster'] as List;
+    final known =
+        roster.map((p) => (p['name'] as String).trim().toLowerCase()).toSet();
+    final names = [
+      ..._tasks.expand((task) => task.workers),
+      ...formatSpokenWorkers(values.first).split(',')
+    ];
+    for (final name in names) {
+      final label = name.trim();
+      if (label.isNotEmpty && known.add(label.toLowerCase())) {
+        roster.add({'id': newCrewId(), 'name': label, 'phone': ''});
+      }
+    }
+    if (!await prefs.setString('pipe_wire_crew_v1', jsonEncode(data))) {
+      if (mounted) _message('Could not save workers. Please try again.');
+      return;
+    }
+    await _loadCrewNames();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _removeWorker() async {
+    final names = {..._crewNames, ..._tasks.expand((task) => task.workers)}
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final name = await _showJobDialog<String>(
+        context: context,
+        builder: (ctx) =>
+            SimpleDialog(title: const Text('Remove worker'), children: [
+              for (final name in names)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, name),
+                    child: Text(name))
+            ]));
+    if (name == null || !mounted) return;
+    final confirmed = await _showJobDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text('Remove $name?'),
+                content: const Text(
+                    'Remove this name from the crew and task assignments. Tasks, notes, and other workers will stay.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Keep')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Remove'))
+                ]));
+    if (confirmed != true || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('pipe_wire_crew_v1');
+    if (raw != null) {
+      final data = Map<String, dynamic>.from(jsonDecode(raw));
+      (data['roster'] as List).removeWhere((person) =>
+          (person['name'] as String).trim().toLowerCase() ==
+          name.trim().toLowerCase());
+      if ((data['name'] as String).trim().toLowerCase() ==
+          name.trim().toLowerCase()) {
+        data['name'] = '';
+        data['profileId'] = '';
+      }
+      if (!await prefs.setString('pipe_wire_crew_v1', jsonEncode(data))) {
+        if (mounted)
+          _message('Could not remove this worker. Please try again.');
+        return;
+      }
+    }
+    if (!mounted) return;
+    for (final task in _tasks) {
+      task.worker = task.workers
+          .where((worker) =>
+              worker.trim().toLowerCase() != name.trim().toLowerCase())
+          .join(', ');
+    }
+    _crewNames.removeWhere(
+        (worker) => worker.trim().toLowerCase() == name.trim().toLowerCase());
+    if (_activeWorker.toLowerCase() == name.toLowerCase()) _activeWorker = '';
+    _save();
+  }
+
+  ButtonStyle get _boardActionStyle => FilledButton.styleFrom(
+      backgroundColor: const Color(0xFF252528),
+      foregroundColor: Colors.white,
+      minimumSize: const Size(0, 48),
+      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: const BorderSide(color: _red, width: 1.2)));
+
+  Widget _workerAction(String label, VoidCallback? onPressed,
+          {IconData? icon}) =>
+      FilledButton(
+          style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              backgroundColor: const Color(0xFF252528),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  side: const BorderSide(color: _red, width: 1.2))),
+          onPressed: onPressed,
+          child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 22),
+                  const SizedBox(width: 8)
+                ],
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800)),
+              ])));
+
+  Future<void> _requestWorkerMaterial(String worker) async {
+    final tasks =
+        _tasksForWorker(worker).where((task) => !task.isComplete).toList();
+    if (tasks.isEmpty) {
+      _message('Assign a task to this worker before requesting its materials.');
+      return;
+    }
+    final task = tasks.length == 1
+        ? tasks.first
+        : await _showJobDialog<BoardTask>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+                    title: const Text('Request materials for'),
+                    children: [
+                      for (final task in tasks)
+                        SimpleDialogOption(
+                            onPressed: () => Navigator.pop(ctx, task),
+                            child: Text(task.title))
+                    ]));
+    if (task == null || !mounted) return;
+    await _showJobDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                insetPadding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+                title: Text('Materials • ${task.title}'),
+                content: SizedBox(
+                    width: double.maxFinite,
+                    child: SingleChildScrollView(child: _materialPicker(task))),
+                actions: [
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Done'))
+                ]));
+  }
+
+  String _workerKey(String name) =>
+      name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  void _openMyAssignments() {
+    _mainExpanded(4, true);
+    _mainControllers[4]?.expand();
+    _workerControllers
+        .putIfAbsent(_activeWorker, ExpansibleController.new)
+        .expand();
+    Future<void>.delayed(const Duration(milliseconds: 300), () {
+      final target = _workerHeaderKeys[_activeWorker]?.currentContext;
+      if (mounted && target != null && target.mounted) {
+        Scrollable.ensureVisible(target,
+            alignment: 0, duration: const Duration(milliseconds: 200));
+      }
+    });
+  }
+
+  List<BoardTask> _tasksForWorker(String worker) {
+    final assigned = _tasks
+        .where((task) => worker == 'Unassigned'
+            ? task.workers.isEmpty
+            : task.workers
+                .any((name) => _workerKey(name) == _workerKey(worker)))
+        .toList();
+    return [
+      ...assigned.where((task) => !task.isComplete),
+      ...assigned.where((task) => task.isComplete),
+    ];
+  }
+
+  List<Widget> _workerTasks(String worker) {
+    final assigned = _tasksForWorker(worker);
+    return [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (assigned.isEmpty)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                    'No tasks assigned to $worker yet. Assign tasks from Task List, or open a shared Job Board file.',
+                    style: const TextStyle(color: Colors.white70))),
+          for (var i = 0; i < assigned.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _taskCard(assigned[i], section: 4),
+          ],
+          if (!_activeForeman &&
+              _activeWorker.isNotEmpty &&
+              _workerKey(worker) == _workerKey(_activeWorker)) ...[
+            if (assigned.isNotEmpty) const SizedBox(height: 8),
+            _workerActionRow(
+                _workerAction(
+                    'SEND UPDATE', () => _openCrewSharing(action: 'send')),
+                _workerAction(
+                    'OPEN FILE', () => _openCrewSharing(action: 'open'))),
+            const SizedBox(height: 8),
+            _workerActionRow(
+                _workerAction(
+                    'REQUEST MATERIAL', () => _requestWorkerMaterial(worker)),
+                _workerAction(
+                    'RESTORE', () => _openCrewSharing(action: 'restore'))),
+          ],
+        ]),
+      ),
+    ];
+  }
+
+  Widget _workerActionRow(Widget first, Widget second) => SizedBox(
+      height: 48,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: first),
+        const SizedBox(width: 8),
+        Expanded(child: second)
+      ]));
+
+  String? _workerAssignmentSummary(String worker) {
+    final tasks =
+        _tasksForWorker(worker).where((task) => !task.isComplete).toList();
+    if (tasks.isEmpty) return null;
+    return '${tasks.first.title}${tasks.length > 1 ? ' • +${tasks.length - 1} more' : ''}';
+  }
+
+  Widget _sectionActions(Widget first, Widget second, [Widget? third]) =>
+      Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 16),
+          child: SizedBox(
+              height: 52,
+              child: Row(children: [
+                Expanded(child: first),
+                SizedBox(width: third == null ? 12 : 8),
+                Expanded(child: second),
+                if (third != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(child: third)
+                ]
+              ])));
+
+  Future<void> _removeLocation() async {
+    final location = await _showJobDialog<String>(
+        context: context,
+        builder: (ctx) =>
+            SimpleDialog(title: const Text('Remove location'), children: [
+              for (final name in _locations)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, name),
+                    child: Text(name))
+            ]));
+    if (location == null || !mounted) return;
+    final confirmed = await _showJobDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text('Remove $location?'),
+                content: const Text(
+                    'Tasks will stay on the board with no location assigned.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Keep')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Remove'))
+                ]));
+    if (confirmed != true || !mounted) return;
+    _savedLocations
+        .removeWhere((name) => _locationKey(name) == _locationKey(location));
+    for (final task in _tasks) {
+      if (_locationKey(task.location) == _locationKey(location))
+        task.location = '';
+    }
+    _save();
+  }
+
+  void _save({bool collectCrewChanges = true}) {
     final locations = _locations;
     _savedLocations
       ..clear()
       ..addAll(locations);
     setState(() {});
-    final snapshot = jsonEncode({
-      'tasks': _tasks.map((t) => t.toJson()).toList(),
-      'daily': _daily,
-      'locations': _locations,
-      'compactTasks': _compactTasks,
-      'inventory': _inventory.map((item) => item.toJson()).toList(),
-      'generalMaterials':
-          _generalMaterials.materials.map((m) => m.toJson()).toList(),
-      'materialButtons':
-          _rememberedMaterials.map((choice) => choice.toJson()).toList()
-    });
+    final snapshot = jsonEncode(_boardData());
     _pendingSave = _pendingSave.then((_) async {
       try {
         final prefs = await SharedPreferences.getInstance();
+        final previous = prefs.getString(_storageKey);
+        await recordCrewChanges(
+            prefs, Map<String, dynamic>.from(jsonDecode(snapshot)),
+            previous: previous == null
+                ? {'tasks': <dynamic>[], 'generalMaterials': <dynamic>[]}
+                : Map<String, dynamic>.from(jsonDecode(previous)),
+            collect: collectCrewChanges);
         if (!await prefs.setString(_storageKey, snapshot)) {
           throw StateError('Save failed');
         }
@@ -454,10 +1008,62 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
   Future<List<String>?> _form(
       String title, List<String> labels, List<String> values,
-      {int multiline = -1, String confirmLabel = 'Save'}) async {
+      {int multiline = -1,
+      String confirmLabel = 'Save',
+      bool taskDates = false}) async {
     final controllers =
         values.map((v) => TextEditingController(text: v)).toList();
     final key = GlobalKey<FormState>();
+    Widget dateBox(BuildContext dialogContext, bool start) {
+      final controller = controllers[start ? 4 : 5];
+      return FormField<DateTime>(
+        validator: (_) {
+          final first = DateTime.tryParse(controllers[4].text);
+          final last = DateTime.tryParse(controllers[5].text);
+          return !start && first != null && last != null && last.isBefore(first)
+              ? 'Due date must follow start'
+              : null;
+        },
+        builder: (field) => ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, child) => InkWell(
+            onTap: () async {
+              final selected = await showDatePicker(
+                  context: dialogContext,
+                  initialDate: DateTime.tryParse(controller.text) ??
+                      (!start
+                          ? DateTime.tryParse(controllers[4].text)
+                          : null) ??
+                      _today,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2200));
+              if (selected == null || !dialogContext.mounted) return;
+              controller.text = selected.toIso8601String();
+              field.didChange(selected);
+            },
+            child: InputDecorator(
+              decoration: InputDecoration(
+                  labelText: start ? 'Start date' : 'Due date',
+                  border: const OutlineInputBorder(),
+                  errorText: field.errorText,
+                  suffixIcon: value.text.isEmpty
+                      ? const Icon(Icons.calendar_today_outlined, size: 20)
+                      : IconButton(
+                          tooltip: 'Clear date',
+                          icon: const Icon(Icons.clear, size: 20),
+                          onPressed: () {
+                            controller.clear();
+                            field.didChange(null);
+                          })),
+              child: Text(value.text.isEmpty
+                  ? 'Not set'
+                  : _date(DateTime.tryParse(value.text))),
+            ),
+          ),
+        ),
+      );
+    }
+
     final result = await _showJobDialog<List<String>>(
       context: context,
       builder: (context) => Dialog(
@@ -492,13 +1098,15 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                   const Text(
                                       'Tap a microphone to dictate, or a keyboard to type.',
                                       style: TextStyle(
-                                          color: Colors.white70, fontSize: 13)),
+                                          color: Colors.white70, fontSize: 16)),
                                   const SizedBox(height: 12),
                                   for (var i = 0; i < labels.length; i++)
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
                                       child: JobInputField(
+                                        textStyle:
+                                            const TextStyle(fontSize: 20),
                                         controller: controllers[i],
                                         minLines: 1,
                                         maxLines: null,
@@ -529,7 +1137,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                             floatingLabelBehavior:
                                                 FloatingLabelBehavior.always,
                                             labelStyle:
-                                                const TextStyle(fontSize: 14),
+                                                const TextStyle(fontSize: 17),
                                             helperText: labels[i]
                                                     .startsWith('Locations')
                                                 ? 'Speak or type locations separated by commas: Room 201, Room 104, Electric room. Tap Done to add them all.'
@@ -582,6 +1190,19 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                                   TextSelection.collapsed(
                                                       offset: location.length));
                                         }),
+                                  if (taskDates) ...[
+                                    const SizedBox(height: 12),
+                                    Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                              child: dateBox(context, true)),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                              child: dateBox(context, false)),
+                                        ]),
+                                  ],
                                 ]),
                           ))),
                   Padding(
@@ -729,9 +1350,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           task?.title ?? '',
           task?.worker ?? '',
           task?.notes ?? '',
-          task?.location ?? initialLocation
+          task?.location ?? initialLocation,
+          task?.start?.toIso8601String() ?? '',
+          task?.due?.toIso8601String() ?? '',
         ],
-        multiline: 2);
+        multiline: 2,
+        taskDates: true);
     if (values == null || !mounted) return;
     if (task == null) {
       _tasks.add(BoardTask(
@@ -739,12 +1363,16 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           title: values[0],
           worker: formatSpokenWorkers(values[1]),
           location: _cleanLocation(values[3]),
+          start: DateTime.tryParse(values[4]),
+          due: DateTime.tryParse(values[5]),
           notes: values[2]));
     } else {
       task.title = values[0];
       task.worker = formatSpokenWorkers(values[1]);
       task.notes = values[2];
       task.location = _cleanLocation(values[3]);
+      task.start = DateTime.tryParse(values[4]);
+      task.due = DateTime.tryParse(values[5]);
     }
     if (task == null) {
       _filter = 'All';
@@ -810,6 +1438,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       {MaterialChoice? choice,
       JobMaterial? material,
       VoiceMaterialDraft? draft}) async {
+    if (draft?.buttonOnly == true) {
+      return _createMaterialButton(task, draft!.name, draft.size);
+    }
     final values = await _showJobDialog<MaterialEntryResult>(
         context: context,
         builder: (_) => MaterialEntryDialog(
@@ -828,6 +1459,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             category: draft?.category ?? material?.category ?? 'Custom',
             sizeKind: material?.sizeKind ?? 'text'));
     if (values == null || !mounted) return false;
+    if (values.buttonOnly)
+      return _createMaterialButton(task, values.name, values.size);
     if (material == null && !values.buttonOnly) {
       task.materials.add(JobMaterial(
           name: values.name,
@@ -868,11 +1501,33 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     return true;
   }
 
-  Future<void> _voiceMaterial(BoardTask task) async {
+  Future<bool> _createMaterialButton(
+      BoardTask task, String name, String size) async {
+    final choices = await _showJobDialog<List<MaterialChoice>>(
+        context: context,
+        builder: (_) => MaterialButtonEditor(name: name, size: size));
+    if (!mounted || choices == null || choices.isEmpty) return false;
+    for (final choice in choices) {
+      _rememberedMaterials
+          .removeWhere((old) => old.identity == choice.identity);
+      _rememberedMaterials.add(choice);
+    }
+    _materialPickerRevision.update(task.id, (value) => value + 1,
+        ifAbsent: () => 1);
+    _save();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text('Saved ${choices.first.category} in the material buttons.')));
+    return true;
+  }
+
+  Future<void> _voiceMaterial(BoardTask task, {bool typed = false}) async {
     final draft = await _showJobDialog<VoiceMaterialDraft>(
         context: context,
         builder: (_) => VoiceMaterialDialog(
-            remembered: _rememberedMaterials, autoListen: true));
+            remembered: _rememberedMaterials,
+            autoListen: !typed,
+            autoType: typed));
     if (draft != null && mounted) await _material(task, draft: draft);
   }
 
@@ -1068,22 +1723,28 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           bool expandedBorder = false,
           Color? arrowColor,
           Color? leadingColor,
+          int? mainSection,
+          bool showCompactSubtitle = false,
+          EdgeInsets? contentPadding,
+          double? bottomMargin,
           String? subtitle,
+          String? infoTip,
           Key? tileKey}) =>
       Builder(
           builder: (cardContext) => Listener(
-              onPointerDown: _boardSectionNumber(title) != null
-                  ? (_) => _activateSection(_boardSectionNumber(title)!)
+              onPointerDown: mainSection != null
+                  ? (_) => _activateSection(mainSection)
                   : taskSection != null
                       ? (_) => _activateSection(taskSection)
                       : null,
               child: Container(
                 margin: EdgeInsets.only(
-                    bottom: nested
-                        ? 8
-                        : compact
-                            ? 6
-                            : 10),
+                    bottom: bottomMargin ??
+                        (nested
+                            ? 8
+                            : compact
+                                ? 6
+                                : 10)),
                 decoration: BoxDecoration(
                   color: nested ? const Color(0xFFB3BAC1) : null,
                   gradient: nested
@@ -1092,9 +1753,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: accent ||
-                                  (_boardSectionNumber(title) != null &&
-                                      _activeBoardSection ==
-                                          _boardSectionNumber(title))
+                                  (mainSection != null &&
+                                      _activeBoardSection == mainSection)
                               ? const [Color(0xFF44383C), Color(0xFF211A1D)]
                               : const [Color(0xFF29292D), Color(0xFF111111)]),
                   border: Border.all(
@@ -1102,101 +1762,121 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                           ? _silver
                           : nested ||
                                   accent ||
-                                  (_boardSectionNumber(title) != null &&
-                                      _activeBoardSection ==
-                                          _boardSectionNumber(title))
+                                  (mainSection != null &&
+                                      _activeBoardSection == mainSection)
                               ? _red
                               : _silver,
                       width: 1.2),
                   borderRadius: BorderRadius.circular(nested ? 10 : 14),
                 ),
-                child: Theme(
-                    data: _jobBoardTheme.copyWith(
-                        dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      controller: expansionController,
-                      key: tileKey,
-                      initiallyExpanded: open,
-                      onExpansionChanged: (expanded) async {
-                        onExpanded?.call(expanded);
-                        if (!expanded) return;
-                        setState(() => _infoText = _sectionTip(title));
-                        if (!scrollOnOpen) return;
-                        await Future<void>.delayed(
-                            const Duration(milliseconds: 250));
-                        if (expansionController != null &&
-                            !expansionController.isExpanded) return;
-                        if (cardContext.mounted) {
-                          await Scrollable.ensureVisible(cardContext,
-                              alignment: 0,
-                              duration: const Duration(milliseconds: 200));
-                        }
-                      },
-                      maintainState: maintainState,
-                      minTileHeight: nested
-                          ? 52
-                          : compact
-                              ? 48
+                child: Material(
+                    type: MaterialType.transparency,
+                    borderRadius: BorderRadius.circular(nested ? 10 : 14),
+                    clipBehavior: Clip.antiAlias,
+                    child: Theme(
+                        data: _jobBoardTheme.copyWith(
+                            dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          controller: expansionController ??
+                              _mainControllers[mainSection],
+                          key: tileKey,
+                          initiallyExpanded: open,
+                          onExpansionChanged: (expanded) async {
+                            if (mainSection != null)
+                              _mainExpanded(mainSection, expanded);
+                            onExpanded?.call(expanded);
+                            if (!expanded) return;
+                            setState(() =>
+                                _infoText = infoTip ?? _sectionTip(title));
+                            if (!scrollOnOpen && mainSection == null) return;
+                            await Future<void>.delayed(
+                                const Duration(milliseconds: 250));
+                            if (expansionController != null &&
+                                !expansionController.isExpanded) return;
+                            if (mainSection != null &&
+                                _openMainSection != mainSection) return;
+                            if (cardContext.mounted) {
+                              await Scrollable.ensureVisible(cardContext,
+                                  alignment: 0,
+                                  duration: const Duration(milliseconds: 200));
+                            }
+                          },
+                          maintainState: maintainState,
+                          minTileHeight: nested
+                              ? 52
+                              : compact
+                                  ? 48
+                                  : null,
+                          visualDensity: compact
+                              ? const VisualDensity(vertical: -2)
                               : null,
-                      visualDensity:
-                          compact ? const VisualDensity(vertical: -2) : null,
-                      tilePadding: nested
-                          ? const EdgeInsets.symmetric(horizontal: 10)
-                          : compact
-                              ? const EdgeInsets.symmetric(horizontal: 6)
-                              : null,
-                      leading: headerLeading ??
-                          Icon(icon,
-                              color: leadingColor ?? _red,
-                              size: nested ? 20 : 24),
-                      iconColor:
-                          arrowColor ?? (nested ? Colors.black87 : _silver),
-                      collapsedIconColor:
-                          arrowColor ?? (nested ? Colors.black87 : _silver),
-                      title: Row(children: [
-                        Expanded(
-                            child: Text(title,
-                                maxLines: compact ? 1 : null,
-                                overflow:
-                                    compact ? TextOverflow.ellipsis : null,
-                                style: TextStyle(
-                                    color: nested ? Colors.black : Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: compact ? 16 : 18))),
-                        if (headerAction != null) headerAction,
-                        if (onEdit != null && !compact)
-                          IconButton(
-                              tooltip: 'Edit task',
-                              onPressed: onEdit,
-                              icon: const Icon(Icons.edit_outlined,
-                                  color: _silver)),
-                      ]),
-                      subtitle: subtitle == null || nested || compact
-                          ? null
-                          : Text(subtitle,
-                              maxLines: compact ? 1 : null,
-                              overflow: compact ? TextOverflow.ellipsis : null,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 13)),
-                      childrenPadding: nested || taskSection != null
-                          ? EdgeInsets.zero
-                          : const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      children: nested
-                          ? [
-                              Material(
-                                color: const Color(0xFF212121),
-                                borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(9)),
-                                child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: children)),
-                              )
-                            ]
-                          : children,
-                    )),
+                          tilePadding: nested
+                              ? const EdgeInsets.symmetric(horizontal: 10)
+                              : compact
+                                  ? const EdgeInsets.symmetric(horizontal: 6)
+                                  : null,
+                          leading: headerLeading ??
+                              Icon(icon,
+                                  color: leadingColor ?? _red,
+                                  size: nested ? 20 : 24),
+                          iconColor:
+                              arrowColor ?? (nested ? Colors.black87 : _silver),
+                          collapsedIconColor:
+                              arrowColor ?? (nested ? Colors.black87 : _silver),
+                          title: Row(children: [
+                            Expanded(
+                                child: Text(title,
+                                    maxLines: compact && !showCompactSubtitle
+                                        ? 1
+                                        : null,
+                                    overflow:
+                                        compact ? TextOverflow.ellipsis : null,
+                                    style: TextStyle(
+                                        color: nested
+                                            ? Colors.black
+                                            : Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: compact ? 16 : 18))),
+                            if (headerAction != null) headerAction,
+                            if (onEdit != null && !compact)
+                              IconButton(
+                                  tooltip: 'Edit task',
+                                  onPressed: onEdit,
+                                  icon: const Icon(Icons.edit_outlined,
+                                      color: _silver)),
+                          ]),
+                          subtitle: subtitle == null ||
+                                  nested ||
+                                  (compact && !showCompactSubtitle)
+                              ? null
+                              : Text(subtitle,
+                                  maxLines: compact && !showCompactSubtitle
+                                      ? 1
+                                      : null,
+                                  overflow:
+                                      compact ? TextOverflow.ellipsis : null,
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 13)),
+                          childrenPadding: contentPadding ??
+                              (nested || taskSection != null
+                                  ? EdgeInsets.zero
+                                  : const EdgeInsets.fromLTRB(6, 0, 6, 12)),
+                          children: nested
+                              ? [
+                                  Material(
+                                    color: const Color(0xFF212121),
+                                    borderRadius: const BorderRadius.vertical(
+                                        bottom: Radius.circular(9)),
+                                    child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: children)),
+                                  )
+                                ]
+                              : children,
+                        ))),
               )));
 
   Widget _section(String title, IconData icon, List<Widget> children,
@@ -1216,163 +1896,182 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Text(text, style: const TextStyle(color: Colors.white70)));
 
-  Widget _taskCard(BoardTask task, {int section = 1}) => _TaskAccordion(
-      key: ValueKey('accordion-${task.id}'),
-      child: _card(
-          task.title,
-          task.isComplete ? Icons.check_circle : Icons.assignment_outlined,
-          [
-            Align(
-              alignment: Alignment.centerRight,
-              child: PopupMenuButton<String>(
-                tooltip: 'Task actions',
-                onSelected: (action) {
-                  if (action == 'edit') {
-                    _editTask(task);
-                  } else if (action == 'complete') {
-                    _setStatus(
-                        task, task.isComplete ? 'Not started' : 'Completed');
-                  } else if (['up', 'down', 'top', 'bottom'].contains(action)) {
-                    _moveTask(task, action);
-                  } else {
-                    _deleteTask(task);
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Edit task')),
-                  PopupMenuItem(
-                      value: 'complete',
-                      child: Text(
-                          task.isComplete ? 'Reopen task' : 'Complete task')),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem(value: 'up', child: Text('Move up')),
-                  const PopupMenuItem(value: 'down', child: Text('Move down')),
-                  const PopupMenuItem(value: 'top', child: Text('Move to top')),
-                  const PopupMenuItem(
-                      value: 'bottom', child: Text('Move to bottom')),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem(
-                      value: 'delete', child: Text('Delete task')),
-                ],
-              ),
-            ),
-            _section('Location', Icons.location_on_outlined, [
-              ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(task.location.isEmpty
-                      ? 'No location assigned'
-                      : task.location),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: () => _editTask(task)),
-              TextButton.icon(
-                  onPressed: () => _editTask(task),
-                  icon: const Icon(Icons.place_outlined),
-                  label: const Text('Assign / change location')),
-            ]),
-            _section(
-                'Workers',
-                Icons.person_outline,
-                [
+  Widget _taskCard(BoardTask task, {int section = 1}) => _TaskHeader(
+      key: ValueKey('header-${task.id}'),
+      builder: (expanded, changed) => _TaskAccordion(
+          key: ValueKey('accordion-${task.id}'),
+          child: _card(
+              task.title,
+              task.isComplete ? Icons.check_circle : Icons.assignment_outlined,
+              [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: PopupMenuButton<String>(
+                    tooltip: 'Task actions',
+                    onSelected: (action) {
+                      if (action == 'edit') {
+                        _editTask(task);
+                      } else if (action == 'complete') {
+                        _setStatus(task,
+                            task.isComplete ? 'Not started' : 'Completed');
+                      } else if (['up', 'down', 'top', 'bottom']
+                          .contains(action)) {
+                        _moveTask(task, action);
+                      } else {
+                        _deleteTask(task);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                          value: 'edit', child: Text('Edit task')),
+                      PopupMenuItem(
+                          value: 'complete',
+                          child: Text(task.isComplete
+                              ? 'Reopen task'
+                              : 'Complete task')),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: 'up', child: Text('Move up')),
+                      const PopupMenuItem(
+                          value: 'down', child: Text('Move down')),
+                      const PopupMenuItem(
+                          value: 'top', child: Text('Move to top')),
+                      const PopupMenuItem(
+                          value: 'bottom', child: Text('Move to bottom')),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                          value: 'delete', child: Text('Delete task')),
+                    ],
+                  ),
+                ),
+                _section('Location', Icons.location_on_outlined, [
                   ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(task.workerLabel),
-                      subtitle:
-                          const Text('Assignment is saved on this phone.'),
-                      trailing: IconButton(
-                          tooltip: 'Edit workers',
-                          onPressed: () => _editTask(task),
-                          icon: const Icon(Icons.edit_outlined))),
-                ],
-                subtitle: task.workerLabel),
-            _section(
-                'Materials',
-                Icons.inventory_2_outlined,
-                [
+                      title: Text(task.location.isEmpty
+                          ? 'No location assigned'
+                          : task.location),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: () => _editTask(task)),
+                  TextButton.icon(
+                      onPressed: () => _editTask(task),
+                      icon: const Icon(Icons.place_outlined),
+                      label: const Text('Assign / change location')),
+                ]),
+                _section(
+                    'Workers',
+                    Icons.person_outline,
+                    [
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(task.workerLabel),
+                          subtitle:
+                              const Text('Assignment is saved on this phone.'),
+                          trailing: IconButton(
+                              tooltip: 'Edit workers',
+                              onPressed: () => _editTask(task),
+                              icon: const Icon(Icons.edit_outlined))),
+                    ],
+                    subtitle: task.workerLabel),
+                _section(
+                    'Materials',
+                    Icons.inventory_2_outlined,
+                    [
+                      const Text(
+                          'Pick a category, then a type. Choose a size and enter the quantity.',
+                          style: TextStyle(color: Colors.white70)),
+                      const SizedBox(height: 8),
+                      _materialPicker(task),
+                      if (task.materials.isNotEmpty)
+                        _card(
+                            'Added materials (${task.materials.length})',
+                            Icons.list_alt_outlined,
+                            task.materials
+                                .map((material) => _materialRow(task, material))
+                                .toList(),
+                            tileKey: ValueKey(
+                                'added-${task.id}-${_materialPickerRevision[task.id] ?? 0}')),
+                      if (task.materials.isEmpty)
+                        _empty('No materials added yet.'),
+                    ],
+                    subtitle: '${task.materials.length} items'),
+                _section('Details & progress', Icons.notes, [
+                  Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(task.notes.isEmpty
+                          ? 'Add instructions or a blocked reason with Edit.'
+                          : task.notes)),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: task.status,
+                      key: ValueKey('${task.id}-${task.status}'),
+                      decoration: const InputDecoration(
+                          labelText: 'Status', border: OutlineInputBorder()),
+                      items: [
+                        'Not started',
+                        'In progress',
+                        'Blocked',
+                        'Completed'
+                      ]
+                          .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) _setStatus(task, v);
+                      }),
+                ]),
+                _section('Daily notes', Icons.today_outlined, [
+                  FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF323236),
+                          minimumSize: const Size(double.infinity, 52),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side:
+                                  const BorderSide(color: _silver, width: 1.2)),
+                          textStyle: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1)),
+                      onPressed: () => _dailyNote(task: task),
+                      icon: const Icon(Icons.note_add_outlined),
+                      label: const Text('ADD DAILY NOTE')),
+                  ..._daily.where((n) => n['task'] == task.id).map(_noteRow),
+                  if (!_daily.any((n) => n['task'] == task.id))
+                    _empty(
+                        'Add a note here. It also appears in 6. Daily notes.'),
+                ]),
+                _section('Dates & completion', Icons.event_outlined, [
+                  _dateRow(task, true),
+                  _dateRow(task, false),
+                  if (task.completed != null)
+                    ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Completed'),
+                        subtitle: Text(_date(task.completed))),
                   const Text(
-                      'Pick a category, then a type. Choose a size and enter the quantity.',
-                      style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 8),
-                  _materialPicker(task),
-                  if (task.materials.isNotEmpty)
-                    _card(
-                        'Added materials (${task.materials.length})',
-                        Icons.list_alt_outlined,
-                        task.materials
-                            .map((material) => _materialRow(task, material))
-                            .toList(),
-                        tileKey: ValueKey(
-                            'added-${task.id}-${_materialPickerRevision[task.id] ?? 0}')),
-                  if (task.materials.isEmpty) _empty('No materials added yet.'),
-                ],
-                subtitle: '${task.materials.length} items'),
-            _section('Details & progress', Icons.notes, [
-              Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(task.notes.isEmpty
-                      ? 'Add instructions or a blocked reason with Edit.'
-                      : task.notes)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: task.status,
-                  key: ValueKey('${task.id}-${task.status}'),
-                  decoration: const InputDecoration(
-                      labelText: 'Status', border: OutlineInputBorder()),
-                  items: ['Not started', 'In progress', 'Blocked', 'Completed']
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) _setStatus(task, v);
-                  }),
-            ]),
-            _section('Daily notes', Icons.today_outlined, [
-              FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF323236),
-                      minimumSize: const Size(double.infinity, 52),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: const BorderSide(color: _silver, width: 1.2)),
-                      textStyle: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1)),
-                  onPressed: () => _dailyNote(task: task),
-                  icon: const Icon(Icons.note_add_outlined),
-                  label: const Text('ADD DAILY NOTE')),
-              ..._daily.where((n) => n['task'] == task.id).map(_noteRow),
-              if (!_daily.any((n) => n['task'] == task.id))
-                _empty('Add a note here. It also appears in 6. Daily notes.'),
-            ]),
-            _section('Dates & completion', Icons.event_outlined, [
-              _dateRow(task, true),
-              _dateRow(task, false),
-              if (task.completed != null)
-                ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Completed'),
-                    subtitle: Text(_date(task.completed))),
-              const Text(
-                  'Due dates flag unfinished work here. Phone notifications are not connected yet.',
-                  style: TextStyle(color: Colors.white60, fontSize: 12)),
-            ]),
-          ],
-          subtitle:
-              '${task.workerLabel}${task.location.isEmpty ? '' : ' • ${task.location}'} • ${_attention(task)}',
-          headerLeading: Tooltip(
-              message: task.isComplete ? 'Reopen task' : 'Complete task',
-              child: Checkbox(
-                key: ValueKey('complete-${task.id}'),
-                value: task.isComplete,
-                onChanged: (value) =>
-                    _setStatus(task, value! ? 'Completed' : 'Not started'),
-              )),
-          onEdit: () => _editTask(task),
-          taskSection: section,
-          maintainState: false,
-          scrollOnOpen: true,
-          compact: _compactTasks,
-          tileKey: ValueKey('task-${task.id}')));
+                      'Due dates flag unfinished work here. Phone notifications are not connected yet.',
+                      style: TextStyle(color: Colors.white60, fontSize: 12)),
+                ]),
+              ],
+              subtitle:
+                  '${task.workerLabel}${task.location.isEmpty ? '' : ' • ${task.location}'} • ${_attention(task)}',
+              headerLeading: Tooltip(
+                  message: task.isComplete ? 'Reopen task' : 'Mark complete',
+                  child: Checkbox(
+                    key: ValueKey('complete-${task.id}'),
+                    value: task.isComplete,
+                    onChanged: (value) =>
+                        _setStatus(task, value! ? 'Completed' : 'Not started'),
+                  )),
+              onEdit: () => _editTask(task),
+              taskSection: section,
+              maintainState: false,
+              scrollOnOpen: true,
+              bottomMargin: section == 4 ? 0 : null,
+              compact: section != 4 && _compactTasks && !expanded,
+              showCompactSubtitle: expanded,
+              onExpanded: changed,
+              tileKey: ValueKey('task-${task.id}'))));
 
   bool _matchesTaskFilter(BoardTask task) =>
       !task.isComplete &&
@@ -1410,7 +2109,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     _scrollTaskListHeader();
   }
 
-  Widget _taskControl(String label, bool selected, VoidCallback? onPressed) =>
+  Widget _taskControl(String label, bool selected, VoidCallback? onPressed,
+          [IconData? icon]) =>
       SizedBox(
         height: 44,
         child: OutlinedButton(
@@ -1422,7 +2122,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               textStyle:
                   const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
             ),
-            child: Text(label, maxLines: 1)),
+            child: icon == null
+                ? FittedBox(
+                    fit: BoxFit.scaleDown, child: Text(label, maxLines: 1))
+                : Tooltip(
+                    message: label, child: Icon(icon, semanticLabel: label))),
       );
 
   Widget _taskPageArrows(int total) => SizedBox(
@@ -1470,25 +2174,27 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         Row(children: [
           Expanded(
               child: _taskControl(
-                  'Compact',
+                  'Collapse task summaries',
                   _compactTasks,
                   _draggingTask
                       ? null
                       : () {
                           _compactTasks = true;
                           _save();
-                        })),
+                        },
+                  Icons.keyboard_arrow_up)),
           const SizedBox(width: 8),
           Expanded(
               child: _taskControl(
-                  'Roomy',
+                  'Expand task summaries',
                   !_compactTasks,
                   _draggingTask
                       ? null
                       : () {
                           _compactTasks = false;
                           _save();
-                        })),
+                        },
+                  Icons.keyboard_arrow_down)),
           const SizedBox(width: 8),
           Expanded(child: _taskPageArrows(total)),
         ]),
@@ -1501,11 +2207,22 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       ]);
 
   void _toggleTaskList() {
+    final opening = !_taskListOpen;
     setState(() {
-      _taskListOpen = !_taskListOpen;
+      _taskListOpen = opening;
       _activeBoardSection = _taskListOpen ? 1 : null;
     });
+    _mainExpanded(1, opening);
     if (_taskListOpen) _scrollTaskListHeader();
+  }
+
+  void _openTaskList() {
+    setState(() {
+      _taskListOpen = true;
+      _activeBoardSection = 1;
+    });
+    _mainExpanded(1, true);
+    _scrollTaskListHeader();
   }
 
   void _reorderTasks(List<BoardTask> visible, int oldIndex, int newIndex) {
@@ -1549,7 +2266,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
                       fontSize: 18)),
-              subtitle: const Text('Tap to open • Five tasks per page',
+              subtitle: const Text('View and edit tasks • Five tasks per page',
                   style: TextStyle(color: Colors.white70, fontSize: 13)),
               trailing: Icon(
                   _taskListOpen ? Icons.expand_less : Icons.expand_more,
@@ -1559,14 +2276,24 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             if (_taskListOpen) ...[
               SliverToBoxAdapter(
                   child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: SizedBox(
+                                    width: double.infinity,
+                                    height: 48,
+                                    child: OutlinedButton.icon(
+                                        style: _boardActionStyle,
+                                        onPressed: () => _editTask(),
+                                        icon: const Icon(Icons.add),
+                                        label: const Text('ADD')))),
                             _taskControls(totalVisible),
                           ]))),
               SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   sliver: SliverReorderableList(
                     itemCount: visible.length,
                     findChildIndexCallback: (key) {
@@ -1610,7 +2337,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                   )),
               SliverToBoxAdapter(
                   child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1618,11 +2345,6 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                               _empty(open.isEmpty
                                   ? 'Your working clipboard starts here. Add a task above.'
                                   : 'No tasks match this filter.'),
-                            if (_tasks.isEmpty)
-                              TextButton(
-                                  onPressed: _examples,
-                                  child: const Text(
-                                      'Load the three example tasks')),
                             _card(
                                 'Completed',
                                 Icons.task_alt,
@@ -1652,12 +2374,23 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
       );
 
+  ButtonStyle get _wideMaterialButtonStyle => FilledButton.styleFrom(
+      backgroundColor: const Color(0xFF171717),
+      foregroundColor: Colors.white,
+      minimumSize: const Size(double.infinity, 52),
+      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: const BorderSide(color: _silver, width: 1.2)));
+
   Widget _materialPicker(BoardTask task) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          const Expanded(
-              child: Text('+ ADD',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          Expanded(
+              child: TextButton.icon(
+                  onPressed: () => _voiceMaterial(task, typed: true),
+                  icon: const Icon(Icons.add),
+                  label: const Text('ADD'))),
           Expanded(
               child: Center(
                   child: IconButton.outlined(
@@ -1677,13 +2410,15 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             onPick: (choice) => _material(task, choice: choice),
             onForget: _forgetMaterial),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
+        FilledButton.icon(
+            style: _wideMaterialButtonStyle,
             onPressed: () => _material(task),
             icon: const Icon(Icons.add),
             label: const Text('ADD CUSTOM MATERIAL')),
         if (identical(task, _generalMaterials)) ...[
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          FilledButton.icon(
+              style: _wideMaterialButtonStyle,
               onPressed: _openInventory,
               icon: const Icon(Icons.inventory_2_outlined),
               label: const Text('INVENTORY')),
@@ -2021,21 +2756,6 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     _save();
   }
 
-  void _examples() {
-    final prefix = DateTime.now().microsecondsSinceEpoch.toString();
-    for (final entry in [
-      'Lighting on level one',
-      'Exit signs on level two',
-      'Extend conduits in level five columns'
-    ].asMap().entries) {
-      _tasks.add(BoardTask(
-          id: '$prefix-${entry.key}',
-          title: entry.value,
-          notes: 'Example task — edit to match your job.'));
-    }
-    _save();
-  }
-
   void _help() => _showJobDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -2047,12 +2767,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 width: double.maxFinite,
                 child: SingleChildScrollView(
                     child: Text(
-                        'Sections: 1. Task List, 2. Job Materials, 3. By Location, 4. By Workers, 5. Calendar & Due Dates, 6. Daily Notes. Add a location when adding or editing a task.\n\nOpen Task list, then open a task. Workers, Materials, Details & progress, Daily notes, and Dates & completion fold out inside it.\n\n'
-                        'Use the arrows to browse five tasks at a time. Hold a task to drag it within its page. Your order is saved. Compact shows a one-line title; Roomy adds workers and progress.\n\nCheck a task’s box to move it to Completed. Uncheck it to reopen it. Due dates show overdue and due-today work.\n\n'
+                        'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes. Add a location when adding or editing a task.\n\nOpen Task list, then open a task. Workers, Materials, Details & progress, Daily notes, and Dates & completion fold out inside it.\n\n'
+                        'Use the left/right arrows to browse five tasks at a time. Hold a task to drag it within its page. Your order is saved. The up arrow hides task summaries; the down arrow shows workers, location, progress and due dates. Opening a task shows those details in either view.\n\nCheck a task’s box to move it to Completed. Uncheck it to reopen it. Due dates show overdue and due-today work.\n\n'
                         'Your entries are stored on this phone.\n\n'
                         'Materials: tap a category, then a type. Choose or type a size and enter the quantity. Custom materials can be saved as quick buttons for other tasks. Removing a saved button leaves task materials intact.\n\n'
                         'Speak material: try “Add twelve half-inch EMT connectors.” Review the heard sentence, then check the material, size and quantity before adding. One material per sentence for now. If the microphone is unavailable, type your entry.\n\n'
-                        'For workers, say full names separated by “and,” or number them 1, 2, 3. Try a daily note such as “Finished boxes on level one. Waiting on fixtures.”\n\n'
+                        'Workers: view assignments, start/due dates and progress. Use Request Material for task supplies and Send Update for progress or blockers. Open File lets you review a received .pw update. Restore Previous Board replaces this board with the backup saved before the last board import. Enter crew names separated by commas.\n\nTry a daily note such as “Finished boxes on level one. Waiting on fixtures.”\n\n'
                         'Tap the keyboard beside a field to type. Highlight a word to replace it with typing or voice. Tap the microphone again to stop recording.',
                         style: TextStyle(fontSize: 16, height: 1.4)))),
             actions: [
@@ -2074,11 +2794,18 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         matching.skip(_taskPage * _tasksPerPage).take(_tasksPerPage).toList();
     final scheduled = open.where((t) => t.due != null).toList()
       ..sort((a, b) => a.due!.compareTo(b.due!));
-    final workers = _tasks
-        .expand((t) => t.workers.isEmpty ? ['Unassigned'] : t.workers)
-        .toSet()
-        .toList()
-      ..sort();
+    final workers = {
+      if (_activeWorker.isNotEmpty) _activeWorker,
+      ..._crewNames,
+      ..._tasks.expand((t) => t.workers.isEmpty ? ['Unassigned'] : t.workers)
+    }.toList()
+      ..sort((a, b) {
+        final first = _workerKey(a), second = _workerKey(b);
+        final active = _workerKey(_activeWorker);
+        if (first == active && second != active) return -1;
+        if (second == active && first != active) return 1;
+        return first.compareTo(second);
+      });
     return Theme(
         data: _jobBoardTheme,
         child: Scaffold(
@@ -2116,7 +2843,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                     ]))
                   : CustomScrollView(slivers: [
                       SliverPadding(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(6),
                           sliver: SliverMainAxisGroup(slivers: [
                             SliverToBoxAdapter(
                                 child: Column(
@@ -2128,25 +2855,37 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                       style: const TextStyle(
                                           color: Colors.white70)),
                                   const SizedBox(height: 10),
-                                  FilledButton.icon(
-                                      style: FilledButton.styleFrom(
-                                          backgroundColor: _red,
-                                          minimumSize:
-                                              const Size(double.infinity, 52),
-                                          shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              side: const BorderSide(
-                                                  color: _silver, width: 1.2)),
-                                          textStyle: const TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 1)),
-                                      onPressed: () => _editTask(),
-                                      icon: const Icon(Icons.add),
-                                      label: const Padding(
-                                          padding: EdgeInsets.all(12),
-                                          child: Text('ADD TASK'))),
+                                  SizedBox(
+                                      height: 52,
+                                      child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Expanded(
+                                                child: _workerAction(
+                                                    'FOREMAN',
+                                                    () => _openCrewSharing(
+                                                        foreman: true),
+                                                    icon: Icons
+                                                        .engineering_outlined)),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                                child: _workerAction(
+                                                    !_activeForeman &&
+                                                            _activeWorker
+                                                                .isNotEmpty
+                                                        ? 'MY ASSIGNMENTS'
+                                                        : 'WORKER',
+                                                    !_activeForeman &&
+                                                            _activeWorker
+                                                                .isNotEmpty
+                                                        ? _openMyAssignments
+                                                        : () =>
+                                                            _openCrewSharing(
+                                                                foreman: false),
+                                                    icon:
+                                                        Icons.person_outline)),
+                                          ])),
                                   const SizedBox(height: 14),
                                 ])),
                             _taskListSliver(
@@ -2183,6 +2922,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                       _empty(
                                           'Add materials here, then assign them to a task when ready.'),
                                   ],
+                                  mainSection: 2,
+                                  tileKey: _materialsHeaderKey,
                                   subtitle: 'Needed • On hand • Purchased',
                                   onExpanded: (expanded) => setState(
                                       () => _jobMaterialsOpen = expanded),
@@ -2199,15 +2940,22 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                           icon: const Icon(
                                               Icons.share_outlined))),
                               _card(
-                                  '3. By Location',
+                                  '3. Location',
                                   Icons.location_on_outlined,
                                   [
-                                    Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton.icon(
+                                    _sectionActions(
+                                        FilledButton.icon(
+                                            style: _boardActionStyle,
                                             onPressed: _addLocation,
                                             icon: const Icon(Icons.add),
-                                            label: const Text('ADD LOCATION'))),
+                                            label: const Text('ADD')),
+                                        FilledButton.icon(
+                                            style: _boardActionStyle,
+                                            onPressed: _locations.isEmpty
+                                                ? null
+                                                : _removeLocation,
+                                            icon: const Icon(Icons.remove),
+                                            label: const Text('REMOVE'))),
                                     for (final location in [
                                       ..._locations,
                                       if (_tasks.any((task) =>
@@ -2247,39 +2995,39 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                       _empty(
                                           'Add a location when adding or editing a task.'),
                                   ],
+                                  mainSection: 3,
+                                  tileKey: _locationsHeaderKey,
                                   subtitle: 'See tasks by room or area'),
                               _card(
-                                  '4. By Workers',
+                                  '4. Workers',
                                   Icons.groups_outlined,
                                   [
                                     for (final worker in workers)
-                                      _card(
-                                          worker,
-                                          Icons.person_outline,
-                                          _tasks
-                                              .where((t) => worker ==
-                                                      'Unassigned'
-                                                  ? t.workers.isEmpty
-                                                  : t.workers.contains(worker))
-                                              .map((t) => ListTile(
-                                                  contentPadding:
-                                                      EdgeInsets.zero,
-                                                  leading: Checkbox(
-                                                      value: t.isComplete,
-                                                      onChanged: (v) => _setStatus(
-                                                          t,
-                                                          v!
-                                                              ? 'Completed'
-                                                              : 'Not started')),
-                                                  title: Text(t.title),
-                                                  subtitle: Text(_attention(t)),
-                                                  onTap: () => _editTask(t)))
-                                              .toList()),
+                                      _card(worker, Icons.person_outline,
+                                          _workerTasks(worker),
+                                          tileKey:
+                                              _workerHeaderKeys.putIfAbsent(
+                                                  worker, GlobalKey.new),
+                                          contentPadding: EdgeInsets.zero,
+                                          infoTip: _sectionTip('4. Workers'),
+                                          scrollOnOpen: true,
+                                          expansionController:
+                                              _workerControllers.putIfAbsent(
+                                                  worker,
+                                                  ExpansibleController.new),
+                                          leadingColor: worker.toLowerCase() ==
+                                                  _activeWorker.toLowerCase()
+                                              ? const Color(0xFF66BB6A)
+                                              : _red,
+                                          subtitle:
+                                              _workerAssignmentSummary(worker)),
                                     if (workers.isEmpty)
                                       _empty(
                                           'Assign a worker when adding or editing a task.'),
                                   ],
-                                  subtitle: 'See assignments and progress'),
+                                  mainSection: 4,
+                                  tileKey: _workersHeaderKey,
+                                  subtitle: 'View tasks by worker'),
                               _card(
                                   '5. Calendar & due dates',
                                   Icons.calendar_month_outlined,
@@ -2297,7 +3045,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                           onTap: () => _pickDate(task, false)),
                                   ],
                                   subtitle:
-                                      '${scheduled.length} scheduled tasks'),
+                                      '${scheduled.length} scheduled ${scheduled.length == 1 ? 'task' : 'tasks'}',
+                                  mainSection: 5),
                               _card(
                                   '6. Daily notes',
                                   Icons.today_outlined,
@@ -2328,28 +3077,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                           'Capture today’s work, delays, and what comes next.'),
                                   ],
                                   subtitle:
-                                      'Notes from all tasks and general daily notes'),
+                                      'Notes from all tasks and general daily notes',
+                                  mainSection: 6),
                             ]),
                           ]))
                     ]),
-          bottomNavigationBar: SafeArea(
-              top: false,
-              child: Container(
-                  margin: const EdgeInsets.fromLTRB(6, 4, 6, 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                      color: const Color(0xFF171717),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _silver, width: 1.4)),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(_infoText,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                height: 1.3))),
-                  ]))),
+          bottomNavigationBar: JobBoardInfoBar(text: _infoText),
         ));
   }
 }

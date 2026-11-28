@@ -1,0 +1,177 @@
+{
+  "manual": {
+    "document": "99980711 / IM981 Rev20 March 2020",
+    "url": "https://cdn.greenlee.com/resources/media?countryCode=US&key=3a828182-5ef7-4324-9981-144707da57e2&languageCode=en&type=document",
+    "stubTablePage": 22,
+    "twoShotPage": 24,
+    "offsetPages": [
+      28,
+      29,
+      30,
+      31
+    ],
+    "shoePages": [
+      98,
+      99
+    ]
+  },
+  "catalog": {
+    "url": "https://assets.usesi.com/product-media/catalogs/USESI_912067_catalog.pdf",
+    "printedPage": 161,
+    "pdfPage": 163
+  },
+  "units": "inches",
+  "sizes": [
+    "2.5",
+    "3.0",
+    "3.5",
+    "4.0"
+  ],
+  "groups": [
+    "27554",
+    "27555",
+    "31281",
+    "31274"
+  ],
+  "clr": [
+    13.5,
+    16,
+    18.625,
+    20.875
+  ],
+  "calculatedGain": [
+    8.669,
+    10.367,
+    11.994,
+    13.46
+  ],
+  "gainDefinition": "(2 - pi/2) * nominal shoe CLR + OD; rounded .001, not manufacturer measured",
+  "emt": {
+    "deduct": [
+      21.5,
+      24,
+      27.75,
+      32.25
+    ],
+    "minimumStub": [
+      24,
+      27,
+      31.25,
+      36.25
+    ],
+    "minimumMark": [
+      2.5,
+      3,
+      3.5,
+      4
+    ],
+    "minimumOffsetHeight": [
+      [
+        2.54,
+        4.47,
+        6.8,
+        12.49,
+        19.23
+      ],
+      [
+        2.62,
+        4.72,
+        7.3,
+        13.73,
+        21.48
+      ],
+      [
+        3,
+        5.43,
+        8.42,
+        15.87,
+        24.86
+      ],
+      [
+        3.67,
+        6.53,
+        10.01,
+        18.6,
+        28.86
+      ]
+    ]
+  },
+  "rigid": {
+    "deduct": [
+      21.5,
+      24.25,
+      28.25,
+      32.5
+    ],
+    "minimumStub": [
+      24,
+      26.75,
+      30.75,
+      35
+    ],
+    "minimumMark": [
+      2.5,
+      2.5,
+      2.5,
+      2.5
+    ],
+    "minimumOffsetHeight": [
+      [
+        2.54,
+        4.47,
+        6.8,
+        12.49,
+        19.23
+      ],
+      [
+        2.68,
+        4.81,
+        7.42,
+        13.9,
+        21.68
+      ],
+      [
+        3.12,
+        5.6,
+        8.64,
+        16.19,
+        25.24
+      ],
+      [
+        3.73,
+        6.62,
+        10.13591,
+        18.78,
+        29.08
+      ]
+    ]
+  },
+  "offsetAngles": [
+    15,
+    22.5,
+    30,
+    45,
+    60
+  ],
+  "offsetNote": "Minimum H from Special Bending Chart. Keep chart finished-curve radii separate from nominal shoe CLR. 4-inch rigid 30-degree H is printed as 10.13591; do not round down.",
+  "twoShot": {
+    "sizes": [
+      "3.5",
+      "4.0"
+    ],
+    "groups": [
+      "27556",
+      "27557"
+    ],
+    "clr": [
+      18.625,
+      21
+    ],
+    "secondShotSpacing": [
+      14.5,
+      15.5
+    ],
+    "calculationsSupported": false,
+    "note": "Reference only until a dedicated two-shot workflow and compatible developed-length calculation are verified."
+  }
+}

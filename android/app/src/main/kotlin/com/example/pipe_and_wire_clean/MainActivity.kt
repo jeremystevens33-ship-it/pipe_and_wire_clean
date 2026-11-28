@@ -5,6 +5,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.Manifest
 import android.content.Intent
+import android.content.ClipData
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.io.ByteArrayOutputStream
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +23,60 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 class MainActivity : FlutterActivity() {
+    private var boxFullscreen = false
+    private var boxVisibleBars = WindowInsetsCompat.Type.systemBars()
+
+    private fun setBoxFullscreen(enabled: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (enabled && !boxFullscreen) {
+            val insets = ViewCompat.getRootWindowInsets(window.decorView)
+            boxVisibleBars = 0
+            for (type in intArrayOf(WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars())) {
+                if (insets == null || insets.isVisible(type)) boxVisibleBars = boxVisibleBars or type
+            }
+        }
+        boxFullscreen = enabled
+        if (enabled) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(boxVisibleBars)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && boxFullscreen) setBoxFullscreen(true)
+    }
+
+    private var fileImport: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 7301) return
+        val reply = fileImport ?: return
+        fileImport = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { reply.success(null); return }
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > 1024 * 1024) throw IllegalArgumentException("File exceeds 1 MB.")
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalArgumentException("Could not open file.")
+                runOnUiThread { reply.success(String(bytes, Charsets.UTF_8)) }
+            } catch (_: Exception) {
+                runOnUiThread { reply.error("file", "Could not read this file. Choose a Pipe & Wire file smaller than 1 MB.", null) }
+            }
+        }.start()
+    }
     private var recognizer: SpeechRecognizer? = null
     private var pending: MethodChannel.Result? = null
     private var speechPauseMillis: Int? = null
@@ -38,8 +100,51 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/box_view")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "fullscreen") {
+                    setBoxFullscreen(call.arguments == true)
+                    result.success(null)
+                } else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/share")
             .setMethodCallHandler { call, result ->
+                if (call.method == "openFile") {
+                    if (fileImport != null) { result.error("busy", "Finish choosing the current file first.", null); return@setMethodCallHandler }
+                    fileImport = result
+                    // File picking must expose Android's Back/navigation controls.
+                    boxFullscreen = false
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                    try {
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                        }, 7301)
+                    } catch (_: Exception) { fileImport = null; result.error("file", "Could not open the file picker.", null) }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "shareFile") {
+                    try {
+                        val filename = call.argument<String>("filename") ?: "job-update.pw"
+                        val text = call.argument<String>("text") ?: ""
+                        require(Regex("[A-Za-z0-9_.-]{1,100}\\.pw").matches(filename))
+                        val bytes = text.toByteArray(Charsets.UTF_8)
+                        require(bytes.isNotEmpty() && bytes.size <= 1024 * 1024)
+                        val folder = File(cacheDir, "pipewire_share").apply { mkdirs() }
+                        val file = File(folder, filename).apply { writeBytes(bytes) }
+                        val uri = FileProvider.getUriForFile(this, "$packageName.pipewire.files", file)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/octet-stream"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "Pipe & Wire update")
+                            clipData = ClipData.newRawUri(filename, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, "Share Pipe & Wire file"))
+                        result.success(null)
+                    } catch (_: Exception) { result.error("file", "Could not share this Pipe & Wire file.", null) }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "shareText") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -191,5 +296,10 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() { finish(error = "Listening cancelled."); super.onDestroy() }
+    override fun onDestroy() {
+        fileImport?.error("cancelled", "File selection was interrupted. Try again.", null)
+        fileImport = null
+        finish(error = "Listening cancelled.")
+        super.onDestroy()
+    }
 }

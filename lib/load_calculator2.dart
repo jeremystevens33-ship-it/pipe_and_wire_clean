@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'keypad_volt_drop.dart' show VoltDropKeypad;
 import 'circuit_load_math.dart';
 import 'keypad_6.dart' show AlphaInputKeypad;
+import 'saved_circuit.dart';
+import 'job_input_field.dart';
+import 'dwelling_load_screen.dart';
+import 'load_code_button.dart';
+import 'job_board_info_bar.dart';
 
 void main() {
   runApp(const LoadCalculator2App());
@@ -59,6 +64,10 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   final List<CircuitLoadEntry> _mixedLoads = [];
   int? _editingIndex;
   CircuitLoadEntry? _repeatingDraft;
+  final _circuitStore = SavedCircuitStore();
+  String? _savedCircuitId;
+  String _savedCircuitName = '';
+  bool _circuitBusy = false;
   final _loadNameController = TextEditingController(text: 'Load 1');
   MixedCircuitSummary get _mixedSummary => MixedCircuitSummary(
       loads: _mixedLoads, voltage: _voltage, breakerAmps: _breakerAmps);
@@ -238,6 +247,8 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _navigationEpoch++;
+      _savedCircuitId = null;
+      _savedCircuitName = '';
       _activeStep = 0;
       _activeInput = null;
       _selectedMode = 'Basic Circuit';
@@ -324,10 +335,6 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   }
 
   String get _modeGuidance {
-    if (_selectedMode == 'Service Check') {
-      return 'Service Check is planned for a later step. Use Basic Circuit + '
-          'Repeating Load or Mixed Load for the working circuit preview.';
-    }
     if (_selectedLoadStyle == 'Mixed Load') {
       return 'Add each load type with its quantity and continuous setting. '
           'Saved entries combine into one circuit; edit or remove them below.';
@@ -343,6 +350,192 @@ class _LoadCalculator2State extends State<LoadCalculator2>
       powerFactor: _powerFactor,
       quantity: _quantity,
       continuous: _continuousLoad);
+
+  String? get _repeatingInputError {
+    if (_enteredLoad <= 0 ||
+        !_loadInput.isValid ||
+        !_loadInput.amps.isFinite ||
+        !_loadInput.watts.isFinite) {
+      return 'Enter a positive load in watts or amps.';
+    }
+    if ((int.tryParse(_quantityController.text.trim()) ?? 0) < 1) {
+      return 'Enter a whole quantity of 1 or more.';
+    }
+    final factor = double.tryParse(_powerFactorController.text.trim());
+    if (factor == null || !factor.isFinite || factor <= 0 || factor > 1) {
+      return 'Enter a power factor above 0 and no more than 1.';
+    }
+    return null;
+  }
+
+  Future<void> _saveCircuit() async {
+    if (_circuitBusy || !_supportedMode) return;
+    if (_isMixed && (_mixedLoads.isEmpty || _showMixedEditor)) {
+      _circuitMessage(
+          'Add this load or cancel the edit before saving the circuit.');
+      return;
+    }
+    if (!_isMixed && _repeatingInputError != null) {
+      _circuitMessage(_repeatingInputError!);
+      return;
+    }
+    setState(() {
+      _circuitBusy = true;
+      _activeInput = null;
+    });
+    final name = TextEditingController(text: _savedCircuitName);
+    final key = GlobalKey<FormState>();
+    var copy = false;
+    try {
+      final title = await showDialog<String>(
+          context: context,
+          builder: (ctx) => Theme(
+              data: ThemeData.dark().copyWith(
+                  colorScheme: const ColorScheme.dark(
+                      primary: Color(0xFFC0C0C0),
+                      secondary: Color(0xFFE53935))),
+              child: AlertDialog(
+                backgroundColor: const Color(0xFF212121),
+                insetPadding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+                title: Text(
+                    _savedCircuitId == null ? 'Save circuit' : 'Update circuit',
+                    style: const TextStyle(color: Colors.white)),
+                content: SizedBox(
+                    width: double.maxFinite,
+                    child: SingleChildScrollView(
+                        child: Form(
+                            key: key,
+                            child: JobInputField(
+                                controller: name,
+                                decoration: const InputDecoration(
+                                    labelText: 'Circuit name',
+                                    border: OutlineInputBorder()),
+                                validator: (value) =>
+                                    value == null || value.trim().isEmpty
+                                        ? 'Enter a circuit name'
+                                        : null)))),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel')),
+                  if (_savedCircuitId != null)
+                    TextButton(
+                        onPressed: () {
+                          if (key.currentState!.validate()) {
+                            copy = true;
+                            Navigator.pop(ctx, name.text.trim());
+                          }
+                        },
+                        child: const Text('Save a copy')),
+                  TextButton(
+                      onPressed: () {
+                        if (key.currentState!.validate())
+                          Navigator.pop(ctx, name.text.trim());
+                      },
+                      child: Text(_savedCircuitId == null ? 'Save' : 'Update')),
+                ],
+              )));
+      if (title == null || !mounted) return;
+      final circuits = await _circuitStore.read();
+      final id = !copy && _savedCircuitId != null
+          ? _savedCircuitId!
+          : DateTime.now().microsecondsSinceEpoch.toString();
+      final circuit = SavedCircuit(
+          id: id,
+          name: title,
+          breaker: _selectedBreaker,
+          voltage: _selectedVoltage,
+          mixed: _isMixed,
+          loads: _isMixed ? _mixedLoads : [_draftEntry(title)]);
+      final index = circuits.indexWhere((item) => item.id == id);
+      if (index < 0) {
+        circuits.add(circuit);
+      } else {
+        circuits[index] = circuit;
+      }
+      await _circuitStore.write(circuits);
+      if (!mounted) return;
+      setState(() {
+        _savedCircuitId = id;
+        _savedCircuitName = title;
+      });
+      _circuitMessage('Saved $title on this phone.');
+    } catch (_) {
+      if (mounted)
+        _circuitMessage(
+            'Could not save the circuit. Existing saved circuits were kept.');
+    } finally {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      name.dispose();
+      if (mounted) setState(() => _circuitBusy = false);
+    }
+  }
+
+  void _circuitMessage(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _openSavedCircuits() async {
+    if (_circuitBusy) return;
+    setState(() => _circuitBusy = true);
+    try {
+      final circuits = await _circuitStore.read();
+      circuits
+          .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      if (!mounted) return;
+      final selected = await showDialog<SavedCircuit>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+                backgroundColor: const Color(0xFF212121),
+                title: const Text('Saved circuits',
+                    style: TextStyle(color: Colors.white)),
+                children: [
+                  Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                          circuits.isEmpty
+                              ? 'Save a named circuit from Results to find it here.'
+                              : 'Choose a circuit to reopen its inputs and results.',
+                          style: const TextStyle(color: Colors.white70))),
+                  for (final circuit in circuits)
+                    ListTile(
+                        title: Text(circuit.name,
+                            style: const TextStyle(color: Colors.white)),
+                        subtitle: Text(
+                            '${circuit.breaker} • ${circuit.voltage} • ${circuit.mixed ? 'Mixed load' : 'Repeating load'}',
+                            style: const TextStyle(color: Colors.white70)),
+                        onTap: () => Navigator.pop(ctx, circuit)),
+                ],
+              ));
+      if (selected == null || !mounted) return;
+      setState(() {
+        _navigationEpoch++;
+        _activeInput = null;
+        _savedCircuitId = selected.id;
+        _savedCircuitName = selected.name;
+        _selectedMode = 'Basic Circuit';
+        _selectedLoadStyle = selected.mixed ? 'Mixed Load' : 'Repeating Load';
+        _selectedBreaker = selected.breaker;
+        _selectedVoltage = selected.voltage;
+        _mixedLoads
+          ..clear()
+          ..addAll(
+              selected.mixed ? selected.loads : const <CircuitLoadEntry>[]);
+        _repeatingDraft = null;
+        _editingIndex = null;
+        _showMixedEditor = false;
+        _loadDraft(selected.loads.first);
+        _activeStep = 4;
+      });
+      _reveal(_stepKeys[4], afterExpansion: true);
+    } catch (_) {
+      if (mounted)
+        _circuitMessage(
+            'Could not read saved circuits. Saved data was kept unchanged.');
+    } finally {
+      if (mounted) setState(() => _circuitBusy = false);
+    }
+  }
 
   void _loadDraft(CircuitLoadEntry entry) {
     _loadConfirmed = entry.value > 0;
@@ -545,6 +738,9 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   }
 
   String get _instructionText {
+    if (_activeStep == 2 && _showPowerFactor) {
+      return 'Power factor is optional. PF 1 is the starting assumption for watts-to-amps estimates. Enter equipment PF when known; nameplate amps avoid that assumption. A lower PF means more current for the same watts.';
+    }
     if (!_supportedMode) return _modeGuidance;
     if (_isMixed) {
       if (_activeStep == 1) {
@@ -556,12 +752,12 @@ class _LoadCalculator2State extends State<LoadCalculator2>
             : 'Change this load, then tap DONE to update it. Cancel leaves the saved entry unchanged.';
       }
       if (_activeStep == 4) {
-        return 'Review actual current, capacity used and remaining circuit capacity.';
+        return 'Review current and capacity, then Save Circuit to name and keep it. Use Saved Circuits to reopen them.';
       }
     }
     switch (_activeStep) {
       case 0:
-        return 'Choose the calculation and load style, then tap DONE.';
+        return 'Basic Circuit checks one circuit: choose Repeating Load for identical items, or Mixed Load for different items on that circuit, then tap DONE. Dwelling Load opens a separate whole-home service calculation; the repeating/mixed choices apply only to Basic Circuit.';
       case 1:
         return 'Choose breaker size, voltage and continuous operation, then tap DONE.';
       case 2:
@@ -569,7 +765,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
       case 3:
         return 'Review the quick summary and continue to results when ready.';
       case 4:
-        return 'Review live circuit usage, maximum units, and connected load details.';
+        return 'Review circuit usage and connected loads. Save Circuit keeps these inputs on this phone; Saved Circuits reopens them.';
       default:
         return 'Tap a section to begin building the load calculation.';
     }
@@ -617,6 +813,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           ),
         ),
         actions: [
+          const LoadCodeButton(),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -814,12 +1011,19 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   Widget _buildModeSection() {
     return Column(
       children: [
+        _buildActionButton(label: 'SAVED CIRCUITS', onTap: _openSavedCircuits),
+        const SizedBox(height: 12),
         _buildTwoOptionRow(
           leftLabel: 'Basic Circuit',
-          rightLabel: 'Service Check',
+          rightLabel: 'Dwelling Load',
           gap: 6,
           selectedValue: _selectedMode,
           onSelected: (value) {
+            if (value == 'Dwelling Load') {
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const DwellingLoadScreen()));
+              return;
+            }
             setState(() {
               _selectedMode = value;
             });
@@ -838,9 +1042,6 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           },
         ),
         const SizedBox(height: 12),
-        _buildInfoBox(
-          _modeGuidance,
-        ),
         if (_supportedMode) _buildDoneButton(1),
       ],
     );
@@ -911,9 +1112,11 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     if (!_isMixed) {
       return Column(children: [
         _buildLoadEditor(),
-        if (_showLoadOptions && _activeInput == null) ...[
+        if (_repeatingInputError == null) ...[
           _buildMiniMeterPreview(),
-          _buildDoneButton(3),
+          if (_activeInput == null) _buildDoneButton(3),
+        ] else if (_enteredLoad > 0) ...[
+          _buildInfoBox(_repeatingInputError!),
         ],
       ]);
     }
@@ -999,13 +1202,6 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           ),
           if (_showPowerFactor) ...[
             const SizedBox(height: 10),
-            _buildInfoBox(
-              'Power factor affects the current drawn for a given wattage: '
-              'a lower power factor means more amps. Conversion starts at PF 1. '
-              'Use the equipment value when known, or enter nameplate amps '
-              'when it is unknown; converted watts are then an estimate.',
-            ),
-            const SizedBox(height: 10),
             _buildInputCard(
               label: 'Power Factor',
               suffix: 'PF',
@@ -1081,14 +1277,72 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     );
   }
 
+  Widget _buildEnteredLoadsSummary() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+            color: const Color(0xFF171717),
+            border: Border.all(color: const Color(0xFFC0C0C0)),
+            borderRadius: BorderRadius.circular(8)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('YOUR INPUTS',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          _buildSummaryLine('Circuit', '$_selectedBreaker • $_selectedVoltage'),
+          if (_isMixed)
+            for (final load in _mixedLoads)
+              Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      '${load.name}: ${load.quantity} × ${_displayNumber(load.value)}${load.enteredWatts ? 'W' : 'A'} each\n'
+                      '${load.continuous ? 'Continuous' : 'Non-Continuous'} • PF ${_displayNumber(load.powerFactor)}',
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 15)))
+          else ...[
+            _buildSummaryLine('Load per unit',
+                '${_displayNumber(_enteredLoad)}${_enteredWatts ? 'W' : 'A'}'),
+            _buildSummaryLine('Quantity entered', _quantityController.text),
+            _buildSummaryLine(
+                'Operation', _continuousLoad ? 'Continuous' : 'Non-Continuous'),
+            _buildSummaryLine('Power factor', _displayNumber(_powerFactor)),
+          ],
+        ]),
+      );
+
   Widget _buildResultsSection() {
     if (!_supportedMode) return _buildInfoBox(_modeGuidance);
+    if (!_isMixed && _repeatingInputError != null) {
+      return _buildInfoBox(_repeatingInputError!);
+    }
     if (_isMixed && _mixedLoads.isEmpty) {
       return _buildInfoBox('Add a load in Step 3 to see circuit results.');
     }
 
     return Column(
       children: [
+        _buildEnteredLoadsSummary(),
+        const SizedBox(height: 10),
+        if (_savedCircuitName.isNotEmpty)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_savedCircuitName,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold))),
+        _buildActionButton(
+            label: _circuitBusy
+                ? 'SAVING…'
+                : _savedCircuitId == null
+                    ? 'SAVE CIRCUIT'
+                    : 'UPDATE SAVED CIRCUIT',
+            onTap: _saveCircuit),
+        const SizedBox(height: 8),
+        _buildActionButton(label: 'SAVED CIRCUITS', onTap: _openSavedCircuits),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
@@ -1210,8 +1464,8 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           const SizedBox(height: 8),
           Text(
             _isMixed
-                ? '$percentText% of breaker capacity (including continuous allowance)'
-                : '$percentText% of usable circuit',
+                ? '$percentText% of breaker capacity (including continuous allowance)${_usagePercent > 1 ? ' • OVER CAPACITY' : ''}'
+                : '$percentText% of usable circuit${_usagePercent > 1 ? ' • OVER CAPACITY' : ''}',
             style: TextStyle(
               color: _meterColor,
               fontSize: 15,
@@ -1647,24 +1901,11 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   }
 
   Widget _buildBottomInstructionBar() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(6, 4, 6, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      decoration: BoxDecoration(
-        color: const Color(0xFF171717),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFC0C0C0), width: 1.4),
-      ),
-      child: Text(
-        _instructionText,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          height: 1.3,
-        ),
-      ),
+    return ConstrainedBox(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .28),
+      child:
+          SingleChildScrollView(child: JobBoardInfoBar(text: _instructionText)),
     );
   }
 }

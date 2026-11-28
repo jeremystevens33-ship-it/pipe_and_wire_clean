@@ -5,6 +5,10 @@ import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'package:pipe_and_wire_clean/radius_arc_finder_screen.dart';
 import 'main_menu_screen.dart';
 import 'code_screen.dart';
+import 'collapsible_tips_bar.dart';
+import 'bender_picker_dialog.dart';
+import 'remembered_bender_setup.dart';
+import 'bender_starting_point_screen.dart' show BenderStartingPointScreen;
 
 void main() {
   runApp(
@@ -22,10 +26,15 @@ const kLight = Colors.white;
 const kGreen = Color(0xFF4CAF50);
 
 enum BoxLayoutConduitType { emt, grc }
+
 enum SegmentedMode { arcOnly, stubbed90 }
+
 enum ArcInputMode { boxToBox, arcAngle }
+
 enum SurfaceFollowed { inside, outside }
+
 enum SupportType { surface, strut }
+
 enum StrutSizeOption { sevenEighths, oneAndFiveEighths, custom }
 
 class Segmented90PlusRadiusScreen extends StatefulWidget {
@@ -37,13 +46,21 @@ class Segmented90PlusRadiusScreen extends StatefulWidget {
 }
 
 class _Segmented90PlusRadiusScreenState
-    extends State<Segmented90PlusRadiusScreen> with TickerProviderStateMixin {
+    extends State<Segmented90PlusRadiusScreen> with TickerProviderStateMixin, RemembersBenderSetup<Segmented90PlusRadiusScreen> {
   // Workflow state
   int _currentStep = 0;
   bool _isBenderExpanded = true;
   bool _isRadiusExpanded = false;
   bool _isDetailsExpanded = false;
   bool _isResultsExpanded = false;
+  bool _resultsOnly = false;
+  final _workflowScroll = ScrollController();
+  final _resultsKey = GlobalKey();
+  final _detailsNextKey = GlobalKey();
+  final _radiusBottomKey = GlobalKey();
+  final _calculateKey = GlobalKey();
+  String? _resultTip;
+  int _tipsOpenRequest = 0;
   bool _isCalculateReady = false;
   SegmentedMode _segmentedMode = SegmentedMode.arcOnly;
   ArcInputMode _arcInputMode = ArcInputMode.boxToBox;
@@ -64,12 +81,15 @@ class _Segmented90PlusRadiusScreenState
   double? _lockedArcAngleDeg;
   bool _showPipeLengthHelper = false;
   // Controllers
-  final measurement1Ctrl = TextEditingController(); // Stub Height / Arc Box-to-Box Length
+  final measurement1Ctrl =
+      TextEditingController(); // Stub Height / Arc Box-to-Box Length
   final measurement2Ctrl = TextEditingController(); // Number of Shots
-  final measurement3Ctrl = TextEditingController(); // Straight Before Bend (optional)
+  final measurement3Ctrl =
+      TextEditingController(); // Finished outside leg length (optional)
   final customStandoffCtrl = TextEditingController();
   final radiusCtrl = TextEditingController();
-  final boxToBoxCtrl = TextEditingController(); // Arc Only total run / box-to-box length
+  final boxToBoxCtrl =
+      TextEditingController(); // Arc Only total run / box-to-box length
   final arcAngleCtrl = TextEditingController();
 
   // Radius-from-pipe-length popup controllers
@@ -82,6 +102,15 @@ class _Segmented90PlusRadiusScreenState
   String spacingOut = '';
   String shotsOut = '';
   String anglePerShotOut = '';
+  String? _layoutWarning;
+  bending_data.Segmented90Layout? _stubLayout;
+  bool _showAllMarks = false;
+  bending_data.Bender? _referenceBender;
+  List<bending_data.Bender> _customReferenceBenders = [];
+  bending_data.BendingMethod _markMethod =
+      bending_data.BendingMethod.centerline;
+  bool _reverseEndShots = false;
+  Map<String, dynamic>? _selectedArcLayout;
 
 // Arc Only output variables
   String boxToBoxOut = '';
@@ -103,6 +132,8 @@ class _Segmented90PlusRadiusScreenState
   Map<String, dynamic>? _arcOption4;
   Map<String, dynamic>? _arcOption5;
   Map<String, dynamic>? _arcOption6;
+  Map<String, dynamic>? _arcCouplingAlternative;
+  final _arcOptionsKey = GlobalKey();
   // Keypad state
   bool _isKeypadVisible = false;
   TextEditingController? _activeController;
@@ -114,6 +145,7 @@ class _Segmented90PlusRadiusScreenState
   @override
   void initState() {
     super.initState();
+    _loadRememberedReferenceSetup();
     _infoAnimCtrl = AnimationController(
       duration: const Duration(seconds: 3),
       vsync: this,
@@ -135,6 +167,7 @@ class _Segmented90PlusRadiusScreenState
 
   @override
   void dispose() {
+    _workflowScroll.dispose();
     _infoAnimCtrl.dispose();
     final allCtrls = [
       measurement1Ctrl,
@@ -145,6 +178,7 @@ class _Segmented90PlusRadiusScreenState
       arcAngleCtrl,
       pipeLengthRadiusCtrl,
       pipeLengthArcAngleCtrl,
+      customStandoffCtrl,
     ];
 
     for (var ctrl in allCtrls) {
@@ -160,9 +194,9 @@ class _Segmented90PlusRadiusScreenState
     final bool hasPipeSize = _selectedPipeSize != null;
 
     final bool isStubMode = _segmentedMode == SegmentedMode.stubbed90;
-    
-    final bool hasShots = measurement2Ctrl.text.isNotEmpty;
-    final bool hasStub = measurement1Ctrl.text.isNotEmpty;
+
+    final bool hasShots = _parseInches(measurement2Ctrl.text).round() > 0;
+    final bool hasStub = _parseInches(measurement1Ctrl.text) > 0;
 
     final bool hasArcLength = boxToBoxCtrl.text.isNotEmpty;
     final bool hasArcAngle = arcAngleCtrl.text.isNotEmpty;
@@ -184,8 +218,11 @@ class _Segmented90PlusRadiusScreenState
   }
 
   void _resetToStep(int step) {
+    _hideKeypad();
     setState(() {
       _currentStep = step;
+      _resultsOnly = false;
+      _resultTip = null;
       _isBenderExpanded = step == 0;
       _isRadiusExpanded = step == 1;
       _isDetailsExpanded = step == 2;
@@ -198,12 +235,16 @@ class _Segmented90PlusRadiusScreenState
         spacingOut = '';
         shotsOut = '';
         anglePerShotOut = '';
+        _layoutWarning = null;
       }
     });
   }
 
   void _startNewBend() {
     setState(() {
+      _resultsOnly = false;
+      _resultTip = null;
+      _layoutWarning = null;
       measurement1Ctrl.clear();
       measurement2Ctrl.clear();
       measurement3Ctrl.clear();
@@ -211,6 +252,9 @@ class _Segmented90PlusRadiusScreenState
       customStandoffCtrl.clear();
       boxToBoxCtrl.clear();
       arcAngleCtrl.clear();
+      pipeLengthRadiusCtrl.clear();
+      pipeLengthArcAngleCtrl.clear();
+      _showPipeLengthHelper = false;
 
       _selectedPipeSize = null;
       _selectedConduitType = BoxLayoutConduitType.emt;
@@ -254,9 +298,19 @@ class _Segmented90PlusRadiusScreenState
       _arcOption4 = null;
       _arcOption5 = null;
       _arcOption6 = null;
+      _selectedArcLayout = null;
+      _referenceBender = null;
+      _markMethod = bending_data.BendingMethod.centerline;
+      _reverseEndShots = false;
+      _arcCouplingAlternative = null;
+      _radiusWasGeneratedFromLength = false;
+      _lockedPipeLength = null;
+      _lockedArcAngleDeg = null;
       _activeController = null;
       _isKeypadVisible = false;
     });
+    if (_workflowScroll.hasClients) _workflowScroll.jumpTo(0);
+    _loadRememberedReferenceSetup();
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -329,11 +383,13 @@ class _Segmented90PlusRadiusScreenState
       return 0.0;
     }
   }
+
   double _parseDegrees(String text) {
     if (text.isEmpty) return 0.0;
     text = text.replaceAll('°', '').replaceAll('"', '').trim();
     return double.tryParse(text) ?? 0.0;
   }
+
   bool _isAngleController(TextEditingController controller) {
     return controller == arcAngleCtrl || controller == pipeLengthArcAngleCtrl;
   }
@@ -350,6 +406,7 @@ class _Segmented90PlusRadiusScreenState
     if (!value.isFinite) return 0.0;
     return value.clamp(0.0, 360.0);
   }
+
   Map<String, String> _getFilteredPipeSizes() {
     return bending_data.pipeSizes;
   }
@@ -358,8 +415,8 @@ class _Segmented90PlusRadiusScreenState
     if (_selectedPipeSize == null) return 0.0;
 
     return (_selectedConduitType == BoxLayoutConduitType.emt
-        ? bending_data.emtOD[_selectedPipeSize]
-        : bending_data.grcOD[_selectedPipeSize]) ??
+            ? bending_data.emtOD[_selectedPipeSize]
+            : bending_data.grcOD[_selectedPipeSize]) ??
         0.0;
   }
 
@@ -383,9 +440,12 @@ class _Segmented90PlusRadiusScreenState
 
     if (measuredRadius <= 0 || pipeOD <= 0) return null;
 
-    final double adjustedRadius = _surfaceFollowed == SurfaceFollowed.inside
-        ? measuredRadius - standoff - pipeOD
-        : measuredRadius + standoff;
+    final double adjustedRadius = bending_data.segmentedCenterlineRadius(
+            measuredRadius: measuredRadius,
+            pipeOD: pipeOD,
+            support: standoff,
+            followsInside: _surfaceFollowed == SurfaceFollowed.inside) -
+        pipeOD / 2;
 
     if (!adjustedRadius.isFinite || adjustedRadius <= 0) return null;
     return adjustedRadius;
@@ -398,13 +458,15 @@ class _Segmented90PlusRadiusScreenState
 
     if (measuredRadius <= 0 || pipeOD <= 0) return null;
 
-    final double clr = _surfaceFollowed == SurfaceFollowed.inside
-        ? measuredRadius - standoff - (pipeOD / 2.0)
-        : measuredRadius + standoff + (pipeOD / 2.0);
-
+    final double clr = bending_data.segmentedCenterlineRadius(
+        measuredRadius: measuredRadius,
+        pipeOD: pipeOD,
+        support: standoff,
+        followsInside: _surfaceFollowed == SurfaceFollowed.inside);
     if (!clr.isFinite || clr <= 0) return null;
     return clr;
   }
+
   double? _radiusFromPipeLength({
     required double pipeLength,
     required double arcAngleDeg,
@@ -418,13 +480,15 @@ class _Segmented90PlusRadiusScreenState
     if (denominator <= 0) return null;
 
     // Step 1: Solve CENTERLINE radius
-    final double clr = pipeLength / denominator;
+    final double clr =
+        bending_data.segmentedRadiusFromLength(pipeLength, arcAngleDeg);
 
-    // Step 2: Convert to YOUR adjusted radius system
-    final double adjustedRadius = _surfaceFollowed == SurfaceFollowed.inside
-        ? clr - (pipeOD / 2.0) - standoff
-        : clr - (pipeOD / 2.0) + standoff;
-
+    // Return the measured surface radius: this must invert the conversion.
+    final double adjustedRadius = bending_data.segmentedMeasuredRadius(
+        centerlineRadius: clr,
+        pipeOD: pipeOD,
+        support: standoff,
+        followsInside: _surfaceFollowed == SurfaceFollowed.inside);
     if (!adjustedRadius.isFinite || adjustedRadius <= 0) return null;
 
     return adjustedRadius;
@@ -433,21 +497,27 @@ class _Segmented90PlusRadiusScreenState
   void calculate() {
     if (!_isCalculateReady) return;
 
-    final double? adjustedRadius = _computedAdjustedBendRadius();
-    if (adjustedRadius == null || adjustedRadius <= 0 || _selectedPipeSize == null) {
+    final double? adjustedRadius = _computedCenterlineRadius();
+    if (adjustedRadius == null ||
+        adjustedRadius <= 0 ||
+        _selectedPipeSize == null) {
       return;
     }
 
     final double radius = adjustedRadius;
 
     final double pipeOD = (_selectedConduitType == BoxLayoutConduitType.emt
-        ? bending_data.emtOD[_selectedPipeSize]
-        : bending_data.grcOD[_selectedPipeSize]) ??
+            ? bending_data.emtOD[_selectedPipeSize]
+            : bending_data.grcOD[_selectedPipeSize]) ??
         0.0;
 
     double markA = 0.0;
     double markB = 0.0;
     double markC = 0.0;
+    _layoutWarning = null;
+    _resultTip = null;
+    _stubLayout = null;
+    _showAllMarks = false;
 
     // Clear arc-only outputs before reusing
     boxToBoxOut = '';
@@ -464,83 +534,36 @@ class _Segmented90PlusRadiusScreenState
     option6Out = '';
 
     if (_segmentedMode == SegmentedMode.arcOnly) {
-      double runLength = 0.0;
+      final byAngle = _arcInputMode == ArcInputMode.arcAngle;
+      final enteredAngle = _parseDegrees(arcAngleCtrl.text);
+      final lockedLength = _lockedPipeLength;
+      final lockedAngle = _lockedArcAngleDeg;
+      final lockedRadius = _radiusWasGeneratedFromLength &&
+              byAngle &&
+              lockedLength != null &&
+              lockedAngle != null &&
+              _formatDegrees(lockedAngle) == arcAngleCtrl.text
+          ? _radiusFromPipeLength(
+              pipeLength: lockedLength, arcAngleDeg: lockedAngle)
+          : null;
+      final useLockedLength = lockedRadius != null &&
+          fmtInches(lockedRadius, addInchMark: false) == radiusCtrl.text;
+      final runLength = byAngle
+          ? (useLockedLength
+              ? lockedLength!
+              : bending_data.segmentedDevelopedLength(radius, enteredAngle))
+          : _parseInches(boxToBoxCtrl.text);
+      if (!runLength.isFinite || runLength <= 0) return;
 
-      if (_radiusWasGeneratedFromLength &&
-          _arcInputMode == ArcInputMode.arcAngle &&
-          _lockedPipeLength != null &&
-          _lockedArcAngleDeg != null) {
-        runLength = _lockedPipeLength!;
-      } else if (_arcInputMode == ArcInputMode.boxToBox) {
-        runLength = _parseInches(boxToBoxCtrl.text);
-      } else {
-        final double arcAngleDeg = _parseDegrees(arcAngleCtrl.text);
-        if (arcAngleDeg <= 0) return;
-        runLength = (arcAngleDeg / 360.0) * (2 * math.pi * radius);
-      }
+      final actualArcAngleDeg = byAngle
+          ? (useLockedLength ? lockedAngle! : enteredAngle)
+          : bending_data.segmentedAngleFromLength(radius, runLength);
 
-      if (runLength <= 0) return;
-
-      const double stickLength = 120.0;
-      const double couplingKeepClear = 2.0;
-
-      final double actualArcAngleDeg =
-      (_radiusWasGeneratedFromLength &&
-          _arcInputMode == ArcInputMode.arcAngle &&
-          _lockedArcAngleDeg != null)
-          ? _lockedArcAngleDeg!
-          : (runLength / radius) * (180 / math.pi);
-
-      Map<String, dynamic> buildArcOption(double targetDeg) {
-        final int bendMarks =
-        math.max(2, (actualArcAngleDeg / targetDeg).round());
-
-        final double actualAnglePerBend = actualArcAngleDeg / bendMarks;
-        final double spacing = runLength / bendMarks;
-        final double firstBendFromStart = spacing / 2.0;
-        final double lastBendFromEnd = spacing / 2.0;
-        final int sticksRequired = (runLength / stickLength).ceil();
-        final double finalStickCut =
-            runLength - (stickLength * (sticksRequired - 1));
-
-        final List<double> marks = [];
-        for (int i = 0; i < bendMarks; i++) {
-          marks.add(firstBendFromStart + (i * spacing));
-        }
-
-        bool hitsCoupling = false;
-        for (final mark in marks) {
-          for (double coupling = stickLength;
-          coupling < runLength + stickLength;
-          coupling += stickLength) {
-            if ((mark - coupling).abs() < couplingKeepClear) {
-              hitsCoupling = true;
-              break;
-            }
-          }
-          if (hitsCoupling) break;
-        }
-
-        final double eighthError = ((spacing * 8) - (spacing * 8).round()).abs();
-
-        final double score = (hitsCoupling ? 1000.0 : 0.0) +
-            ((actualAnglePerBend - targetDeg).abs() * 100.0) +
-            (eighthError * 10.0) +
-            ((targetDeg - 5.0).abs());
-
-        return {
-          'targetDeg': targetDeg,
-          'bendMarks': bendMarks,
-          'actualAnglePerBend': actualAnglePerBend,
-          'spacing': spacing,
-          'firstBendFromStart': firstBendFromStart,
-          'lastBendFromEnd': lastBendFromEnd,
-          'sticksRequired': sticksRequired,
-          'finalStickCut': finalStickCut,
-          'hitsCoupling': hitsCoupling,
-          'score': score,
-        };
-      }
+      Map<String, dynamic> buildArcOption(double targetDeg) =>
+          bending_data.calculateSegmentedArcOption(
+              targetDeg: targetDeg,
+              actualArcAngleDeg: actualArcAngleDeg,
+              runLength: runLength);
 
       final option3 = buildArcOption(3.0);
       final option4 = buildArcOption(4.0);
@@ -548,21 +571,24 @@ class _Segmented90PlusRadiusScreenState
       final option6 = buildArcOption(6.0);
 
       final options = [option3, option4, option5, option6];
-      options.sort((a, b) =>
-          (a['score'] as double).compareTo(b['score'] as double));
+      options.sort(
+          (a, b) => (a['score'] as double).compareTo(b['score'] as double));
 
       final best = options.first;
+      final alternative = best['hitsCoupling'] == true
+          ? bending_data.findSegmentedArcCouplingAlternative(
+              actualArcAngleDeg: actualArcAngleDeg, runLength: runLength)
+          : null;
 
       setState(() {
         boxToBoxOut = fmtInches(runLength);
-        arcAngleOut = actualArcAngleDeg % 1 == 0
-            ? '${actualArcAngleDeg.toStringAsFixed(0)}°'
-            : '${actualArcAngleDeg.toStringAsFixed(1)}°';
+        arcAngleOut = '${_formatDegrees(actualArcAngleDeg)}°';
 
         _arcOption3 = option3;
         _arcOption4 = option4;
         _arcOption5 = option5;
         _arcOption6 = option6;
+        _arcCouplingAlternative = alternative;
 
         _showArcOptions = false;
         _selectedArcOptionDeg = best['targetDeg'] as double;
@@ -575,34 +601,48 @@ class _Segmented90PlusRadiusScreenState
         _hideKeypad();
       });
 
-      _applySelectedArcOption(best);
+      _applySelectedArcOption(alternative ?? best);
+      _revealResults();
       return;
     } else {
       final int shots = _parseInches(measurement2Ctrl.text).round();
       if (shots <= 0) return;
 
-      final double developedLength = (math.pi * radius) / 2.0;
-      final double spacing = developedLength / shots;
-      final double anglePerShot = 90.0 / shots;
-
       final double stubHeight = _parseInches(measurement1Ctrl.text);
       final double legLength = _parseInches(measurement3Ctrl.text);
-
       if (stubHeight <= 0) return;
-
-      final double startMark = stubHeight - (radius + (pipeOD / 2.0));
-
-      markA = startMark + spacing;
-      markB = startMark + developedLength;
-
-      final double gain = ((2 - (math.pi / 2)) * radius) + pipeOD;
-      markC = stubHeight + legLength - gain;
-
+      bending_data.Segmented90Layout layout;
+      try {
+        layout = bending_data.calculateSegmented90(
+            centerlineRadius: radius,
+            pipeOD: pipeOD,
+            stubHeight: stubHeight,
+            shots: shots,
+            legLength: legLength > 0 ? legLength : null);
+      } on ArgumentError catch (_) {
+        setState(() {
+          _layoutWarning = 'These inputs cannot produce usable marks. '
+              'Check the radius, dimensions and shot count.';
+          _currentStep = 4;
+          _isResultsExpanded = true;
+          _isDetailsExpanded = false;
+        });
+        _hideKeypad();
+        _revealResults();
+        return;
+      }
+      final anglePerShot = layout.anglePerShot;
+      markA = layout.marks.first;
+      markB = layout.marks.last;
+      markC = layout.cutLength ?? 0;
       setState(() {
+        _stubLayout = layout;
+        _layoutWarning = layout.warning;
         markAOut = fmtInches(markA);
         markBOut = fmtInches(markB);
-        markCOut = fmtInches(markC);
-        spacingOut = fmtInches(spacing);
+        markCOut =
+            layout.cutLength == null ? 'Enter leg length' : fmtInches(markC);
+        spacingOut = fmtInches(layout.spacing);
         shotsOut = '$shots';
         anglePerShotOut = anglePerShot % 1 == 0
             ? '${anglePerShot.toStringAsFixed(0)}°'
@@ -615,19 +655,37 @@ class _Segmented90PlusRadiusScreenState
         _isDetailsExpanded = false;
         _hideKeypad();
       });
+      _revealResults();
     }
   }
+
+  void _revealResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final results = _resultsKey.currentContext;
+      if (!mounted || _currentStep != 4 || results == null) return;
+      await Scrollable.ensureVisible(
+        results,
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.easeInOutCubic,
+      );
+      if (!mounted || _currentStep != 4) return;
+      setState(() => _resultsOnly = true);
+      if (_workflowScroll.hasClients) _workflowScroll.jumpTo(0);
+    });
+  }
+
   void _applySelectedArcOption(Map<String, dynamic> option) {
     final double perBend = option['actualAnglePerBend'] as double;
 
     setState(() {
       _selectedArcOptionDeg = option['targetDeg'] as double;
+      _selectedArcLayout = option;
 
       spacingOut = fmtInches(option['spacing'] as double);
       bendsFirstStickOut = '${option['bendMarks']}';
 
       recommendedBendAngleOut =
-      '${(option['targetDeg'] as double).toStringAsFixed(0)}° target';
+          '${_formatDegrees(option['targetDeg'] as double)}° target';
 
       anglePerShotOut = perBend % 1 == 0
           ? '${perBend.toStringAsFixed(0)}°'
@@ -639,10 +697,19 @@ class _Segmented90PlusRadiusScreenState
       sticksRequiredOut = '${option['sticksRequired']}';
       finalStickCutOut = fmtInches(option['finalStickCut'] as double);
 
-      lastBendFromEndOut = (option['hitsCoupling'] as bool)
-          ? 'Warning: bend near coupling'
-          : '';
+      lastBendFromEndOut =
+          (option['hitsCoupling'] as bool) ? 'Warning: bend near coupling' : '';
     });
+  }
+
+  void _adjustArcShotCount(Map<String, dynamic> layout, int shots) {
+    final totalAngle = (layout['actualAnglePerBend'] as double) *
+        (layout['bendMarks'] as int);
+    _applySelectedArcOption(bending_data.calculateSegmentedArcOption(
+      targetDeg: totalAngle / shots,
+      actualArcAngleDeg: totalAngle,
+      runLength: layout['runLength'] as double,
+    ));
   }
 
   Widget _buildArcOptionButton(double targetDeg, Map<String, dynamic>? option) {
@@ -665,45 +732,7 @@ class _Segmented90PlusRadiusScreenState
   }
 
   void _advanceKeypadFocus() {
-    if (_activeController == radiusCtrl) {
-      if (_segmentedMode == SegmentedMode.stubbed90) {
-        return _showKeypad(measurement2Ctrl);
-      }
-
-      if (_segmentedMode == SegmentedMode.arcOnly) {
-        return _showKeypad(
-          _arcInputMode == ArcInputMode.boxToBox ? boxToBoxCtrl : arcAngleCtrl,
-        );
-      }
-    }
-
-    if (_activeController == measurement2Ctrl) {
-      if (_segmentedMode == SegmentedMode.stubbed90) {
-        return _showKeypad(measurement1Ctrl);
-      }
-      _hideKeypad();
-      return;
-    }
-
-    if (_activeController == boxToBoxCtrl || _activeController == arcAngleCtrl) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_isCalculateReady) {
-          calculate();
-        }
-        _hideKeypad();
-      });
-      return;
-    }
-
-    if (_activeController == measurement1Ctrl ||
-        _activeController == measurement3Ctrl ||
-        _activeController == customStandoffCtrl ||
-        _activeController == pipeLengthRadiusCtrl ||
-        _activeController == pipeLengthArcAngleCtrl) {
-      _hideKeypad();
-      return;
-    }
-
+    // Confirm only the field being edited; the user chooses the next step.
     _hideKeypad();
   }
 
@@ -725,10 +754,13 @@ class _Segmented90PlusRadiusScreenState
           controller.text = _formatDegrees(degreeValue);
         } else {
           final decimalValue = _parseInches(controller.text);
-          controller.text = fmtInches(decimalValue);
+          controller.text = controller == measurement2Ctrl
+              ? decimalValue.round().toString()
+              : fmtInches(decimalValue, addInchMark: false);
         }
       }
       _advanceKeypadFocus();
+      if (controller == pipeLengthArcAngleCtrl) _useRadiusFromLength();
     } else {
       if (!isAngleField &&
           value.contains('/') &&
@@ -743,6 +775,20 @@ class _Segmented90PlusRadiusScreenState
     }
 
     _updateCalculateButtonState();
+    if (_currentStep == 1 &&
+        (controller == radiusCtrl ||
+            controller == customStandoffCtrl ||
+            controller == pipeLengthRadiusCtrl ||
+            controller == pipeLengthArcAngleCtrl) &&
+        value != '✔') {
+      setState(() {});
+    }
+    if (_currentStep == 1 &&
+        controller == radiusCtrl &&
+        text.isEmpty &&
+        radiusCtrl.text.isNotEmpty) {
+      _scrollToSection(_radiusBottomKey, alignment: 1);
+    }
   }
 
   void _showKeypad(TextEditingController controller) {
@@ -753,6 +799,24 @@ class _Segmented90PlusRadiusScreenState
       _activeController = controller;
       _isKeypadVisible = true;
     });
+    if (_currentStep == 2) _scrollToSection(_detailsNextKey, alignment: 1);
+    if (controller == customStandoffCtrl) {
+      _scrollToSection(_radiusBottomKey, alignment: 1);
+    }
+  }
+
+  void _scrollToSection(GlobalKey key, {double alignment = 0}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = key.currentContext;
+      if (!mounted || target == null) return;
+      Scrollable.ensureVisible(target,
+          alignment: alignment,
+          alignmentPolicy: alignment == 1 && key != _radiusBottomKey
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.explicit,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic);
+    });
   }
 
   void _hideKeypad() {
@@ -760,11 +824,13 @@ class _Segmented90PlusRadiusScreenState
       if (_activeController != null && _activeController!.text.isNotEmpty) {
         if (_isAngleController(_activeController!)) {
           final degreeValue =
-          _sanitizeArcAngle(_parseDegrees(_activeController!.text));
+              _sanitizeArcAngle(_parseDegrees(_activeController!.text));
           _activeController!.text = _formatDegrees(degreeValue);
         } else {
           final decimalValue = _parseInches(_activeController!.text);
-          _activeController!.text = fmtInches(decimalValue);
+          _activeController!.text = _activeController == measurement2Ctrl
+              ? decimalValue.round().toString()
+              : fmtInches(decimalValue, addInchMark: false);
         }
       }
       _activeController = null;
@@ -773,6 +839,7 @@ class _Segmented90PlusRadiusScreenState
 
     _updateCalculateButtonState();
   }
+
   Future<void> _openRadiusFinderScreen() async {
     final double? solvedRadius = await Navigator.push<double>(
       context,
@@ -784,11 +851,12 @@ class _Segmented90PlusRadiusScreenState
     if (!mounted || solvedRadius == null || solvedRadius <= 0) return;
 
     setState(() {
-      radiusCtrl.text = fmtInches(solvedRadius);
+      radiusCtrl.text = fmtInches(solvedRadius, addInchMark: false);
     });
 
     _updateCalculateButtonState();
   }
+
   Future<void> _showPipeLengthRadiusDialog() async {
     pipeLengthRadiusCtrl.clear();
     pipeLengthArcAngleCtrl.clear();
@@ -810,7 +878,8 @@ class _Segmented90PlusRadiusScreenState
           builder: (context, setLocalState) {
             void solve() {
               final double pipeLength = _parseInches(pipeLengthRadiusCtrl.text);
-              final double arcAngle = _parseDegrees(pipeLengthArcAngleCtrl.text);
+              final double arcAngle =
+                  _parseDegrees(pipeLengthArcAngleCtrl.text);
 
               final double? solvedRadius = _radiusFromPipeLength(
                 pipeLength: pipeLength,
@@ -818,7 +887,8 @@ class _Segmented90PlusRadiusScreenState
               );
 
               setLocalState(() {
-                resultText = solvedRadius == null ? '' : fmtInches(solvedRadius);
+                resultText =
+                    solvedRadius == null ? '' : fmtInches(solvedRadius);
               });
             }
 
@@ -832,11 +902,14 @@ class _Segmented90PlusRadiusScreenState
               setLocalState(() {
                 if (localActiveController == pipeLengthRadiusCtrl &&
                     localActiveController!.text.isNotEmpty) {
-                  final decimalValue = _parseInches(localActiveController!.text);
-                  localActiveController!.text = fmtInches(decimalValue);
+                  final decimalValue =
+                      _parseInches(localActiveController!.text);
+                  localActiveController!.text =
+                      fmtInches(decimalValue, addInchMark: false);
                 } else if (localActiveController == pipeLengthArcAngleCtrl &&
                     localActiveController!.text.isNotEmpty) {
-                  final degreeValue = _parseDegrees(localActiveController!.text);
+                  final degreeValue =
+                      _parseDegrees(localActiveController!.text);
                   localActiveController!.text = formatDegrees(degreeValue);
                 }
 
@@ -877,10 +950,10 @@ class _Segmented90PlusRadiusScreenState
             }
 
             Widget localField(
-                String label,
-                TextEditingController controller, {
-                  String? suffix,
-                }) {
+              String label,
+              TextEditingController controller, {
+              String? suffix,
+            }) {
               final bool isActive = localActiveController == controller;
 
               return Padding(
@@ -908,7 +981,7 @@ class _Segmented90PlusRadiusScreenState
                             decoration: InputDecoration(
                               suffixText: suffix,
                               suffixStyle:
-                              const TextStyle(fontSize: 18, color: kLight),
+                                  const TextStyle(fontSize: 18, color: kLight),
                               isDense: true,
                               filled: true,
                               fillColor: kBlack.withAlpha(128),
@@ -922,16 +995,15 @@ class _Segmented90PlusRadiusScreenState
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(4),
                                 borderSide: BorderSide(
-                                  color: isActive
-                                      ? kGreen
-                                      : kGreen.withAlpha(100),
+                                  color:
+                                      isActive ? kGreen : kGreen.withAlpha(100),
                                   width: isActive ? 2 : 1.5,
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(4),
                                 borderSide:
-                                const BorderSide(color: kGreen, width: 2),
+                                    const BorderSide(color: kGreen, width: 2),
                               ),
                             ),
                           ),
@@ -1000,8 +1072,10 @@ class _Segmented90PlusRadiusScreenState
                 ),
                 TextButton(
                   onPressed: () {
-                    final double pipeLength = _parseInches(pipeLengthRadiusCtrl.text);
-                    final double arcAngle = _parseDegrees(pipeLengthArcAngleCtrl.text);
+                    final double pipeLength =
+                        _parseInches(pipeLengthRadiusCtrl.text);
+                    final double arcAngle =
+                        _parseDegrees(pipeLengthArcAngleCtrl.text);
 
                     final double? solvedRadius = _radiusFromPipeLength(
                       pipeLength: pipeLength,
@@ -1011,9 +1085,11 @@ class _Segmented90PlusRadiusScreenState
                     if (solvedRadius == null) return;
 
                     setState(() {
-                      radiusCtrl.text = fmtInches(solvedRadius);
+                      radiusCtrl.text =
+                          fmtInches(solvedRadius, addInchMark: false);
 
-                      arcAngleCtrl.text = _formatDegrees(_sanitizeArcAngle(arcAngle));
+                      arcAngleCtrl.text =
+                          _formatDegrees(_sanitizeArcAngle(arcAngle));
 
                       _arcInputMode = ArcInputMode.arcAngle;
 
@@ -1027,7 +1103,8 @@ class _Segmented90PlusRadiusScreenState
                   },
                   child: const Text(
                     'Use This Radius',
-                    style: TextStyle(color: kGreen, fontWeight: FontWeight.bold),
+                    style:
+                        TextStyle(color: kGreen, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -1073,7 +1150,7 @@ class _Segmented90PlusRadiusScreenState
                     'Specify "shots" (number of bends) for the 90, or enter dimensions for the Arc.'),
                 const SizedBox(height: 12),
                 _helpItem('Step 4: Results',
-                    'Mark A, B, and C provide precise layout from the pipe end. For Arcs, follow the "Recommended Angle" for the smoothest result.'),
+                    'Marks are measured from the stub end. The 90-degree layout centers the shots around the bend midpoint and uses fractional repeat spacing. Show all marks lists the same layout for one tape pull. Rounded spacing gives approximate finished dimensions. Confirm that your bender supports the conduit and shot spacing; hydraulic ram-travel values are equipment-specific.'),
                 const SizedBox(height: 16),
                 const Text(
                   'Developed Length is automatically solved to ensure spacing is exact across the entire curve.',
@@ -1121,13 +1198,43 @@ class _Segmented90PlusRadiusScreenState
   }
 
   void _setShotPreset(int shots) {
+    _hideKeypad();
     setState(() {
       measurement2Ctrl.text = shots.toString();
     });
     _updateCalculateButtonState();
   }
 
+  Future<void> _loadRememberedReferenceSetup() async {
+    final revision = setupRevision;
+    final custom = await bending_data.BenderStore.load();
+    if (!mounted) return;
+    setState(() => _customReferenceBenders = custom);
+    final previous = await loadLastBenderSetup(custom);
+    if (!mounted || revision != setupRevision || previous == null || _selectedPipeSize != null) return;
+    setState(() {
+      _selectedPipeSize = previous.conduitSize;
+      _selectedConduitType = previous.conduitType == bending_data.ConduitType.emt
+          ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc;
+    });
+    // Hydraulic ram setup is not supported by this segmented-bend tool.
+    if (_referenceBenders.contains(previous)) _selectReferenceBender(previous);
+  }
+
   void _updateBenderData() {
+    final compatible = compatibleLastBender(brand: _referenceBender?.brand,
+      size: _selectedPipeSize, type: _referenceConduitType, custom: _customReferenceBenders);
+    if (compatible != null && _referenceBenders.contains(compatible)) {
+      _selectReferenceBender(compatible);
+    }
+    if (_referenceBender != null &&
+        !_referenceBenders.contains(_referenceBender)) {
+      setState(() {
+        _referenceBender = null;
+        _markMethod = bending_data.BendingMethod.centerline;
+        _reverseEndShots = false;
+      });
+    }
     _updateCalculateButtonState();
   }
 
@@ -1136,7 +1243,7 @@ class _Segmented90PlusRadiusScreenState
 
     if (_currentStep == 0) {
       infoText =
-          'Select pipe type and size. Choose if you are bending only an arc of less than 90 degrees or a full 90 with a stub and leg.';
+            'Select pipe type and size. Choose a bender for notch or hook marks, or continue with bend centers. Then choose Arc Only or Stubbed 90.';
     } else if (_currentStep == 1) {
       if (_showPipeLengthHelper) {
         infoText =
@@ -1153,52 +1260,83 @@ class _Segmented90PlusRadiusScreenState
         infoText =
             'Stubbed 90: Enter your vertical Stub height and optional Leg. Shots determines how many small bends form the 90° turn.';
       } else {
-        if (_arcInputMode == ArcInputMode.boxToBox) {
-          infoText =
-              'Box-to-Box: Radius is the circle size. This step defines how much of that circle you use (Length) to solve for layout marks.';
-        } else {
-          infoText =
-              'Arc Angle: Radius is the circle size. This step defines how much of that circle you use (Degrees) to solve for layout marks.';
-        }
+        infoText =
+            'Arc Angle uses degrees of sweep around the curve. Box-to-Box '
+            'uses the developed length measured along the curve from one '
+            'end to the other. Enter whichever measurement you have.';
       }
     } else if (_currentStep == 3) {
       infoText = 'Step 4: All inputs ready. Press CALCULATE to see results.';
     } else if (_currentStep == 4) {
       if (_segmentedMode == SegmentedMode.arcOnly) {
         infoText =
-            'Step 5: Follow layout marks. Use More Options for coupling avoidance.';
+            'On a single piece with extra stock, center the developed arc '
+            'on the pipe. Aim for 3″ or more beyond the end marks and check '
+            'what your bender needs. You may need to reverse the feed near '
+            'an end if your setup has room. Open Show all marks to lay out the shots.';
+        if ((int.tryParse(sticksRequiredOut) ?? 0) > 1) {
+          infoText += '\n\nStick estimates assume 10-foot stock. Check '
+              'room at both ends of each piece, including at couplings. '
+              'In More Options, a star flags a bend within 2″ of a planned joint.';
+        }
       } else {
-        infoText =
-            'Layout: Mark A is your first bend. Apply each bend at the calculated spacing until you reach Mark B (last bend). Mark C is your cut length.';
+        infoText = _markMethod == bending_data.BendingMethod.centerline
+            ? 'Measure from the stub end. Start at Mark A and repeat the spacing, '
+                'or open Show all marks and pull your tape once. Bender fit and '
+                'springback depend on your equipment.'
+            : 'Mark A and Mark B locate the first and last bend centers. '
+                'Open Show all marks for the $_markReferenceLabel positions '
+                'to align your bender.';
+        if (_stubLayout != null) {
+          infoText +=
+              '\n\nBonus tip\nCut a scrap piece of conduit to $spacingOut, '
+              'the spacing between bends. Start at the first mark for your '
+              'chosen reference. Line up one end of '
+              'the spacer with your last mark and mark at the other end. Repeat '
+              'for each shot, then check against the last layout mark.';
+        }
       }
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: kBlack.withAlpha(128),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
-        ),
-        child: Text(
-          infoText,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: kLight,
-            fontSize: 15,
-            height: 1.4,
-          ),
-        ),
-      ),
-    );
+    if (_resultTip != null) infoText = _resultTip!;
+    if (_currentStep == 4) {
+      if (_layoutWarning != null) {
+        infoText = _resultTip == null
+            ? _layoutWarning!
+            : '$_layoutWarning\n\n$infoText';
+      }
+    }
+    if (_isKeypadVisible) {
+      final field = _activeController == radiusCtrl
+          ? 'radius'
+          : _activeController == measurement2Ctrl
+              ? 'shot count'
+              : _activeController == measurement1Ctrl
+                  ? 'stub height'
+                  : _activeController == measurement3Ctrl
+                      ? 'leg length'
+                      : 'value';
+      infoText =
+          'Enter the $field, then tap the check mark to confirm and close the keypad. $infoText';
+    }
+    return CollapsibleTipsBar(
+        key: ValueKey(_segmentedMode == SegmentedMode.arcOnly
+            ? 'segmented-arc-tips-$_currentStep'
+            : 'segmented-tips'),
+        text: infoText,
+        openRequest: _tipsOpenRequest,
+        onCollapse: _currentStep == 4 && _resultTip != null
+            ? () => setState(() => _resultTip = null)
+            : null,
+        highlightOnce: _currentStep == 1 && _isKeypadVisible,
+        bottomMargin: _isKeypadVisible ? 2 : 8,
+        large: true,
+        horizontalMargin: 6);
   }
 
-  Widget _buildGroupContainer({required Widget child}) {
+  Widget _buildGroupContainer({required Widget child, double inset = 4}) {
     return Container(
-      padding: const EdgeInsets.all(4.0),
+      padding: EdgeInsets.all(inset),
       margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -1245,14 +1383,17 @@ class _Segmented90PlusRadiusScreenState
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                Flexible(
+                    child: Text(
                   label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: isEnabled ? Colors.white : Colors.grey.shade500,
                     fontSize: fontSize,
                     fontWeight: FontWeight.w700,
                   ),
-                ),
+                )),
                 if (isCheckmark) ...[
                   const SizedBox(width: 8),
                   const Icon(Icons.check_circle, color: kGreen, size: 24),
@@ -1266,11 +1407,11 @@ class _Segmented90PlusRadiusScreenState
   }
 
   Widget _inlineField(
-      String label,
-      TextEditingController c, {
-        VoidCallback? onTap,
-        String? suffix,
-      }) {
+    String label,
+    TextEditingController c, {
+    VoidCallback? onTap,
+    String? suffix,
+  }) {
     final bool isActive = _activeController == c;
     final bool isReadOnly = onTap == null;
     final bool isEditable = !isReadOnly;
@@ -1290,6 +1431,7 @@ class _Segmented90PlusRadiusScreenState
           ),
           const SizedBox(width: 12),
           GestureDetector(
+            key: ValueKey('segmented-field-$label'),
             onTap: isReadOnly ? null : () => _showKeypad(c),
             child: Container(
               width: 135,
@@ -1362,7 +1504,8 @@ class _Segmented90PlusRadiusScreenState
               color: kBlack.withAlpha(160),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: value.isNotEmpty ? const Color(0xFFC0C0C0) : Colors.white38,
+                color:
+                    value.isNotEmpty ? const Color(0xFFC0C0C0) : Colors.white38,
                 width: 1.2,
               ),
             ),
@@ -1393,6 +1536,7 @@ class _Segmented90PlusRadiusScreenState
       ),
     );
   }
+
   Widget _buildPipeLengthHelper() {
     final double pipeLength = _parseInches(pipeLengthRadiusCtrl.text);
     final double arcAngle = _parseDegrees(pipeLengthArcAngleCtrl.text);
@@ -1402,7 +1546,8 @@ class _Segmented90PlusRadiusScreenState
       arcAngleDeg: arcAngle,
     );
 
-    final String resultText = solvedRadius == null ? '' : fmtInches(solvedRadius);
+    final String resultText =
+        solvedRadius == null ? '' : fmtInches(solvedRadius);
 
     return Container(
       margin: const EdgeInsets.only(top: 10),
@@ -1424,7 +1569,6 @@ class _Segmented90PlusRadiusScreenState
             ),
           ),
           const SizedBox(height: 10),
-
           _inlineField(
             'Pipe Length',
             pipeLengthRadiusCtrl,
@@ -1432,20 +1576,15 @@ class _Segmented90PlusRadiusScreenState
             suffix: '"',
           ),
           const SizedBox(height: 8),
-
           _inlineField(
             'Arc Angle (0–360°)',
             pipeLengthArcAngleCtrl,
             onTap: () => _showKeypad(pipeLengthArcAngleCtrl),
             suffix: '°',
           ),
-
           const SizedBox(height: 10),
-
           _readOnlyValueField('Radius', resultText),
-
           const SizedBox(height: 10),
-
           Row(
             children: [
               Expanded(
@@ -1470,23 +1609,7 @@ class _Segmented90PlusRadiusScreenState
                   fontSize: 13,
                   onTap: solvedRadius == null
                       ? null
-                      : () {
-                    setState(() {
-                      radiusCtrl.text = fmtInches(solvedRadius);
-
-                      arcAngleCtrl.text = _formatDegrees(_sanitizeArcAngle(arcAngle));
-
-                      _arcInputMode = ArcInputMode.arcAngle;
-
-                      _radiusWasGeneratedFromLength = true;
-                      _lockedPipeLength = pipeLength;
-                      _lockedArcAngleDeg = arcAngle;
-
-                      _showPipeLengthHelper = false;
-                    });
-
-                    _updateCalculateButtonState();
-                  },
+                      : _useRadiusFromLength,
                 ),
               ),
             ],
@@ -1494,6 +1617,27 @@ class _Segmented90PlusRadiusScreenState
         ],
       ),
     );
+  }
+
+  void _useRadiusFromLength() {
+    final pipeLength = _parseInches(pipeLengthRadiusCtrl.text);
+    final arcAngle = _sanitizeArcAngle(_parseDegrees(pipeLengthArcAngleCtrl.text));
+    final solvedRadius =
+        _radiusFromPipeLength(pipeLength: pipeLength, arcAngleDeg: arcAngle);
+    if (solvedRadius == null) return;
+
+    _hideKeypad();
+    setState(() {
+      radiusCtrl.text = fmtInches(solvedRadius, addInchMark: false);
+      arcAngleCtrl.text = _formatDegrees(arcAngle);
+      _arcInputMode = ArcInputMode.arcAngle;
+      _radiusWasGeneratedFromLength = true;
+      _lockedPipeLength = pipeLength;
+      _lockedArcAngleDeg = arcAngle;
+      _showPipeLengthHelper = false;
+    });
+    _updateCalculateButtonState();
+    _scrollToSection(_radiusBottomKey, alignment: 1);
   }
 
   Widget _buildBenderSection() {
@@ -1513,6 +1657,7 @@ class _Segmented90PlusRadiusScreenState
               child: Column(
                 children: [
                   _buildBenderSetupFields(),
+                  if (_selectedPipeSize != null) _buildReferenceSetup(),
                   const SizedBox(height: 4),
                   const Align(
                     alignment: Alignment.centerLeft,
@@ -1740,6 +1885,10 @@ class _Segmented90PlusRadiusScreenState
                                 _supportType = SupportType.surface;
                               });
                               _updateCalculateButtonState();
+                              if (_isKeypadVisible) {
+                                _scrollToSection(_radiusBottomKey,
+                                    alignment: 1);
+                              }
                             },
                           ),
                         ),
@@ -1754,6 +1903,10 @@ class _Segmented90PlusRadiusScreenState
                                 _supportType = SupportType.strut;
                               });
                               _updateCalculateButtonState();
+                              if (_isKeypadVisible) {
+                                _scrollToSection(_radiusBottomKey,
+                                    alignment: 1);
+                              }
                             },
                           ),
                         ),
@@ -1822,6 +1975,10 @@ class _Segmented90PlusRadiusScreenState
                                   _strutSizeOption = StrutSizeOption.custom;
                                 });
                                 _updateCalculateButtonState();
+                                if (_isKeypadVisible) {
+                                  _scrollToSection(_radiusBottomKey,
+                                      alignment: 1);
+                                }
                               },
                             ),
                           ),
@@ -1856,6 +2013,283 @@ class _Segmented90PlusRadiusScreenState
     );
   }
 
+  bending_data.ConduitType get _referenceConduitType =>
+      _selectedConduitType == BoxLayoutConduitType.emt
+        ? bending_data.ConduitType.emt
+        : bending_data.ConduitType.rigid;
+
+  List<bending_data.Bender> get _referenceBenders {
+    final size = _selectedPipeSize;
+    if (size == null) return [];
+    return bending_data.bendersForConduit(
+      [...bending_data.benderDatabase, ..._customReferenceBenders],
+      conduitSize: size,
+      conduitType: _referenceConduitType,
+    )
+        .where((bender) =>
+            !bending_data.hydraulicBenderBrands.contains(bender.brand))
+        .toList();
+  }
+
+  String _referenceBenderName(bending_data.Bender bender) {
+    if (_customReferenceBenders.contains(bender)) return bender.brand;
+    final model = bender.model;
+    return model == null || model.isEmpty || bender.brand.endsWith(' $model')
+        ? bender.brand
+        : '${bender.brand} $model';
+  }
+
+  bool _usesHook(bending_data.Bender bender) =>
+      bending_data.mechanicalElectricBenderBrands.contains(bender.brand);
+
+  void _selectReferenceBender(bending_data.Bender bender) {
+    rememberBenderSetup(bender);
+    setState(() {
+      _referenceBender = bender;
+      _markMethod = _customReferenceBenders.contains(bender)
+          ? bending_data.BendingMethod.centerline
+          : _usesHook(bender)
+              ? bending_data.BendingMethod.hook
+              : bending_data.BendingMethod.notch;
+      _reverseEndShots = false;
+    });
+  }
+
+  Future<void> _editCustomReferenceBender([bending_data.Bender? existing]) async {
+    final saved = await Navigator.of(context).push<bending_data.Bender>(
+      MaterialPageRoute(
+        builder: (_) => BenderStartingPointScreen.customBender(
+          conduitSize: _selectedPipeSize!,
+          conduitType: _referenceConduitType,
+          existing: existing,
+        ),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    _customReferenceBenders = [
+      for (final bender in _customReferenceBenders)
+        if (bender.brand != saved.brand ||
+            bender.conduitSize != saved.conduitSize ||
+            bender.conduitType != saved.conduitType)
+          bender,
+      saved,
+    ];
+    _selectReferenceBender(saved);
+  }
+
+  void _showReferenceBenderPicker() {
+    final selected = _referenceBender;
+    final builtIn = <String, bending_data.Bender>{};
+    final custom = <String, bending_data.Bender>{};
+    for (final bender in _referenceBenders) {
+      final name = _referenceBenderName(bender);
+      if (_customReferenceBenders.contains(bender)) {
+        custom['$name (custom)'] = bender;
+      } else {
+        builtIn[name] = bender;
+      }
+    }
+    final groups = bending_data.getGroupedBenderBrands(
+      compatibleBenders: builtIn.values,
+    );
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withAlpha(220),
+      builder: (_) => BenderPickerDialog(
+        allBrands: [
+          for (final group in groups)
+            if (group['type'] == 'header')
+              group
+            else
+              for (final entry in builtIn.entries)
+                if (entry.value.brand == group['name'])
+                  {'type': 'bender', 'name': entry.key},
+          if (custom.isNotEmpty) {'type': 'header', 'name': 'SAVED BENDERS'},
+          for (final name in custom.keys) {'type': 'custom_bender', 'name': name},
+          if (builtIn.isEmpty && custom.isEmpty)
+            {'type': 'header', 'name': 'NO MATCHING BENDERS'},
+        ],
+        selectedBrand: selected == null
+            ? null
+            : custom.containsValue(selected)
+                ? '${selected.brand} (custom)'
+                : _referenceBenderName(selected),
+        onSelected: (name) => _selectReferenceBender((custom[name] ?? builtIn[name])!),
+        onEdit: (name) => _editCustomReferenceBender(custom[name]),
+      ),
+    );
+  }
+
+  String get _markReferenceLabel => switch (_markMethod) {
+        bending_data.BendingMethod.centerline => 'Bend centers',
+        bending_data.BendingMethod.notch => 'Saddle notch',
+        bending_data.BendingMethod.hook => 'Front of hook',
+      };
+
+  Widget _buildReferenceSetup() {
+    final bender = _referenceBender;
+    final isCustom = _customReferenceBenders.contains(bender);
+    final usesHook = bender != null && _usesHook(bender);
+    final toolMethod = usesHook
+        ? bending_data.BendingMethod.hook
+        : bending_data.BendingMethod.notch;
+    return Column(
+      spacing: 6,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...[
+          if (bender != null)
+            CurrentBenderSetup(bender: bender, onChange: _showReferenceBenderPicker)
+          else InkWell(
+            onTap: _showReferenceBenderPicker,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF111111),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFC0C0C0), width: 1.2),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      bender == null
+                          ? 'Select Bender Brand'
+                          : _referenceBenderName(bender),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: bender == null ? Colors.white70 : kLight,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down,
+                      color: Colors.white54, size: 28),
+                ],
+              ),
+            ),
+          ),
+          _buildSilverButton(
+            label: 'Create / Edit Custom Bender',
+            height: 40,
+            onTap: () => _editCustomReferenceBender(isCustom ? bender : null),
+          ),
+          if (bender != null)
+            Row(
+              spacing: 6,
+              children: [
+                Expanded(
+                    child: _buildSilverButton(
+                  label: 'Use centerline',
+                  isActive:
+                      _markMethod == bending_data.BendingMethod.centerline,
+                  onTap: () => setState(() {
+                    _markMethod = bending_data.BendingMethod.centerline;
+                    _reverseEndShots = false;
+                  }),
+                )),
+                Expanded(
+                    child: _buildSilverButton(
+                  label: usesHook ? 'Use hook' : 'Use notch',
+                  isActive: _markMethod == toolMethod,
+                  onTap: () => setState(() => _markMethod = toolMethod),
+                )),
+                if (isCustom && !usesHook && bender.deduct > 0)
+                  Expanded(
+                    child: _buildSilverButton(
+                      label: 'Use hook',
+                      isActive: _markMethod == bending_data.BendingMethod.hook,
+                      onTap: () => setState(
+                          () => _markMethod = bending_data.BendingMethod.hook),
+                    ),
+                  ),
+              ],
+            ),
+          if (_segmentedMode == SegmentedMode.arcOnly &&
+              _markMethod != bending_data.BendingMethod.centerline)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Reverse feed for each piece’s last shot',
+                  style: TextStyle(color: Colors.white)),
+              value: _reverseEndShots,
+              onChanged: (value) => setState(() => _reverseEndShots = value),
+            ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _buildShotMarkResults({
+    required List<double> centers,
+    required double shotAngle,
+    required double? runLength,
+    bool arcOnly = false,
+  }) {
+    final converted = _markMethod != bending_data.BendingMethod.centerline;
+    final marks = bending_data.segmentedReferenceMarks(
+      centers: centers,
+      angleDeg: shotAngle,
+      method: _markMethod,
+      bender: _referenceBender,
+      pipeOD: _currentPipeOD(),
+      runLength: runLength,
+      stickLength: arcOnly ? 120 : null,
+      reverseEndShots: arcOnly && _reverseEndShots,
+    );
+    final needsEndRoom = arcOnly && runLength != null && marks.any((mark) {
+      final pieceStart = (mark.piece - 1) * 120.0;
+      final length = math.min(120.0, runLength - pieceStart);
+      final center = centers[mark.shot - 1] - pieceStart;
+      return math.min(center, mark.mark) < 3 ||
+          length - math.max(center, mark.mark) < 3;
+    });
+    return [
+      if (converted) _resultRow('Mark reference', _markReferenceLabel),
+      if (converted && marks.any((mark) => mark.outside))
+        const Text(
+          'A reference mark falls beyond a finished end. Check the feed '
+          'direction and allow extra stock before trimming.',
+          style: TextStyle(color: Colors.amber, fontSize: 15),
+        ),
+      if (needsEndRoom)
+        const Text(
+          'Short end room. Aim for 3″ or more beyond the first and last '
+          'marks. Check what your bender needs.',
+          style: TextStyle(color: Colors.amber, fontSize: 15),
+        ),
+      _buildSilverButton(
+        label: _showAllMarks ? 'Hide all marks' : 'Show all marks',
+        onTap: () => setState(() => _showAllMarks = !_showAllMarks),
+      ),
+      if (_showAllMarks) ...[
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text(
+            arcOnly
+                ? 'Measure from each piece’s finished start. If you have extra '
+                    'stock on a single piece, center the developed arc on it and '
+                    'mark the finished start before measuring. Keep that same '
+                    'tape zero if you reverse the feed.'
+                : 'Tape from the stub end — mark every position below. '
+                    'Repeat spacing is rounded to 1/16 inch; finished dimensions are approximate.',
+            style: const TextStyle(color: Colors.white, fontSize: 17),
+          ),
+        ),
+        for (final mark in marks)
+          _resultRow(
+            '${arcOnly ? 'Piece ${mark.piece} · ' : ''}Shot ${mark.shot}'
+            '${mark.reverse ? ' · Reverse' : ''}'
+            '${mark.outside ? ' · Beyond end' : ''}',
+            fmtInches(mark.mark),
+          ),
+      ],
+    ];
+  }
+
   Widget _buildDetailsSection() {
     final bool isEnabled = _currentStep >= 2;
 
@@ -1876,6 +2310,19 @@ class _Segmented90PlusRadiusScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (_segmentedMode == SegmentedMode.stubbed90) ...[
+                    _inlineField(
+                      'Stub Height',
+                      measurement1Ctrl,
+                      onTap: () => _showKeypad(measurement1Ctrl),
+                      suffix: '"',
+                    ),
+                    _inlineField(
+                      'Leg Length (opt)',
+                      measurement3Ctrl,
+                      onTap: () => _showKeypad(measurement3Ctrl),
+                      suffix: '"',
+                    ),
+                    const SizedBox(height: 6),
                     const Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
@@ -1919,26 +2366,30 @@ class _Segmented90PlusRadiusScreenState
                             onTap: () => _setShotPreset(30),
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: measurement2Ctrl,
+                            builder: (context, value, child) {
+                              final editing =
+                                  _activeController == measurement2Ctrl;
+                              final custom = editing ||
+                                  (value.text.isNotEmpty &&
+                                      !const ['15', '18', '30']
+                                          .contains(value.text));
+                              return _buildSilverButton(
+                                label: custom && value.text.isNotEmpty
+                                    ? 'Custom\n${value.text}'
+                                    : 'Custom',
+                                height: 40,
+                                fontSize: 13,
+                                isActive: custom,
+                                onTap: () => _showKeypad(measurement2Ctrl),
+                              );
+                            },
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    _inlineField(
-                      'Custom Shots',
-                      measurement2Ctrl,
-                      onTap: () => _showKeypad(measurement2Ctrl),
-                    ),
-                    const SizedBox(height: 4),
-                    _inlineField(
-                      'Stub Height',
-                      measurement1Ctrl,
-                      onTap: () => _showKeypad(measurement1Ctrl),
-                      suffix: '"',
-                    ),
-                    _inlineField(
-                      'Leg Length (opt)',
-                      measurement3Ctrl,
-                      onTap: () => _showKeypad(measurement3Ctrl),
-                      suffix: '"',
                     ),
                   ] else ...[
                     const Align(
@@ -1964,6 +2415,9 @@ class _Segmented90PlusRadiusScreenState
                             height: 40,
                             isActive: _arcInputMode == ArcInputMode.boxToBox,
                             onTap: () {
+                              if (_arcInputMode == ArcInputMode.boxToBox)
+                                return;
+                              _hideKeypad();
                               setState(() {
                                 _arcInputMode = ArcInputMode.boxToBox;
                                 arcAngleCtrl.clear();
@@ -1979,6 +2433,9 @@ class _Segmented90PlusRadiusScreenState
                             height: 40,
                             isActive: _arcInputMode == ArcInputMode.arcAngle,
                             onTap: () {
+                              if (_arcInputMode == ArcInputMode.arcAngle)
+                                return;
+                              _hideKeypad();
                               setState(() {
                                 _arcInputMode = ArcInputMode.arcAngle;
                                 boxToBoxCtrl.clear();
@@ -1990,29 +2447,44 @@ class _Segmented90PlusRadiusScreenState
                       ],
                     ),
                     const SizedBox(height: 6),
-                      _inlineField(
-                        _arcInputMode == ArcInputMode.boxToBox
-                            ? 'Run Length'
-                            : 'Arc Angle',
+                    _inlineField(
+                      _arcInputMode == ArcInputMode.boxToBox
+                          ? 'Run Length'
+                          : 'Arc Angle',
+                      _arcInputMode == ArcInputMode.boxToBox
+                          ? boxToBoxCtrl
+                          : arcAngleCtrl,
+                      onTap: () => _showKeypad(
                         _arcInputMode == ArcInputMode.boxToBox
                             ? boxToBoxCtrl
                             : arcAngleCtrl,
-                        onTap: () => _showKeypad(
-                          _arcInputMode == ArcInputMode.boxToBox
-                              ? boxToBoxCtrl
-                              : arcAngleCtrl,
-                        ),
-                        suffix:
-                            _arcInputMode == ArcInputMode.arcAngle ? '°' : '"',
                       ),
+                      suffix:
+                          _arcInputMode == ArcInputMode.arcAngle ? '°' : '"',
+                    ),
                   ],
                   const SizedBox(height: 6),
-                  _buildSilverButton(
-                    label: 'Next',
-                    height: 44,
-                    isActive: true,
-                    isCheckmark: true,
-                    onTap: () => _resetToStep(3),
+                  if (!_isCalculateReady)
+                    Text(
+                      _segmentedMode == SegmentedMode.stubbed90
+                          ? 'Enter a stub height and choose a shot count.'
+                          : 'Enter the arc measurement to continue.',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  KeyedSubtree(
+                    key: _detailsNextKey,
+                    child: _buildSilverButton(
+                      label: 'Next',
+                      height: 44,
+                      isActive: _isCalculateReady,
+                      isCheckmark: _isCalculateReady,
+                      onTap: _isCalculateReady
+                          ? () {
+                              _resetToStep(3);
+                              _scrollToSection(_calculateKey);
+                            }
+                          : null,
+                    ),
                   ),
                 ],
               ),
@@ -2023,14 +2495,53 @@ class _Segmented90PlusRadiusScreenState
   }
 
   Widget _buildCalculateSection() {
-    return _buildGroupContainer(
-      child: _buildSilverButton(
-        label: '4. CALCULATE',
-        isActive: _currentStep == 3 && _isCalculateReady,
-        isCheckmark: _isCalculateReady,
-        height: 60,
-        fontSize: 19,
-        onTap: _isCalculateReady ? calculate : null,
+    final stubbed = _segmentedMode == SegmentedMode.stubbed90;
+    final shots = _parseInches(measurement2Ctrl.text).round();
+    final leg = _parseInches(measurement3Ctrl.text);
+    final radius = _computedCenterlineRadius();
+    return KeyedSubtree(
+      key: _calculateKey,
+      child: _buildGroupContainer(
+        child: Column(
+          spacing: 6,
+          children: [
+            if (_currentStep == 3) ...[
+              const Text('Review your bend',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold)),
+              _resultRow('Conduit',
+                  '${bending_data.pipeSizes[_selectedPipeSize] ?? ""} ${_selectedConduitType.name.toUpperCase()}'),
+              if (_markMethod != bending_data.BendingMethod.centerline)
+                _resultRow('Mark reference', _markReferenceLabel),
+              if (radius != null)
+                _resultRow('Centerline Radius', fmtInches(radius),
+                    tip: _centerlineRadiusTip()),
+              if (stubbed) ...[
+                _resultRow('Stub Height',
+                    fmtInches(_parseInches(measurement1Ctrl.text))),
+                _resultRow(
+                    'Leg Length', leg > 0 ? fmtInches(leg) : 'Not entered'),
+                if (shots > 0)
+                  _resultRow('Shots / Angle',
+                      '$shots / ${_formatDegrees(90 / shots)}°'),
+              ] else if (_arcInputMode == ArcInputMode.boxToBox)
+                _resultRow('Box-to-Box Length',
+                    fmtInches(_parseInches(boxToBoxCtrl.text)))
+              else
+                _resultRow('Arc Angle', '${arcAngleCtrl.text}°'),
+            ],
+            _buildSilverButton(
+              label: '4. CALCULATE',
+              isActive: _currentStep == 3 && _isCalculateReady,
+              isCheckmark: _isCalculateReady,
+              height: 60,
+              fontSize: 19,
+              onTap: _currentStep == 3 && _isCalculateReady ? calculate : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2042,6 +2553,8 @@ class _Segmented90PlusRadiusScreenState
         adjustedRadius == null ? '' : fmtInches(adjustedRadius);
 
     return _buildGroupContainer(
+      // The 1.5-pixel border contributes to the 6-pixel visible gap.
+      inset: 4.5,
       child: Column(
         children: [
           _buildSilverButton(
@@ -2055,11 +2568,47 @@ class _Segmented90PlusRadiusScreenState
           ),
           if (_isResultsExpanded)
             Padding(
-              padding: const EdgeInsets.only(top: 10.0, bottom: 6.0),
+              padding: const EdgeInsets.only(top: 6.0),
               child: Column(
+                spacing: 6,
                 children: [
                   if (_segmentedMode == SegmentedMode.arcOnly) ...[
-                    _resultRow('Radius', radiusText),
+                    if ((int.tryParse(sticksRequiredOut) ?? 0) > 1)
+                      _resultRow('Sticks Required', sticksRequiredOut),
+                    _resultRow('Bend Center From Each Arc End', markAOut),
+                    _resultRow('Spacing Between Bends', spacingOut),
+                    _resultRow('Total Bend Marks', bendsFirstStickOut),
+                    _resultRow('Actual Angle Per Bend', anglePerShotOut),
+                    if (_selectedArcLayout case final layout?) ...[
+                      Row(
+                        spacing: 6,
+                        children: [
+                          Expanded(
+                            child: _buildSilverButton(
+                              label: 'Fewer shots',
+                              onTap: (layout['bendMarks'] as int) > 2
+                                  ? () => _adjustArcShotCount(
+                                      layout, (layout['bendMarks'] as int) - 1)
+                                  : null,
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildSilverButton(
+                              label: 'More shots',
+                              onTap: (layout['bendMarks'] as int) < 120
+                                  ? () => _adjustArcShotCount(
+                                      layout, (layout['bendMarks'] as int) + 1)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if ((int.tryParse(sticksRequiredOut) ?? 0) > 1)
+                      _resultRow('Final Stick Cut Length', finalStickCutOut),
+                    if (_computedCenterlineRadius() case final centerline?)
+                      _resultRow('Centerline Radius', fmtInches(centerline),
+                          tip: _centerlineRadiusTip()),
                     _resultRow(
                       _arcInputMode == ArcInputMode.boxToBox
                           ? 'Box-to-Box Length'
@@ -2067,37 +2616,33 @@ class _Segmented90PlusRadiusScreenState
                       boxToBoxOut,
                     ),
                     _resultRow('Actual Arc Angle', arcAngleOut),
-                    _resultRow('Selected Bend Angle', recommendedBendAngleOut),
-                    _resultRow('Spacing Between Bends', spacingOut),
-                    _resultRow('Total Bend Marks', bendsFirstStickOut),
-                    _resultRow('Actual Angle Per Bend', anglePerShotOut),
-
-                    const SizedBox(height: 6),
-
-                    _resultRow('First Bend From Start', markAOut),
-                    _resultRow('Last Bend From End', markBOut),
-                    _resultRow('Sticks Required', sticksRequiredOut),
-                    _resultRow('Final Stick Cut Length', finalStickCutOut),
-
+                    if (_selectedArcLayout case final layout?)
+                      ..._buildShotMarkResults(
+                        centers: layout['marks'] as List<double>,
+                        shotAngle: layout['actualAnglePerBend'] as double,
+                        runLength: layout['runLength'] as double,
+                        arcOnly: true,
+                      ),
                     if (lastBendFromEndOut.isNotEmpty) ...[
-                      const SizedBox(height: 6),
                       _resultRow('Coupling Warning', lastBendFromEndOut),
                     ],
-
-                    const SizedBox(height: 10),
-
                     _buildSilverButton(
-                      label: _showArcOptions ? 'Hide More Options' : 'More Options',
+                      label: _showArcOptions
+                          ? 'Hide More Options'
+                          : 'More Options',
                       height: 40,
                       onTap: () {
                         setState(() {
                           _showArcOptions = !_showArcOptions;
                         });
+                        if (_showArcOptions) {
+                          _scrollToSection(_arcOptionsKey, alignment: 1);
+                        }
                       },
                     ),
-
                     if (_showArcOptions) ...[
-                      const SizedBox(height: 6),
+                      _resultRow(
+                          'Selected Bend Angle', recommendedBendAngleOut),
                       Row(
                         children: [
                           _buildArcOptionButton(3.0, _arcOption3),
@@ -2109,9 +2654,18 @@ class _Segmented90PlusRadiusScreenState
                           _buildArcOptionButton(6.0, _arcOption6),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
+                      if (_arcCouplingAlternative case final alternative?)
+                        _buildSilverButton(
+                          label: "${alternative['bendMarks']} shots / "
+                              "${_formatDegrees(alternative['actualAnglePerBend'] as double)}° "
+                              '· Clears coupling buffer',
+                          isActive:
+                              _selectedArcOptionDeg == alternative['targetDeg'],
+                          onTap: () => _applySelectedArcOption(alternative),
+                        ),
+                      Text(
                         '* indicates option may place a bend near a coupling.',
+                        key: _arcOptionsKey,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white70,
@@ -2120,20 +2674,64 @@ class _Segmented90PlusRadiusScreenState
                       ),
                     ],
                   ] else ...[
+                    if (_layoutWarning != null)
+                      Container(
+                          key: const ValueKey('segmented-layout-warning'),
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFF3D2B10),
+                              border: Border.all(color: Colors.amber),
+                              borderRadius: BorderRadius.circular(8)),
+                          child: Text(_layoutWarning!,
+                              style: const TextStyle(
+                                  color: Colors.amber,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600))),
                     _resultRow('Radius', radiusText),
-                    _resultRow('Mark A — First Bend', markAOut),
-                    _resultRow('Mark B — Last Bend', markBOut),
+                    _resultRow('Mark A — First Bend Center', markAOut),
+                    _resultRow('Mark B — Last Bend Center', markBOut),
                     _resultRow('Mark C — Cut Length', markCOut),
-                    const SizedBox(height: 6),
-                    _resultRow('Number of Bends', shotsOut),
+                    if (_stubLayout != null)
+                      _resultRow('Bend Midpoint (approx.)',
+                          fmtInches(_stubLayout!.midpoint),
+                          tip: 'Bend Midpoint is measured from the stub end. '
+                              'The shots are centered around it. An odd count has '
+                              'a shot at the midpoint. An even count puts it '
+                              'between the two middle shots.'),
+                    _resultRow('Number of Shots', shotsOut),
                     _resultRow('Spacing Between Bends', spacingOut),
                     _resultRow('Bend Angle', anglePerShotOut),
+                    if (_stubLayout != null) ...[
+                      _resultRow('Centerline Radius',
+                          fmtInches(_stubLayout!.centerlineRadius),
+                          tip: _centerlineRadiusTip()),
+                      ..._buildShotMarkResults(
+                        centers: _stubLayout!.marks,
+                        shotAngle: _stubLayout!.anglePerShot,
+                        runLength: _stubLayout!.cutLength,
+                      ),
+                    ],
                   ],
-                  const SizedBox(height: 10),
-                  _buildSilverButton(
-                    label: 'Start New Bend',
-                    height: 40,
-                    onTap: _startNewBend,
+                  Row(
+                    spacing: 6,
+                    children: [
+                      Expanded(
+                        child: _buildSilverButton(
+                          label: 'Edit bending details',
+                          onTap: () {
+                            _resetToStep(2);
+                            _workflowScroll.jumpTo(0);
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildSilverButton(
+                          label: 'Start New Bend',
+                          onTap: _startNewBend,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2143,10 +2741,30 @@ class _Segmented90PlusRadiusScreenState
     );
   }
 
-  Widget _resultRow(String label, String value) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 1.5),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+  String _centerlineRadiusTip() {
+    final inside = _surfaceFollowed == SurfaceFollowed.inside;
+    final operation = inside ? 'subtracted' : 'added';
+    final support = _currentStandoff();
+    final halfOD = fmtInches(_currentPipeOD() / 2);
+    final measured = fmtInches(_parseInches(radiusCtrl.text));
+    final supportNote =
+        support > 0 ? 'the ${fmtInches(support)} strut thickness and ' : '';
+    return 'The centerline radius runs through the middle of the conduit. '
+        'For the selected ${inside ? "inside" : "outside"} surface, '
+        'the app already $operation $supportNote$halfOD '
+        '(half the conduit’s outside diameter, rounded for display) '
+        '${inside ? "from" : "to"} the measured radius of $measured. The app uses the resulting '
+        'centerline radius to lay out the bend marks.';
+  }
+
+  Widget _resultRow(String label, String value, {String? tip}) {
+    final card = Container(
+      padding: EdgeInsets.fromLTRB(
+        12,
+        _currentStep == 4 ? 6 : 8,
+        8,
+        _currentStep == 4 ? 6 : 8,
+      ),
       decoration: BoxDecoration(
           color: kBlack.withAlpha(160),
           borderRadius: BorderRadius.circular(12),
@@ -2159,6 +2777,8 @@ class _Segmented90PlusRadiusScreenState
                       fontSize: 15,
                       color: Colors.white70,
                       fontWeight: FontWeight.w600))),
+          if (tip != null)
+            const Icon(Icons.info_outline, size: 18, color: Colors.white70),
           const SizedBox(width: 12),
           Container(
             width: 132,
@@ -2171,13 +2791,25 @@ class _Segmented90PlusRadiusScreenState
             child: Text(
               value.isEmpty ? '—' : value,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 19,
-                  color: Colors.white,
+                  color: value.startsWith('-') ? Colors.amber : Colors.white,
                   fontWeight: FontWeight.w800),
             ),
           ),
         ],
+      ),
+    );
+    if (tip == null) return card;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() {
+          _resultTip = _resultTip == tip ? null : tip;
+          _tipsOpenRequest++;
+        }),
+        child: card,
       ),
     );
   }
@@ -2253,8 +2885,8 @@ class _Segmented90PlusRadiusScreenState
               height: 44,
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
@@ -2300,8 +2932,8 @@ class _Segmented90PlusRadiusScreenState
                   ),
                 ),
               ),
-              Icon(
-                  Icons.arrow_drop_down, color: needsPipeSize ? kGreen : Colors.white54, size: 28),
+              Icon(Icons.arrow_drop_down,
+                  color: needsPipeSize ? kGreen : Colors.white54, size: 28),
             ],
           ),
         ),
@@ -2382,13 +3014,14 @@ class _Segmented90PlusRadiusScreenState
                           return SweepGradient(
                             colors: [
                               kLight.withValues(alpha: 0.0),
-                              kLight.withValues(alpha: 0.2 +
-                                  (0.7 *
-                                      (0.5 +
-                                          0.5 *
-                                              math.sin(_infoAnimCtrl.value *
-                                                  2 *
-                                                  math.pi)))),
+                              kLight.withValues(
+                                  alpha: 0.2 +
+                                      (0.7 *
+                                          (0.5 +
+                                              0.5 *
+                                                  math.sin(_infoAnimCtrl.value *
+                                                      2 *
+                                                      math.pi)))),
                               kLight.withValues(alpha: 0.0),
                             ],
                             stops: const [0.0, 0.5, 1.0],
@@ -2435,29 +3068,58 @@ class _Segmented90PlusRadiusScreenState
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-              child: ListView(
-                children: [
-                  _buildBenderSection(),
-                  const SizedBox(height: 6),
-                  _buildRadiusSection(),
-                  const SizedBox(height: 6),
-                  _buildDetailsSection(),
-                  const SizedBox(height: 6),
-                  _buildCalculateSection(),
-                  const SizedBox(height: 6),
-                  _buildResultsSection(),
-                ],
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, viewport) => Column(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      controller: _workflowScroll,
+                      child: Column(
+                        children: [
+                          if (!_resultsOnly) ...[
+                            _buildBenderSection(),
+                            const SizedBox(height: 6),
+                            _buildRadiusSection(),
+                            SizedBox(key: _radiusBottomKey, height: 6),
+                            _buildDetailsSection(),
+                            const SizedBox(height: 6),
+                            _buildCalculateSection(),
+                            const SizedBox(height: 6),
+                          ],
+                          ConstrainedBox(
+                            key: _resultsKey,
+                            constraints: BoxConstraints(
+                              minHeight:
+                                  _currentStep == 4 ? constraints.maxHeight : 0,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _buildResultsSection(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (!_isNameEntryMode) _buildInfoBar(),
+              if (_isKeypadVisible)
+                NumericInputKeypad(
+                  onTap: _onKeypadTap,
+                  padHeight: math.min(250.0, viewport.maxHeight * .34),
+                ),
+            ],
           ),
-          if (!_isKeypadVisible && !_isNameEntryMode) _buildInfoBar(),
-          if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
-        ],
+        ),
       ),
     );
   }

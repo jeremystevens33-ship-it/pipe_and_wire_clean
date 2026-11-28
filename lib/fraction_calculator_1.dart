@@ -1,3 +1,4 @@
+import 'collapsible_tips_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
@@ -416,30 +417,11 @@ class _InfoBar extends StatelessWidget {
   const _InfoBar();
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10.0),
-      child: Container(
-        width: double.infinity, // ⭐ FORCE FULL WIDTH
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF9E9E9E), width: 1.5),
-        ),
-        child: const Text(
-          'Press ✓ for answer. Long-press ✓ to convert to inches.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const CollapsibleTipsBar(
+    horizontalMargin: 10,
+    text: 'Press ✓ for answer. Long-press ✓ to convert to inches.',
+  );
 }
-
 
 class _TopBar extends StatelessWidget {
   final InputMode activeMode;

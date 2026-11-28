@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'service_neutral_sizing_code_screen.dart';
 
 import 'code_topic_screen.dart';
 import 'ampacity_derating_code_screen.dart';
@@ -55,6 +56,13 @@ class NeutralCccCodeScreen extends StatelessWidget {
         'NEC Table 310.15(C)(1)',
       ],
       branchLinks: [
+        CodeBranchLink(
+          label: 'Service & Neutral Sizing',
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => const ServiceNeutralSizingCodeScreen())),
+        ),
         CodeBranchLink(
           label: 'When is conductor ampacity derating required?',
           onTap: () => Navigator.push(

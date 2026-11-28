@@ -1,5 +1,7 @@
 # Pipe & Wire — future features
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
 Recorded 2026-09-23. Ideas for later versions, not current release requirements.
 Use TODO.md for current general tasks and RACK_BUILDER_TODO.md for the existing
 finish checklist. No implementation or pricing decisions made here.

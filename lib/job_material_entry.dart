@@ -60,6 +60,31 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
               : '');
   late final _length = TextEditingController(text: widget.length);
   late final _specification = TextEditingController(text: widget.specification);
+  static const _wireColors = [
+    'Black',
+    'Red',
+    'Blue',
+    'Brown',
+    'Orange',
+    'Yellow',
+    'White',
+    'Gray',
+    'Green'
+  ];
+  late String _wireConstruction = ['Stranded', 'Solid'].firstWhere(
+      (value) => widget.specification.split(' • ').contains(value),
+      orElse: () => '');
+  late String _wireColor = _wireColors.firstWhere(
+      (value) => widget.specification.split(' • ').contains(value),
+      orElse: () => '');
+
+  void _updateWireSpecification() {
+    _specification.text = [
+      if (_wireConstruction.isNotEmpty) _wireConstruction,
+      if (_wireColor.isNotEmpty) _wireColor,
+    ].join(' • ');
+  }
+
   bool _customSize = false;
   bool _customWireType = false;
   late final _name = TextEditingController(
@@ -93,6 +118,9 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
   @override
   Widget build(BuildContext context) {
     final custom = widget.choice == null;
+    final requiresSize = widget.choice != null &&
+        !materialCategories.contains(_category) &&
+        widget.choice!.quickSizes.isNotEmpty;
     final fixedBox = _category == 'Boxes' &&
         (widget.choice?.family == '4S' ||
             widget.choice?.family == '5S' ||
@@ -115,7 +143,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
     }.toList();
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
-      contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+      contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
       title: Text(widget.editing
           ? 'Edit material'
           : custom
@@ -191,6 +219,10 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                       JobInputField(
                           inlineKeyboard: true,
                           controller: _size,
+                          validator: (value) => requiresSize &&
+                                  (value == null || value.trim().isEmpty)
+                              ? 'Choose or enter a size'
+                              : null,
                           kind: _sizeKind == 'inches'
                               ? JobKeypadKind.inches
                               : JobKeypadKind.text,
@@ -198,15 +230,17 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                               ? formatMaterialInches
                               : null,
                           decoration: InputDecoration(
-                              labelText: _sizeKind == 'gauge'
-                                  ? 'Wire size / gauge'
-                                  : _category == 'Prefab bends'
-                                      ? 'Conduit size'
-                                      : _category == 'Fasteners'
-                                          ? 'Diameter / thread'
-                                          : _category == 'Lights'
-                                              ? 'Physical size (optional)'
-                                              : 'Size (optional)',
+                              labelText: requiresSize
+                                  ? 'Size'
+                                  : _sizeKind == 'gauge'
+                                      ? 'Wire size / gauge'
+                                      : _category == 'Prefab bends'
+                                          ? 'Conduit size'
+                                          : _category == 'Fasteners'
+                                              ? 'Diameter / thread'
+                                              : _category == 'Lights'
+                                                  ? 'Physical size (optional)'
+                                                  : 'Size (optional)',
                               border: const OutlineInputBorder(),
                               hintText: _sizeKind == 'inches'
                                   ? '1/2" or half inch'
@@ -233,6 +267,60 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                           child: const Text('Custom size')),
                     ],
                     if (_category == 'Wire') ...[
+                      const Text('Stranded / solid',
+                          style: TextStyle(color: Colors.white70)),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        for (final construction in ['Stranded', 'Solid']) ...[
+                          if (construction == 'Solid') const SizedBox(width: 8),
+                          Expanded(
+                              child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 48),
+                                      backgroundColor:
+                                          _wireConstruction == construction
+                                              ? const Color(0xFFC0C0C0)
+                                              : const Color(0xFF171717),
+                                      foregroundColor:
+                                          _wireConstruction == construction
+                                              ? Colors.black
+                                              : Colors.white,
+                                      side: BorderSide(
+                                          color:
+                                              _wireConstruction == construction
+                                                  ? const Color(0xFFE53935)
+                                                  : const Color(0xFFC0C0C0)),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(6))),
+                                  onPressed: () => setState(() {
+                                        _wireConstruction =
+                                            _wireConstruction == construction
+                                                ? ''
+                                                : construction;
+                                        _updateWireSpecification();
+                                      }),
+                                  child: FittedBox(child: Text(construction)))),
+                        ],
+                      ]),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _wireColor,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                            labelText: 'Wire color (optional)'),
+                        items: [
+                          const DropdownMenuItem(
+                              value: '', child: Text('Not specified')),
+                          for (final color in _wireColors)
+                            DropdownMenuItem(value: color, child: Text(color)),
+                        ],
+                        onChanged: (color) => setState(() {
+                          _wireColor = color ?? '';
+                          _updateWireSpecification();
+                        }),
+                      ),
+                      const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: _type.text.isEmpty
                             ? 'Type not specified'
@@ -495,7 +583,8 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
           MaterialPickerButton(choice.buttonLabel, () => _choose(choice)),
       for (final choice
           in widget.remembered.where((choice) => choice.category == _category))
-        MaterialPickerButton(choice.buttonLabel, () => _pick(choice),
+        MaterialPickerButton(
+            choice.variant ?? choice.buttonLabel, () => _choose(choice),
             onLongPress: () => _removeSaved(choice)),
     ];
   }
@@ -506,7 +595,10 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
         MaterialButtonGrid(
             key: const ValueKey('material-categories'),
             buttons: [
-              for (final category in materialCategories.where((category) =>
+              for (final category in <String>{
+                ...materialCategories,
+                ...widget.remembered.map((choice) => choice.category)
+              }.where((category) =>
                   category != 'Custom' ||
                   widget.remembered
                       .any((choice) => choice.category == category)))

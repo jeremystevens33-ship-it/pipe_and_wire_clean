@@ -1,5 +1,38 @@
 # Code reference: first-release content review
 
+Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
+
+## November 26 evening reconciliation
+
+- [x] The first-release content sweep and shared dwelling/service topics are
+  implemented, including Neutral-Ground Bond. The old “next topic” note in the
+  general finish list was stale and is corrected.
+- [x] Direct 2023 viewer check of the basic 314.16 conductor/pigtail, yoke and
+  grounding rules was performed during the box-fill review; this does not close
+  the other direct-source checks recorded below.
+- [ ] Remaining phone readability/navigation and recorded source rechecks,
+  including Table C.9, remain open. Do not mark the whole reference library
+  verified from a single box-fill article or viewer session.
+
+Use CURRENT_FINISH_LIST.md's evening release queue; older entries are evidence
+and history, not requests for another content rewrite.
+
+## October 23 — shared dwelling/service topics
+
+- [x] User approved adding just Dwelling Load Calculations and Service & Neutral
+  Sizing under existing Load Calculations & Services; no new top-level categories.
+- [x] Calculator NEC uses the same dwelling topic as Code. Related links reuse
+  existing Continuous Load, Branch Circuit Basics, Motors, Panelboards, Grounding
+  and neutral CCC pages; branch/neutral CCC provide return references.
+- [x] Removed obsolete calculator-progress, manual-neutral and HVAC-default prose.
+  Plain Q&A separates service demand, planned connected loads, branch protection,
+  calculated neutral and service-neutral minimum. No calculation formulas changed.
+- [ ] User phone readability check of the two new topics.
+- Source rechecks: https://www.mikeholt.com/newsletters.php?action=display&letterID=2959
+  and https://www.mikeholt.com/files/PDF/23_CALC_220.70.pdf ; NFPA CMP-2 baseline
+  Article 220 text in 70_A2025_NEC_P02_FD_PIResponses.pdf (exclude proposed changes);
+  https://apps.goodmanmfg.com/brochures/files/5fde4f3c82c27SS-GPH16M.pdf .
+
 Keep the existing eight categories and question-and-answer cards. Add specific
 topics within those categories, not more top-level categories. Review one page
 at a time with the user: concrete question, direct answer, useful exceptions,
@@ -53,7 +86,7 @@ Institute's “Fittings for Use with RMC, IMC and EMT.” No handbook diagrams c
 - https://link.nfpa.org/free-access/publications/70/2023
 - https://steeltubeinstitute.org/resources/fittings-for-use-with-rmc-imc-and-emt/
 
-## Review queue (existing live pages; not yet source-audited)
+## Content sweep history (edits implemented; retained verification still open)
 
 2026-10-05: Burial Depth replaced with an always-visible, horizontally scrollable
 portrait table for ordinary ground, qualifying dwelling driveways, and other

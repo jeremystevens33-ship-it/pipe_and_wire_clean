@@ -1,3 +1,4 @@
+import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +11,10 @@ import 'rack_builder_11.dart';
 import 'rack_state.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'remembered_bender_setup.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
+import 'bender_fit.dart' as fit;
+import 'bender_fit_notice.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +45,7 @@ class OffsetStartingPointScreen extends StatefulWidget {
 }
 
 class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, RemembersBenderSetup<OffsetStartingPointScreen> {
   int _currentStep = 0;
   bool _isBenderExpanded = true;
   bool _isMeasurementsExpanded = false;
@@ -69,7 +73,6 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   bending_data.OffsetLayoutDirection _offsetLayoutDirection =
       bending_data.OffsetLayoutDirection.towardObstruction;
   final List<bending_data.Bender> _customBenders = [];
-  List<Map<String, String>> _allBrands = [];
 
   bool _isKeypadVisible = false;
   TextEditingController? _activeController;
@@ -108,6 +111,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   String travelOut = '';
   String straightFinishOut = '';
   double _rawMarkA = 0.0;
+  String? _benderFitWarning;
   double _rawMarkB = 0.0;
   double _rawCut = 0.0;
   double _rawTakeUp = 0.0;
@@ -117,7 +121,6 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   void initState() {
     super.initState();
     _loadCustomBenders();
-    _updateBrandDropdown();
 
     parallelSpacingCtl.addListener(_onParallelSpacingChanged);
     distanceCtl.addListener(_onInputChanged);
@@ -178,24 +181,22 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   }
 
   Future<void> _loadCustomBenders() async {
+    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
+    if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
-      _updateBrandDropdown();
     });
-  }
-
-  void _updateBrandDropdown() {
-    final brands = bending_data.getGroupedBenderBrands();
+    final previous = await loadLastBenderSetup(_customBenders);
+    if (!mounted || revision != setupRevision || previous == null ||
+        _selectedPipeSize != null || _selectedBrand != null || _isNameEntryMode) return;
     setState(() {
-      _allBrands = [
-        ...brands,
-        {'type': 'header', 'name': 'SAVED BENDERS'},
-        ..._customBenders
-            .map((b) => {'type': 'custom_bender', 'name': b.brand}),
-      ];
+      _selectedPipeSize = previous.conduitSize;
+      _selectedBrand = previous.brand;
+      _parallelConduitType = previous.conduitType == bending_data.ConduitType.emt ? 'EMT' : 'Rigid';
     });
+    _updateBenderData();
   }
 
   void _updateSetback() {
@@ -546,6 +547,19 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
 
     setState(() {
       _rawMarkA = finalMarkA;
+      _benderFitWarning = fit.benderFitText(fit.checkOffsetBenderFit(
+        bender: _selectedBenderData ?? bending_data.Bender(
+          brand: 'Custom', conduitSize: pipeSizeKey,
+          conduitType: _parallelConduitType == 'Rigid'
+              ? bending_data.ConduitType.rigid : bending_data.ConduitType.emt,
+          clr: clr, deduct: takeUp, gain: gain),
+        height: offsetHeight, angle: angle,
+        centers: _isQuickMode ? null : [
+          bending_data.calculateOffsetCenterMarks(layout: offsetLayout,
+            layoutDirection: _offsetLayoutDirection, clr: clr, angleDeg: angle).markA,
+          bending_data.calculateOffsetCenterMarks(layout: offsetLayout,
+            layoutDirection: _offsetLayoutDirection, clr: clr, angleDeg: angle).markB,
+        ], pieceLength: _isQuickMode ? null : cutLength));
       _rawMarkB = finalMarkB;
       _rawCut = cutLength;
       _rawTakeUp = takeUp;
@@ -761,7 +775,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       }
     } else if (_currentStep == 0) {
       message =
-          'Select your bender and pipe size, or tap Skip to use standard Arrow marks.';
+          'Choose conduit type and pipe size, then select your bender, or tap Skip to use standard Arrow marks.';
     } else if (_currentStep == 1) {
       message =
           'Enter offset height and bend angle. Accuracy depends on your measurements.';
@@ -769,30 +783,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       message = 'Generate results to see layout marks.';
     }
 
-    final bool compactResultsBar = _isResultsExpanded;
-    return Container(
-      width: double.infinity,
-      margin: EdgeInsets.fromLTRB(4, compactResultsBar ? 4 : 8, 4, 0),
-      padding: EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: compactResultsBar ? 3 : 16,
-      ),
-      constraints: BoxConstraints(minHeight: compactResultsBar ? 0 : 125),
-      decoration: BoxDecoration(
-        color: kBlack,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFC0C0C0), width: 1.4),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-            color: kLight,
-            fontSize: 18,
-            height: 1.35,
-            fontWeight: FontWeight.w500),
-      ),
-    );
+    return CollapsibleTipsBar(text: message, large: true);
+
   }
 
   Widget _buildBenderSection() {
@@ -817,11 +809,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         Padding(
             padding: const EdgeInsets.only(top: 6.0),
             child: Column(children: [
-              _buildBrandSelector(),
-              const SizedBox(height: 6),
               _buildConduitTypeSelector(),
               const SizedBox(height: 6),
               _buildPipeSizeSelector(),
+              const SizedBox(height: 6),
+              _buildBrandSelector(),
               if (!_isBenderSetupComplete) ...[
                 const SizedBox(height: 6),
                 _buildSilverButton(
@@ -862,8 +854,12 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   }
 
   Widget _buildBrandSelector() {
+    if (currentBenderSetup case final setup? when
+        setup.brand == _selectedBrand && setup.conduitSize == _selectedPipeSize) {
+      return CurrentBenderSetup(bender: setup, onChange: _showBrandPicker);
+    }
     return GestureDetector(
-      onTap: _showBrandPicker,
+      onTap: _selectedPipeSize == null ? null : _showBrandPicker,
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -900,7 +896,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             height: 40,
             isActive: _parallelConduitType == 'EMT',
             onTap: () {
-              setState(() => _parallelConduitType = 'EMT');
+              if (_parallelConduitType == 'EMT') return;
+              setState(() {
+                _parallelConduitType = 'EMT';
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -912,7 +912,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             height: 40,
             isActive: _parallelConduitType == 'Rigid',
             onTap: () {
-              setState(() => _parallelConduitType = 'Rigid');
+              if (_parallelConduitType == 'Rigid') return;
+              setState(() {
+                _parallelConduitType = 'Rigid';
+                _selectedBrand = null;
+              });
               _updateBenderData();
             },
           ),
@@ -936,11 +940,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          setState(() => _selectedPipeSize = newValue);
+          if (_selectedPipeSize == newValue) return; setState(() { _selectedPipeSize = newValue; _selectedBrand = null; });
           _updateBenderData();
         },
         itemBuilder: (context) {
-          final sizes = bending_data.getFilteredPipeSizes(_selectedBrand);
+          final sizes = bending_data.pipeSizes;
           return sizes.keys.map((String value) {
             final bool selected = value == _selectedPipeSize;
             return PopupMenuItem<String>(
@@ -1352,6 +1356,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             padding: const EdgeInsets.only(top: 10, bottom: 6),
             child: Column(children: [
               _buildOffsetExtras(),
+              if (_benderFitWarning case final warning?)
+                BenderFitNotice(message: warning),
               if (!_isQuickMode) _offsetMarksCard(),
               if (!_isQuickMode) ...[
                 const SizedBox(height: 8),
@@ -1473,7 +1479,6 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     setState(() {
       _customBenders.add(newBender);
       bending_data.BenderStore.save(newBender);
-      _updateBrandDropdown();
       _selectedBrand = name;
       _isNameEntryMode = false;
       _customBenderName = '';
@@ -1483,11 +1488,16 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   }
 
   void _showBrandPicker() {
-    final brands = bending_data.getGroupedBenderBrands();
+    final size = _selectedPipeSize;
+    if (size == null) return;
     showDialog(
         context: context,
         builder: (context) => BenderPickerDialog(
-            allBrands: brands,
+            allBrands: bending_data.getBenderPickerRows(
+              conduitSize: size,
+              conduitType: _benderConduitType,
+              customBenders: _customBenders,
+            ),
             selectedBrand: _selectedBrand,
             onSelected: (name) {
               setState(() => _selectedBrand = name);
@@ -1495,28 +1505,33 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             }));
   }
 
+  bending_data.ConduitType get _benderConduitType =>
+      _parallelConduitType == 'Rigid'
+          ? bending_data.ConduitType.rigid
+          : bending_data.ConduitType.emt;
+
   void _updateBenderData() {
-    if (_selectedBrand == null || _selectedPipeSize == null) return;
-    final type = _parallelConduitType == 'Rigid'
-        ? bending_data.ConduitType.rigid
-        : bending_data.ConduitType.emt;
-    final bender = <bending_data.Bender>[
-      ...bending_data.benderDatabase,
-      ..._customBenders,
-    ].firstWhereOrNull((b) =>
-        b.brand == _selectedBrand &&
-        b.conduitSize == _selectedPipeSize &&
-        b.conduitType == type);
-    if (bender != null) {
-      setState(() {
-        _selectedBenderData = bender;
-        takeUpCtl.text = RackState.inchFmt(bender.deduct, addInchMark: false);
-        gainCtl.text = RackState.inchFmt(bender.gain, addInchMark: false);
-        radiusCtl.text = RackState.inchFmt(bender.clr, addInchMark: false);
-      });
-    } else {
-      _selectedBenderData = null;
-    }
+    _selectedBrand = compatibleLastBender(brand: _selectedBrand, size: _selectedPipeSize,
+      type: _benderConduitType, custom: _customBenders)?.brand;
+    final size = _selectedPipeSize;
+    final brand = _selectedBrand;
+    final bender = size == null || brand == null
+        ? null
+        : bending_data.bendersForConduit(
+            [...bending_data.benderDatabase, ..._customBenders],
+            conduitSize: size,
+            conduitType: _benderConduitType,
+          ).firstWhereOrNull((bender) => bender.brand == brand);
+    setState(() {
+      _selectedBenderData = bender;
+      rememberBenderSetup(bender);
+      takeUpCtl.text = bender == null
+          ? '' : RackState.inchFmt(bender.deduct, addInchMark: false);
+      gainCtl.text = bender == null
+          ? '' : RackState.inchFmt(bender.gain, addInchMark: false);
+      radiusCtl.text = bender == null
+          ? '' : RackState.inchFmt(bender.clr, addInchMark: false);
+    });
   }
 
   Widget _buildOffsetExtras() {
@@ -1790,7 +1805,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(8),
                 child: Center(
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    child: FittedBox(fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(label,
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -1802,7 +1818,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                     const SizedBox(width: 8),
                     const Icon(Icons.check_circle, color: kGreen, size: 20)
                   ]
-                ])))));
+                ]))))));
   }
 
   Widget _buildChoiceButton(

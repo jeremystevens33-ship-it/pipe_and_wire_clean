@@ -1,0 +1,112 @@
+{
+  "source": {
+    "document": "Greenlee IM981 Rev20 March 2020",
+    "url": "https://cdn.greenlee.com/resources/media?key=3a828182-5ef7-4324-9981-144707da57e2&languageCode=en&type=document",
+    "procedurePages": [
+      25,
+      26
+    ],
+    "tablePages": [
+      28,
+      29,
+      30,
+      31
+    ],
+    "note": "Visually read H=12 and outside angle=30. Chart finished-curve radius is distinct from nominal shoe CLR."
+  },
+  "height": 12,
+  "outsideAngle": 30,
+  "pastDistance": 100,
+  "towardDistance": 100,
+  "saddleCenterDistance": 60,
+  "runLength": 120,
+  "units": "inches",
+  "cases": [
+    {"size": "3.0", "material": "emt", "height": 24, "outsideAngle": 45,
+      "chartRadius": 16.48, "x": 5.77, "l1": 33.23, "l2": 46.18, "z": 43.42},
+    {"size": "3.0", "material": "rigid", "height": 24, "outsideAngle": 45,
+      "chartRadius": 16.48, "x": 6, "l1": 33.23, "l2": 46.18, "z": 43.65},
+    {
+      "size": "2.5",
+      "material": "emt",
+      "chartRadius": 13.9,
+      "x": 6.15,
+      "l1": 23.83,
+      "l2": 31.11,
+      "z": 34.38
+    },
+    {
+      "size": "2.5",
+      "material": "rigid",
+      "chartRadius": 13.9,
+      "x": 6.15,
+      "l1": 23.83,
+      "l2": 31.11,
+      "z": 34.38
+    },
+    {
+      "size": "3.0",
+      "material": "emt",
+      "chartRadius": 16.48,
+      "x": 5.77,
+      "l1": 23.8,
+      "l2": 32.43,
+      "z": 35.39
+    },
+    {
+      "size": "3.0",
+      "material": "rigid",
+      "chartRadius": 16.48,
+      "x": 6,
+      "l1": 23.8,
+      "l2": 32.43,
+      "z": 35.62
+    },
+    {
+      "size": "3.5",
+      "material": "emt",
+      "chartRadius": 19.18,
+      "x": 6.56,
+      "l1": 23.76,
+      "l2": 33.81,
+      "z": 37.62
+    },
+    {
+      "size": "3.5",
+      "material": "rigid",
+      "chartRadius": 19.18,
+      "x": 7,
+      "l1": 23.76,
+      "l2": 33.81,
+      "z": 38.06
+    },
+    {
+      "size": "4.0",
+      "material": "emt",
+      "chartRadius": 21.5,
+      "x": 8.5,
+      "l1": 23.74,
+      "l2": 34.99,
+      "z": 40.81
+    },
+    {
+      "size": "4.0",
+      "material": "rigid",
+      "chartRadius": 21.5,
+      "x": 8.75,
+      "l1": 23.74,
+      "l2": 34.99,
+      "z": 41.06
+    }
+  ],
+  "sample555": {
+    "source": "52065584 Rev3 January 2019, visual printed p17, 1-inch EMT, H12 outside angle30",
+    "url": "https://cdn.greenlee.com/resources/media?key=ef718feb-3f4e-434a-95f2-a90e3199e8df&languageCode=en&type=document",
+    "size": "1.0",
+    "material": "emt",
+    "l1": 23.91,
+    "l2": 27.55,
+    "z": 27.73,
+    "note": "Limited additional-table sample. Do not infer missing X or blanket Classic/Single/Combo applicability; basic p12 uses a different approximate spacing method."
+  }
+}
