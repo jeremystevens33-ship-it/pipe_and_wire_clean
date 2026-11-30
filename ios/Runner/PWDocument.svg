@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <path d="M66 18H205L270 83V284Q270 302 252 302H66Q48 302 48 284V36Q48 18 66 18Z" fill="#f3f3f0" stroke="#a7abb0" stroke-width="5"/>
+  <path d="M205 18V65Q205 83 223 83H270" fill="#d3d6da" stroke="#a7abb0" stroke-width="5"/>
+  <rect x="70" y="112" width="180" height="116" rx="18" fill="#292d31" stroke="#a7abb0" stroke-width="4"/>
+  <text x="84" y="193" font-family="Arial,sans-serif" font-weight="900" font-style="italic" font-size="76" fill="#efefef">P</text>
+  <text x="137" y="193" font-family="Arial,sans-serif" font-weight="900" font-style="italic" font-size="76" fill="#ef5350">W</text>
+  <text x="160" y="270" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#363b40">.PW</text>
+</svg>

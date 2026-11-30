@@ -29,7 +29,7 @@ class RackProjectFile {
     final label = cleaned.isEmpty
         ? 'rack'
         : cleaned.substring(0, min(cleaned.length, 48));
-    return '$label-${id.substring(0, 8)}.pw';
+    return '$label.pw';
   }
 
   factory RackProjectFile.create(String name, RackBranches workspace,
@@ -153,6 +153,7 @@ class RackProjectFile {
       }
       expandedStageIds(branches[active].rack);
       return RackBranches(branches.first)
+        ..projectName = name
         ..branches.addAll(branches.skip(1))
         ..active = active;
     } catch (_) {

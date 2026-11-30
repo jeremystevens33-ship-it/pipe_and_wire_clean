@@ -346,25 +346,51 @@ class PowerFormulas {
   // ===========================================================================
 
   static double solveImpedance(double resistance, double reactance) {
-    return math.sqrt(math.pow(resistance, 2) + math.pow(reactance, 2));
+    _requireAcValue(resistance, 'Resistance', allowZero: true);
+    if (!reactance.isFinite) throw ArgumentError('Reactance must be finite.');
+    return _finiteAcResult(
+        math.sqrt(math.pow(resistance, 2) + math.pow(reactance, 2)),
+        allowZero: resistance == 0 && reactance == 0);
   }
 
   static double solveInductiveReactance(double frequency, double inductance) {
-    return 2 * math.pi * frequency * inductance;
+    _requireAcValue(frequency, 'Frequency');
+    _requireAcValue(inductance, 'Inductance');
+    return _finiteAcResult(2 * math.pi * frequency * inductance);
   }
 
   static double solveInductance(double reactance, double frequency) {
-    if (frequency <= 0) return 0.0;
-    return reactance / (2 * math.pi * frequency);
+    _requireAcValue(reactance, 'Inductive reactance');
+    _requireAcValue(frequency, 'Frequency');
+    return _finiteAcResult(reactance / (2 * math.pi * frequency));
   }
 
   static double solveCapacitance(double frequency, double reactance) {
-    if (frequency <= 0 || reactance <= 0) return 0.0;
-    return 1 / (2 * math.pi * frequency * reactance);
+    _requireAcValue(frequency, 'Frequency');
+    _requireAcValue(reactance, 'Capacitive reactance');
+    return _finiteAcResult(1 / (2 * math.pi * frequency * reactance));
   }
 
-  static double solveResonantFrequency(double reactance, double inductance) {
-    if (inductance <= 0) return 0.0;
-    return reactance / (2 * math.pi * inductance);
+  // Rearranges XL = 2πfL. This does not calculate LC resonance.
+  static double solveFrequencyFromInductiveReactance(
+      double reactance, double inductance) {
+    _requireAcValue(reactance, 'Inductive reactance');
+    _requireAcValue(inductance, 'Inductance');
+    return _finiteAcResult(reactance / (2 * math.pi * inductance));
+  }
+
+  static void _requireAcValue(double value, String name,
+      {bool allowZero = false}) {
+    if (!value.isFinite || (allowZero ? value < 0 : value <= 0)) {
+      throw ArgumentError(
+          '$name must be ${allowZero ? 'zero or greater' : 'greater than zero'} and finite.');
+    }
+  }
+
+  static double _finiteAcResult(double value, {bool allowZero = false}) {
+    if (!value.isFinite || (allowZero ? value < 0 : value <= 0)) {
+      throw ArgumentError('These values exceed the supported numeric range.');
+    }
+    return value;
   }
 }

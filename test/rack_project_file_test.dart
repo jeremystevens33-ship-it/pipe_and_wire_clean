@@ -66,7 +66,10 @@ void main() {
       ..setStubLength(60)
       ..setLegLength(92.375)
       ..setParallel90BenderData(
-          gain: bender.gain, takeup: bender.deduct, clr: bender.clr, pipeOD: 2.197);
+          gain: bender.gain,
+          takeup: bender.deduct,
+          clr: bender.clr,
+          pipeOD: 2.197);
     final cuts = branch.rack.planPanelDrop90(null)!;
     final result = branch.rack.captureResult({
       ..._presentation,
@@ -80,11 +83,12 @@ void main() {
     workspace.active = 1;
     final packet = RackProjectFile.create('East wall', workspace,
         expandedStages: {branch.rack.runSequence.last.id});
-    expect(packet.filename, matches(r'^east-wall-[a-f0-9]{8}\.pw$'));
+    expect(packet.filename, 'east-wall.pw');
     await RackProjectStore.save(packet);
 
     final restoredFile = (await RackProjectStore.load()).single;
     final restored = restoredFile.restore();
+    expect(restored.projectName, 'East wall');
     for (final branch in restored.branches) {
       addTearDown(branch.rack.dispose);
     }
@@ -162,12 +166,13 @@ void main() {
     final expand = find.byKey(const ValueKey('rack-hub-expand'));
     expect(tester.getSize(files), tester.getSize(expand));
     await tapText('Rack Files');
-    expect(find.text('Save on this device, or share a rack file to reopen elsewhere.'), findsOneWidget);
+    expect(find.textContaining('this app’s Rack Files'), findsOneWidget);
     expect(find.text('Open Rack File'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     await tapText('Save Rack');
     expect(find.byType(TextFormField), findsNothing);
-    final keypad = tester.widget<AlphaInputKeypad>(find.byType(AlphaInputKeypad));
+    final keypad =
+        tester.widget<AlphaInputKeypad>(find.byType(AlphaInputKeypad));
     for (final key in 'PANEL FEEDER'.split('')) {
       keypad.onTap(key == ' ' ? 'SPACE' : key);
     }
@@ -182,7 +187,7 @@ void main() {
     expect(find.text('Expand Rack View'), findsOneWidget);
     await tapText('Rack Files');
     await tapText('Share Rack File');
-    await tapText('Continue');
+    expect(find.text('Name this rack'), findsNothing);
     expect(share?.method, 'shareFile');
     final packet = RackProjectFile.decode(share!.arguments['text'] as String);
     expect(packet.name, 'PANEL FEEDER');

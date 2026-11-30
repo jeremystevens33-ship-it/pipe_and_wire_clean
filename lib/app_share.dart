@@ -4,6 +4,19 @@ import 'package:flutter/services.dart';
 class AppShare {
   static const _channel = MethodChannel('pipe_and_wire/share');
 
+  static void onIncomingFile(Future<void> Function()? handler) =>
+      _channel.setMethodCallHandler(handler == null
+          ? null
+          : (call) async {
+              if (call.method == 'incomingFileAvailable') await handler();
+            });
+
+  static Future<Map<String, dynamic>?> takeIncomingFile() async {
+    final value =
+        await _channel.invokeMapMethod<String, dynamic>('takeIncomingFile');
+    return value;
+  }
+
   static Future<void> text({required String title, required String text}) =>
       _channel.invokeMethod<void>('shareText', {'title': title, 'text': text});
 

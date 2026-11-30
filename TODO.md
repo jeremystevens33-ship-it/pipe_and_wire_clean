@@ -7,7 +7,7 @@ Updated November 26, 2026.
 [CURRENT_FINISH_LIST.md](CURRENT_FINISH_LIST.md)
 
 Unfinished checks and possible improvements, grouped like the main menu:
-Pipe, Calculators, Tools & Reference, Job Board and Code, plus Miscellaneous.
+Pipe, Calculators, Tools & Reference, Job Board, Code, Website / YouTube and Miscellaneous.
 Items marked Consider are decisions, not automatic release commitments.
 
 ## Completed

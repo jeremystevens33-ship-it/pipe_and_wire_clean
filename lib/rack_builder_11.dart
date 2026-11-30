@@ -11,6 +11,7 @@ import 'kick_rack_handoff.dart';
 import 'saved_bend_result.dart';
 import 'keypad_5.dart';
 import 'keypad_6.dart';
+import 'rack_name_dialog.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'package:flutter/services.dart';
 import 'dart:convert';
@@ -2777,7 +2778,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   void _createRackBranch(String name, List<int> selected) {
     _hideKeypad();
     _ownedBranches ??= widget.branches == null
-        ? RackBranches(_branchConfiguration('Main Rack', rack)) : null;
+        ? RackBranches(_branchConfiguration('Main Rack', rack), projectName: _currentProjectName) : null;
     final workspace = _branches!;
     final from = workspace.branches.indexWhere((b) => identical(b.rack, rack));
     final parentConfig = _branchConfiguration(workspace.branches[from].name, rack);
@@ -7262,51 +7263,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   bool _rackFileBusy = false;
 
-  Future<String?> _requestRackName() async {
-    var name = widget.restoredProjectName ?? 'Rack';
-    var replaceName = true;
-    return showDialog<String>(context: context, builder: (dialog) =>
-      StatefulBuilder(builder: (context, refresh) => AlertDialog(
-        backgroundColor: const Color(0xFF252525),
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(10),
-        title: const Text('Name this rack', style: TextStyle(color: Colors.white)),
-        content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min, children: [
-            Container(key: const ValueKey('rack-name-entry'),
-              width: double.infinity, padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(border: Border.all(color: Colors.white54),
-                borderRadius: BorderRadius.circular(8)),
-              child: Text(name.isEmpty ? 'Enter a rack name' : name,
-                style: const TextStyle(color: Colors.white, fontSize: 18))),
-            const SizedBox(height: 8),
-            AlphaInputKeypad(onTap: (key) {
-              if (key == '✔') {
-                if (name.trim().isNotEmpty) Navigator.pop(dialog, name.trim());
-                return;
-              }
-              refresh(() {
-                if (key == 'CLR' || key == 'CLEAR') {
-                  name = '';
-                } else if (key == '⌫') {
-                  if (name.isNotEmpty) name = name.substring(0, name.length - 1);
-                } else {
-                  if (replaceName) name = '';
-                  if (name.length < 80) name += key == 'SPACE' ? ' ' : key;
-                }
-                replaceName = false;
-              });
-            }),
-          ]))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white))),
-          TextButton(onPressed: name.trim().isEmpty ? null
-              : () => Navigator.pop(dialog, name.trim()),
-            child: const Text('Continue', style: TextStyle(color: Colors.white))),
-        ],
-      )));
-  }
+  String? _lastProjectName;
+  String? get _currentProjectName => _branches?.projectName ?? _lastProjectName ?? widget.restoredProjectName;
+  Future<String?> _requestRackName() => showRackNameDialog(context, initialName: _currentProjectName);
   Future<RackProjectFile?> _chooseSavedRack() async {
     final projects = await RackProjectStore.load();
     if (!mounted) return null;
@@ -7348,17 +7307,21 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           if (mounted) await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PwPdfPreview(bytes: bytes, filename: 'pipe-and-wire-rack.pdf')));
         case _RackFileAction.save:
         case _RackFileAction.share:
-          final name = await _requestRackName();
+          final name = action == _RackFileAction.share && _currentProjectName != null ? _currentProjectName : await _requestRackName();
           if (!mounted || name == null) return;
           _syncRackBranchLayout();
           final workspace = _branches ?? RackBranches(_branchConfiguration('Main Rack', rack));
           final file = RackProjectFile.create(name, workspace, expandedStages: _expandedHubIds);
           if (action == _RackFileAction.share) {
             await AppShare.file(filename: file.filename, contents: file.contents);
+            workspace.projectName = name;
+            if (mounted) setState(() => _lastProjectName = name);
           } else {
             await RackProjectStore.save(file);
+            workspace.projectName = name;
+            if (mounted) setState(() => _lastProjectName = name);
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Saved $name on this device.')));
+                SnackBar(content: Text('Saved $name in this app. Reopen with PW → Open saved file.')));
           }
         case _RackFileAction.recall:
           final file = await _chooseSavedRack();
@@ -7397,7 +7360,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         title: const Text('Rack Files', style: TextStyle(color: kLight, fontWeight: FontWeight.w800)),
         scrollable: true,
         content: SizedBox(width: 400, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Save on this device, or share a rack file to reopen elsewhere.',
+          const Text('Save keeps a copy in this app’s Rack Files. Share exports a .pw file. On iPhone, choose Share → Save to Files to pick a folder.',
               style: TextStyle(color: Colors.white70, fontSize: 16)),
           const SizedBox(height: 12),
           for (final (value, icon, title, description) in [
@@ -8947,7 +8910,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           )),
         ),
         actions: [
-          PwFileButton(key: const ValueKey('rack-pw'), onSelected: (action) => _handleRackFile(switch (action) {
+          PwFileButton(key: const ValueKey('rack-pw'), saveLabel: 'Save in app', shareLabel: _currentProjectName == null ? null : 'Share '+_currentProjectName!, onSelected: (action) => _handleRackFile(switch (action) {
             PwFileAction.pdf => _RackFileAction.pdf,
             PwFileAction.share => _RackFileAction.share,
             PwFileAction.save => _RackFileAction.save,

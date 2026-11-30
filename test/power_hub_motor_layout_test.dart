@@ -41,10 +41,8 @@ void main() {
         builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(scale)),
-            child: child!),
-        home: const RepaintBoundary(
-            key: ValueKey('capture'),
-            child: PowerEquationsSolver(initialGoal: 'Amps')),
+            child: RepaintBoundary(key: const ValueKey('capture'), child: child!)),
+        home: const PowerEquationsSolver(initialGoal: 'Amps'),
       ));
       await t.pump(const Duration(seconds: 1));
       await t.tap(find.text('Motor'));
@@ -135,6 +133,28 @@ void main() {
       }
       await t.pump(const Duration(seconds: 1));
       expect(find.text('Inverse Time Breaker'), findsOneWidget);
+      t.state<ScrollableState>(scroll).position.jumpTo(0);
+      await t.pump(const Duration(seconds: 1));
+      await t.scrollUntilVisible(find.text('Show Work'), 100, scrollable: scroll);
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.text('Show Work'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('motor-show-work')), findsOneWidget);
+      expect(find.byTooltip('Close math').hitTestable(), findsOneWidget);
+      if (spec.$1 == const Size(390, 800)) {
+        await t.runAsync(() async {
+          final boundary = t.renderObject<RenderRepaintBoundary>(
+              find.byKey(const ValueKey('capture')));
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('build/motor_preview_qa/show_work.png')
+              .writeAsBytesSync(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+      await t.tap(find.byTooltip('Close math'));
+      await t.pump(const Duration(seconds: 1));
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     });

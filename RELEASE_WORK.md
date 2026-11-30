@@ -1,6 +1,6 @@
 # Pipe & Wire — Release Work
 
-Updated November 26, 2026.
+Updated November 29, 2026.
 
 [Pending by tool](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md)
 
@@ -8,14 +8,51 @@ This list is logistics and cross-device acceptance. It does not replace the
 pending improvements you may still choose before release. No transfer or
 publishing action is authorized just by appearing here.
 
-November 26 stopping point: review Pending once more and choose any wanted
-pre-transfer changes before scheduling the Git/Mac/iPhone handoff. iPhone checks
-are postponed to a later session. Android PW screen-close/file-reopen was
-phone-confirmed; cross-phone exchange and actual PDF printing remain separate.
+November 29 checkpoint: updated source/native resources are ready for a full Mac
+and iPhone rebuild. The older iPhone build has been tested; the new native share,
+document-opening and launcher-icon changes still need iPhone verification.
+Android → iPhone Box Layout import is confirmed. iPhone → Android sharing remains
+the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
 
 ## 1. Git → Mac → iPhone
 
-- [ ] Review the complete working tree and prepare a Git checkpoint. Include
+- [ ] **November 29 calculator appearance:** after syncing, verify the
+  Feet–Inch–Fraction frame closes around tips above the home indicator, the
+  updated measurement-first tips, Pipe/Box Fill visuals without slight clipping,
+  and wider naming-keyboard keys. The older neutral-type prompt Jeremy reported
+  is absent from current source; confirm the counted/not-counted wording and
+  conservative new-neutral default on the rebuilt phone.
+
+
+
+- [ ] **Rack file sharing follow-up (November 29):** sync/rebuild the local
+  naming and share fixes. Saved/reopened racks reuse their name on Share;
+  exported filenames no longer have a random ID suffix. Save is labeled
+  **Save in app** (private Rack Files library); Share → Save to Files chooses
+  an iPhone/iCloud folder. Native iOS exports now use separate cache folders
+  and remain available after the share sheet closes, with week-old exports
+  pruned on later sharing. This hardening is not a confirmed Yahoo fix.
+  Check Xcode compilation, then direct Yahoo sharing versus Save to Files
+  followed by attaching from Yahoo. Regular Yahoo mail already sent successfully
+  on Jeremy's phone; attachment delivery and Android reopening remain unconfirmed.
+  Follow-up: the older iPhone build also rejected the `.pw` attachment in Gmail
+  with “can't be sent as an attachment.” Treat attachment sharing as an open
+  release bug, not a Yahoo-only issue. Updated native handoff is not installed
+  on that phone yet. Sync and fully rebuild in Xcode before the next comparison;
+  hot reload cannot apply AppDelegate changes. Gmail's published blocked-extension
+  list does not list `.pw`; the exact rejection cause remains unconfirmed.
+
+- [ ] **Power Hub final device smoke check:** Home returns to the main menu;
+  submenu taps have no red flash; AC choices are equally sized. Verify input
+  swapping, Show Work and Motor guidance on the synced build. Android basic
+  calculation results and the revised three-phase layout were already reviewed.
+  November 29 short-phone follow-up: check the logo below Code with sections
+  closed/open and after returning Home, bottom tips border above the iPhone
+  home indicator, and first-opening answer/Show Work visibility. Local layout
+  changes are not installed on the older iPhone build yet.
+
+- [ ] Prepare the next checkpoint for the local neutral/Code clarification;
+  initial checkpoint 2474c4d is already pushed. Include
   required untracked source/tests/assets, native files and dependency locks;
   separate generated output/recordings. Preserve unrelated local work.
 
@@ -41,6 +78,13 @@ phone-confirmed; cross-phone exchange and actual PDF printing remain separate.
 
 ## 3. PW files, PDF and printing
 
+- [x] **Box Layout: Android → iPhone (November 29, Jeremy confirmed).** Newer
+  Android build shared a `.pw` attachment through Gmail to Yahoo on the older
+  iPhone build. Saved it to Files, then imported through Box Layout → PW →
+  Open .pw file → Open as new layout. Layout appeared successfully; phone UI
+  looked different but contents were visible. This confirms that one path,
+  not Rack/other tool transfers or the reverse iPhone sending direction.
+
 - [ ] Exchange editable .pw files Android ↔ iPhone for Pipe/Box Fill, Rack
   Builder and Box Layout. Check circuits, splices, shared neutrals and geometry.
 
@@ -49,9 +93,25 @@ phone-confirmed; cross-phone exchange and actual PDF printing remain separate.
   restore and preservation of worker/material information.
 
 
-- [ ] Finish external .pw attachment opening and test cold/warm launches.
-  In-app Open File exists; Android VIEW routing and iOS document declarations
-  are still absent from this checkout.
+- [ ] **iPhone PW document integration — full rebuild/device verification:**
+  native document declarations, a PW page badge, queued file-URL reception and
+  Flutter import routing are implemented locally. Test a newly exported file
+  from Files and email with the app closed and already running. Confirm type/
+  icon recognition, import cancellation, Box Layout and Rack opening, and the
+  existing Pipe/Box Fill and Job Board confirmations. Native Xcode compilation
+  and system behavior are not verified from Windows. Include the PNG resource,
+  Xcode project, Info.plist, AppDelegate and new Dart source/tests in the next
+  checkpoint. In-app Open .pw file remains available as a fallback.
+
+
+- [ ] Android external VIEW routing remains unimplemented. Successful Android
+  export and iPhone in-app import do not establish direct file opening there.
+
+
+- [ ] **Box Layout current iPhone appearance:** calculator fits the available
+  space with one pinned expandable tips bar; no whole-page vertical scrolling
+  or duplicate Open Layout File button. PW owns file actions. Verify after sync;
+  the current older iPhone build still has the previous scrolling layout.
 
 
 - [ ] Check actual phone PDF share sheets, preview and printing, especially
@@ -59,14 +119,39 @@ phone-confirmed; cross-phone exchange and actual PDF printing remain separate.
 
 ## 4. Website, identity and feedback
 
-- [ ] Bring the existing website/WEB destination and beta feedback route into
-  working order; verify YouTube return-to-app. Give UPLOAD a destination or hide it.
+- [ ] **Website phone acceptance:** actual draft is privately deployed at
+  https://pipeandwireapp.com with the repaired large logo. Domain is Active with
+  SSL, encrypted site password and Fail closed protection. Page/CSS/logo requests
+  require sign-in on both live addresses. Confirm the full page looks right on
+  the phone using WEB; Jeremy already confirmed the initial protected site works.
+  Working source: website/site; Desktop originals are preserved.
 
 
-- [ ] Decide whether final launcher artwork belongs in this release after the
-  logo choice; verify the chosen icon on both phones.
+- [ ] **Website / YouTube launch readiness:** email signup/delivery, app and web
+  photo/video submissions, contributor review/credit, real store links and
+  walkthrough videos are recorded in CURRENT_FINISH_LIST.md under Website /
+  YouTube. Choose what belongs in the first release; do not mark placeholders
+  complete. No Zero Trust subscription or additional billing was activated.
+
+- [ ] **Launcher icon phone acceptance:** PW circular badge has a simplified
+  silver rim and updated Android legacy/round/adaptive icons plus all 15 iOS
+  AppIcon sizes. Android resources compile successfully; PNG dimensions,
+  adaptive safe areas and opaque iOS assets checked. Source is
+  assets/branding/pw_launcher_badge_v1.png; regenerate with
+  scripts/generate_launcher_icons.ps1. Judge the home-screen icon on Android
+  and after the next iPhone rebuild. Full Android debug build and update install
+  succeeded on the connected Moto; no uninstall/data reset was used. Visual
+  acceptance is still Jeremy's check. Hot reload does not update launcher icons.
+  iPhone tile follow-up: neutral black outside the circular badge, with a very
+  thin muted silver rounded border. All 15 opaque iOS sizes regenerated and
+  verified; this refinement still needs the next Xcode build.
 
 ## 5. Invited beta → public release
+
+- [ ] Triage the November 28 whole-suite result: 816 passed, 36 failed, as
+  recorded in MAC_IPHONE_HANDOFF.md. Separate outdated UI expectations from
+  actual calculation/workflow defects; focused passing tests do not close this.
+
 
 - [ ] Review outstanding tool decisions and calculation/reference checks;
   identify actual beta blockers and record anything deliberately postponed.

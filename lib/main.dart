@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:pipe_and_wire_clean/bender_state.dart';
 import 'package:pipe_and_wire_clean/home_screen.dart';
+import 'package:flutter/foundation.dart';
+import 'pw_file_open_coordinator.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,12 +24,36 @@ void main() async {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  late final _fileOpener = PwFileOpenCoordinator(_navigator);
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fileOpener.start();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+      _fileOpener.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigator,
       title: 'Pipe and Wire Clean',
       theme: ThemeData(
         primarySwatch: Colors.blue,

@@ -294,7 +294,8 @@ class BoardTask {
 }
 
 class JobBoardScreen extends StatefulWidget {
-  const JobBoardScreen({super.key});
+  const JobBoardScreen({super.key, this.initialFileContents});
+  final String? initialFileContents;
   @override
   State<JobBoardScreen> createState() => _JobBoardScreenState();
 }
@@ -482,6 +483,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       _loadFailed = true;
     }
     if (mounted) setState(() => _loading = false);
+    if (mounted && !_loadFailed && widget.initialFileContents != null) {
+      await _openCrewSharing(
+          action: 'open', initialFileContents: widget.initialFileContents);
+    }
   }
 
   Map<String, dynamic> _boardData() => {
@@ -581,7 +586,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           'Could not persist this update. Your previous board backup is available.');
   }
 
-  Future<void> _openCrewSharing({String? action, bool? foreman}) async {
+  Future<void> _openCrewSharing(
+      {String? action, bool? foreman, String? initialFileContents}) async {
     final destination = await Navigator.push<String>(
         context,
         MaterialPageRoute<String>(
@@ -589,6 +595,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 data: _jobBoardTheme,
                 child: CrewSharingScreen(
                     initialAction: action,
+                    initialFileContents: initialFileContents,
                     initialForeman: foreman,
                     addWorkers: _addWorkers,
                     removeWorker: _removeWorker,

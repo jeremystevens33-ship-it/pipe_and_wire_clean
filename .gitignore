@@ -51,3 +51,6 @@ app.*.map.json
 
 # Gradle-generated reports and local build output
 /android/build/
+
+# Generated website upload bundles; keep editable source and assets instead.
+/website/*.zip

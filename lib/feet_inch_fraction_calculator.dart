@@ -10,10 +10,12 @@ class FeetInchFractionCalculator extends StatefulWidget {
   const FeetInchFractionCalculator({super.key});
 
   @override
-  State<FeetInchFractionCalculator> createState() => _FeetInchFractionCalculatorState();
+  State<FeetInchFractionCalculator> createState() =>
+      _FeetInchFractionCalculatorState();
 }
 
-class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator> {
+class _FeetInchFractionCalculatorState
+    extends State<FeetInchFractionCalculator> {
   final GlobalKey<_RulerPadState> _padKey = GlobalKey<_RulerPadState>();
   bool _eqFlash = false;
 
@@ -27,10 +29,14 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
   bool _hasUsedFeetMode = false;
 
   // --- State for the new calculation engine ---
-  final List<dynamic> _expression = []; // Holds numbers (as doubles) and operators (as strings)
-  String _displayString = ''; // The final string shown in the display bar - STARTS EMPTY
-  bool _isResultShown = false; // Flag to know if the display is showing a final answer
-  double? _lastResultInInches; // New: Stores the last calculation result in total inches.
+  final List<dynamic> _expression =
+      []; // Holds numbers (as doubles) and operators (as strings)
+  String _displayString =
+      ''; // The final string shown in the display bar - STARTS EMPTY
+  bool _isResultShown =
+      false; // Flag to know if the display is showing a final answer
+  double?
+      _lastResultInInches; // New: Stores the last calculation result in total inches.
   bool _isCheckmarkGreen = false; // New: Controls the checkmark color.
 
   // --- Input Handling ---
@@ -136,7 +142,7 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
     if (fractionalPart > 0) {
       try {
         final fraction =
-        Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
+            Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
         // Only show common fractions
         if ([2, 4, 8, 16].contains(fraction.denominator)) {
           fractionStr = fraction.toString();
@@ -170,19 +176,17 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
     if (fractionalPart > 0) {
       try {
         final fraction =
-        Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
+            Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
         // Only show common fractions
         if ([2, 4, 8, 16].contains(fraction.denominator)) {
           fractionStr = fraction.toString();
         } else {
           // If it's not a common fraction, fallback to decimal.
-          return '${totalInches.toStringAsFixed(4).replaceAll(
-              RegExp(r'\.?0*$'), '')}"';
+          return '${totalInches.toStringAsFixed(4).replaceAll(RegExp(r'\.?0*$'), '')}"';
         }
       } catch (e) {
         // Fallback to decimal on error.
-        return '${totalInches.toStringAsFixed(4).replaceAll(
-            RegExp(r'\.?0*$'), '')}"';
+        return '${totalInches.toStringAsFixed(4).replaceAll(RegExp(r'\.?0*$'), '')}"';
       }
     }
 
@@ -196,7 +200,6 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
 
     return '$result"';
   }
-
 
   // --- Calculation Logic ---
 
@@ -388,10 +391,12 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
                 context: context,
                 builder: (context) => AlertDialog(
                   backgroundColor: const Color(0xFF212121),
-                  insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                  insetPadding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: Color(0xFFC0C0C0), width: 1.4),
+                    side:
+                        const BorderSide(color: Color(0xFFC0C0C0), width: 1.4),
                   ),
                   title: const Text(
                     "Feet - Inch - Fraction",
@@ -406,42 +411,54 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
                       children: [
                         Text(
                           "Combine feet and inches effortlessly. The app remembers your input style.",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 16),
                         Text(
                           "How to Input:",
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18),
                         ),
                         SizedBox(height: 8),
                         Text(
                           "1. Tap 'Feet' and enter your feet value.",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 4),
                         Text(
                           "2. Tap 'Inches' and enter your inches/fraction.",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 4),
                         Text(
                           "3. Tap an operator (+, -, ×, ÷).",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 4),
                         Text(
                           "4. Repeat steps for the next value.",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 16),
                         Text(
                           "Pro Tip:",
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18),
                         ),
                         SizedBox(height: 4),
                         Text(
                           "If you only use 'Inches', the result stays in total inches. If you use 'Feet', the app automatically formats for Feet & Inches.",
-                          style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                          style: TextStyle(
+                              color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                       ],
                     ),
@@ -465,10 +482,13 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
           ),
         ],
       ),
-      body: Center(
+      body: SafeArea(
+          child: Align(
+        alignment: Alignment.topCenter,
         child: SizedBox(
           width: MediaQuery.of(context).size.width - 2,
           child: AnimatedContainer(
+            key: const ValueKey('fraction-calculator-frame'),
             duration: const Duration(milliseconds: 220),
             margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
             padding: const EdgeInsets.all(8),
@@ -486,45 +506,53 @@ class _FeetInchFractionCalculatorState extends State<FeetInchFractionCalculator>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _TopBar(
-                  activeMode: _inputMode,
-                  onModeSelected: _onInputModeSelected,
-                ),
-                const SizedBox(height: 6),
-                RulerPad(key: _padKey, onKey: _handleKeyPress),
-                const SizedBox(height: 6),
-                _OperatorBar(
-                  onKey: _handleKeyPress,
-                  onLongKey: _handleKeyLongPress,
-                  isCheckmarkGreen: _isCheckmarkGreen,
-                ),
-                const SizedBox(height: 8),
-                _BottomDisplayBar(
-                  value: _displayString,
-                  onConvertCm: _isResultShown ? () {
-                    if (_lastResultInInches != null) {
-                      final totalCm = _lastResultInInches! * 2.54;
-                      String metricStr;
-                      if (totalCm >= 100) {
-                        final meters = totalCm ~/ 100;
-                        final remainingCm = totalCm % 100;
-                        metricStr = '$meters m ${remainingCm.toStringAsFixed(1)} cm';
-                      } else {
-                        metricStr = '${totalCm.toStringAsFixed(1)} cm';
-                      }
-                      setState(() {
-                        _displayString = '${_formatOutput(_lastResultInInches!)} = $metricStr';
-                      });
-                    }
-                  } : null,
-                ),
+                Flexible(
+                    child: SingleChildScrollView(
+                        child: Column(children: [
+                  _BottomDisplayBar(
+                    value: _displayString,
+                    onConvertCm: _isResultShown
+                        ? () {
+                            if (_lastResultInInches != null) {
+                              final totalCm = _lastResultInInches! * 2.54;
+                              String metricStr;
+                              if (totalCm >= 100) {
+                                final meters = totalCm ~/ 100;
+                                final remainingCm = totalCm % 100;
+                                metricStr =
+                                    '$meters m ${remainingCm.toStringAsFixed(1)} cm';
+                              } else {
+                                metricStr = '${totalCm.toStringAsFixed(1)} cm';
+                              }
+                              setState(() {
+                                _displayString =
+                                    '${_formatOutput(_lastResultInInches!)} = $metricStr';
+                              });
+                            }
+                          }
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  _TopBar(
+                    activeMode: _inputMode,
+                    onModeSelected: _onInputModeSelected,
+                  ),
+                  const SizedBox(height: 6),
+                  RulerPad(key: _padKey, onKey: _handleKeyPress),
+                  const SizedBox(height: 6),
+                  _OperatorBar(
+                    onKey: _handleKeyPress,
+                    onLongKey: _handleKeyLongPress,
+                    isCheckmarkGreen: _isCheckmarkGreen,
+                  ),
+                ]))),
                 const SizedBox(height: 8),
                 const _InfoBar(),
               ],
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -538,9 +566,13 @@ class _InfoBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const CollapsibleTipsBar(
-    horizontalMargin: 0,
-    text: 'Press ✓ for answer. Long-press ✓ to convert to inches.',
-  );
+        horizontalMargin: 0,
+        bottomMargin: 0,
+        text:
+            '1. Choose Feet or Inches, then enter your measurement. For feet and inches, enter Feet first, switch to Inches, then enter the inches and fraction.\n\n'
+            '2. Choose an operation, enter the next measurement, then press ✓ for the answer.\n\n'
+            'Long-press ✓ after an answer to show total inches. Long-press ← to clear everything. Use the cm button beside an answer to convert to metric.',
+      );
 }
 
 class _TopBar extends StatelessWidget {
@@ -636,9 +668,7 @@ class _OperatorBar extends StatelessWidget {
     } else {
       child = Text(op,
           style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w700));
+              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700));
     }
 
     final decoration = BoxDecoration(
@@ -672,7 +702,7 @@ class _OperatorBar extends StatelessWidget {
         child: InkWell(
           onTap: () => onKey?.call(op),
           onLongPress:
-          op == '←' || op == '✓' ? () => onLongKey?.call(op) : null,
+              op == '←' || op == '✓' ? () => onLongKey?.call(op) : null,
           borderRadius: BorderRadius.circular(6),
           splashColor: const Color.fromRGBO(255, 255, 255, 0.08),
           highlightColor: const Color.fromRGBO(255, 255, 255, 0.04),
@@ -774,7 +804,11 @@ class _BottomDisplayBar extends StatelessWidget {
                   border: Border.all(color: Colors.white24),
                 ),
                 child: const Center(
-                  child: Text('cm', style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: Text('cm',
+                      style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold)),
                 ),
               ),
             ),
@@ -784,7 +818,8 @@ class _BottomDisplayBar extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(), // Smoother, natural scrolling feel
+                physics:
+                    const BouncingScrollPhysics(), // Smoother, natural scrolling feel
                 reverse: true,
                 child: Text(
                   value ?? '',

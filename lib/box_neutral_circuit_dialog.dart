@@ -46,6 +46,10 @@ Future<(Set<int>, String)?> showBoxNeutralCircuits(BuildContext context,
                             const SizedBox(height: 6),
                             const Text('Tap every circuit this neutral serves.',
                                 style: TextStyle(color: Colors.white70)),
+                            const SizedBox(height: 6),
+                            const Text(
+                                'Labels do not verify an allowed shared-neutral circuit or its derating count. Verify the actual phases and set neutral CCC separately with CC on the main dashboard.',
+                                style: TextStyle(color: Colors.white70, fontSize: 13)),
                             const SizedBox(height: 10),
                             Wrap(spacing: 6, runSpacing: 6, children: [
                               for (var n = 1; n <= 42; n++)

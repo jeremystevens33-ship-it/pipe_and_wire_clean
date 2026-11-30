@@ -1,5 +1,25 @@
 # Box Layout — interactive upgrade plan
 
+## November 29 phone fit and PW closeout
+
+- Removed the main screen's vertical page scroll and duplicate Open Layout File
+  button. The calculator scales to available space; the conduit strip retains
+  sideways scrolling. One expandable tips bar stays seated at the bottom.
+- Restored the original successful-layout legend on Jeremy's November 29 review:
+  Top row = Box edge ➜ pipe center; Bot row = Box back with the original upward
+  arrow to pipe center, plus the original Space hint. Removed the replacement
+  "Layout ready" message. Expanded tips remain bounded.
+- Box Layout can receive an external-file payload and reuses the existing import
+  preview/confirmation. PW remains the main screen's file menu.
+- iOS PW document registration, badge resource and cold/warm file handoff are
+  prepared. Receiving routes also cover Rack, Pipe/Box Fill and Job Board using
+  their existing confirmation flows. Native Xcode/device checks remain open.
+- 35 focused Flutter tests passed, including existing strut/row/file workflows,
+  small-phone/larger-text fit and external-file confirmation/cancellation.
+  Scoped Dart analysis has no errors (existing warnings/style notices remain).
+  Logs: `.dart_tool/pw_documents_box_layout_tests.log`,
+  `.dart_tool/pw_external_open_analyze.log`; preview: `build/box_fit_qa/main.png`.
+
 Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
 
 ## November 26 evening reconciliation

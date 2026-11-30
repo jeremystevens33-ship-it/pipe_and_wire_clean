@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/box_layout_file.dart';
 import 'package:pipe_and_wire_clean/box_layout_mode.dart';
 import 'package:pipe_and_wire_clean/crew_packet.dart';
+import 'package:pipe_and_wire_clean/pw_file_button.dart';
 
 Map<String, dynamic> fixture() => {
       'pipes': ['1', '2'],
@@ -129,6 +130,14 @@ void main() {
         theme: ThemeData.dark(), home: const BoxLayoutModeScreen()));
     await t.pump();
     Future<void> tap(String key) async {
+      if (key == 'box-open-layout-file') {
+        t
+            .widget<PwFileButton>(find.byKey(const ValueKey('box-layout-pw')))
+            .onSelected(PwFileAction.open);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        return;
+      }
       final control = find.byKey(ValueKey(key));
       await t.ensureVisible(control);
       await t.pump();
@@ -158,7 +167,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(shared, isNotNull);
-    expect(shared!['filename'], startsWith('box-layout-'));
+    expect(shared!['filename'], 'box-layout.pw');
     final exported = BoxLayoutFile.decode(shared!['text'] as String);
     expect(exported.layout['rows'], fixture()['rows']);
     expect(exported.layout['view']['showStruts'], false);

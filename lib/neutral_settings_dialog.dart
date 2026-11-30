@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 
+const neutralNotCountedLabel = 'Not counted for derating';
+const neutralCountedLabel = 'Counts for derating';
+const neutralNotCountedHelp =
+    'Opposite legs of a 120/240V MWBC, or all three wye phases, when the neutral carries only imbalance current.';
+const neutralCountedHelp =
+    'One hot + neutral; two phases + neutral on wye; or all three wye phases with mostly nonlinear loads.';
+const neutralCountingReminder =
+    'Shared does not automatically mean not counted. Every neutral still counts for conduit fill. Use NEC: Learn More to match the actual circuit.';
+
 class NeutralSettingsSelection {
   const NeutralSettingsSelection(this.nextCounts, this.existingCounts);
   final bool nextCounts;
@@ -44,9 +53,12 @@ class _NeutralSettingsDialogState extends State<NeutralSettingsDialog> {
                           color: Colors.white,
                           fontSize: 17,
                           fontWeight: FontWeight.bold)),
+                  const Text(
+                      'New work counts neutrals by default. Exclude one only after verifying the applicable NEC case.',
+                      style: TextStyle(color: Colors.white70, fontSize: 14)),
                   for (final option in [
-                    (false, 'Shared Neutral (MWBC)'),
-                    (true, 'Dedicated Neutral (2-Wire)')
+                    (false, neutralNotCountedLabel, neutralNotCountedHelp),
+                    (true, neutralCountedLabel, neutralCountedHelp)
                   ])
                     ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -61,8 +73,13 @@ class _NeutralSettingsDialogState extends State<NeutralSettingsDialog> {
                         title: Text(option.$2,
                             style: const TextStyle(
                                 color: Colors.white, fontSize: 16)),
+                        subtitle: Text(option.$3,
+                            style: const TextStyle(color: Colors.white70, fontSize: 13)),
                         onTap: () => setState(() => _nextCounts = option.$1)),
                   const Text('This choice does not change existing neutrals.',
+                      style: TextStyle(color: Colors.white70, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  const Text(neutralCountingReminder,
                       style: TextStyle(color: Colors.white70, fontSize: 14)),
                   const Divider(color: Colors.white38, height: 24),
                   const Text('Existing neutrals · active pipe',

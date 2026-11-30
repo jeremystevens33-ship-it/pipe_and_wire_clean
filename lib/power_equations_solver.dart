@@ -8,6 +8,8 @@ import 'job_board_info_bar.dart';
 import 'code_sections/motor_calculations_code_screen.dart';
 import 'ohms_workbench.dart';
 import 'power_console_panel.dart';
+import 'main_menu_screen.dart';
+import 'power_work_sheet.dart';
 
 void main() {
   runApp(
@@ -301,36 +303,41 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
       }
     } else {
       // 2. Resolve Bottom Goal (AC Circuit Puzzle)
-      if (_selectedBottomGoal == "Z") {
-        res = PowerFormulas.solveImpedance(_resistance, _reactance);
-        return {
-          "value": "${res.toStringAsFixed(2)} Ω",
-          "label": "IMPEDANCE (Z)"
-        };
-      } else if (_selectedBottomGoal == "X") {
-        res = PowerFormulas.solveInductiveReactance(_frequency, _inductance);
-        return {
-          "value": "${res.toStringAsFixed(2)} Ω",
-          "label": "INDUCTIVE REACTANCE (XL)"
-        };
-      } else if (_selectedBottomGoal == "L") {
-        res = PowerFormulas.solveInductance(_reactance, _frequency);
-        return {
-          "value": "${res.toStringAsFixed(4)} H",
-          "label": "INDUCTANCE (L)"
-        };
-      } else if (_selectedBottomGoal == "C") {
-        res = PowerFormulas.solveCapacitance(_frequency, _reactance);
-        return {
-          "value": "${(res * 1000000).toStringAsFixed(1)} µF",
-          "label": "CAPACITANCE (C)"
-        };
-      } else if (_selectedBottomGoal == "f") {
-        res = PowerFormulas.solveResonantFrequency(_reactance, _inductance);
-        return {
-          "value": "${res.toStringAsFixed(1)} Hz",
-          "label": "RESONANT FREQUENCY"
-        };
+      try {
+        if (_selectedBottomGoal == "Z") {
+          res = PowerFormulas.solveImpedance(_resistance, _reactance);
+          return {
+            "value": "${res.toStringAsFixed(2)} Ω",
+            "label": "IMPEDANCE (Z)"
+          };
+        } else if (_selectedBottomGoal == "X") {
+          res = PowerFormulas.solveInductiveReactance(_frequency, _inductance);
+          return {
+            "value": "${res.toStringAsFixed(2)} Ω",
+            "label": "INDUCTIVE REACTANCE (XL)"
+          };
+        } else if (_selectedBottomGoal == "L") {
+          res = PowerFormulas.solveInductance(_reactance, _frequency);
+          return {
+            "value": "${res.toStringAsFixed(4)} H",
+            "label": "INDUCTANCE (L)"
+          };
+        } else if (_selectedBottomGoal == "C") {
+          res = PowerFormulas.solveCapacitance(_frequency, _reactance);
+          return {
+            "value": "${(res * 1000000).toStringAsFixed(1)} µF",
+            "label": "CAPACITANCE (C)"
+          };
+        } else if (_selectedBottomGoal == "f") {
+          res = PowerFormulas.solveFrequencyFromInductiveReactance(
+              _reactance, _inductance);
+          return {
+            "value": "${res.toStringAsFixed(1)} Hz",
+            "label": "FREQUENCY FROM XL / L"
+          };
+        }
+      } on ArgumentError catch (error) {
+        return {'label': 'CHECK AC INPUTS', 'error': '${error.message}'};
       }
     }
 
@@ -352,7 +359,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
         leading: IconButton(
           icon: const Icon(Icons.home, color: Colors.white),
           onPressed: () {
-            Navigator.of(context).popUntil((route) => route.isFirst);
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (_) => const MainMenuScreen()),
+              (route) => false,
+            );
           },
         ),
         title: FittedBox(
@@ -366,52 +376,60 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
           _buildNecButton(),
         ],
       ),
-      body: Column(
-        children: [
-          _buildGoalSelector(),
-          Expanded(
-            child: IndexedStack(
-                index: _isTopActive && _selectedGoal == "Ohm's Law" ? 0 : 1,
-                children: [
-                  OhmsWorkbench(onTipsChanged: (tips) {
-                    if (mounted && tips != _ohmsTips)
-                      setState(() => _ohmsTips = tips);
-                  }),
-                  _isTopActive && _selectedGoal == "Ohm's Law"
-                      ? const SizedBox.shrink()
-                      : _isTopActive && _selectedGoal == 'Motor'
-                          ? _buildMotorWorkbench()
-                          : SingleChildScrollView(
-                              key: const ValueKey('power-workbench-scroll'),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Column(children: [
-                                if (_unavailableGoal == null)
-                                  _isTopActive
-                                      ? _buildPuzzleGrid()
-                                      : _buildBottomPuzzleGrid(),
-                                _buildResultsArea(),
-                              ])),
-                ]),
-          ),
-          ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .30),
-              child: SingleChildScrollView(
-                  child: AnimatedBuilder(
-                animation: _tipsIntroController,
-                builder: (context, _) => JobBoardInfoBar(
-                    text: _tips,
-                    horizontalMargin: 0,
-                    borderColor: Color.lerp(
-                        kSilver,
-                        const Color(0xFFE57373),
-                        (1 -
-                                math.cos(
-                                    _tipsIntroController.value * 4 * math.pi)) /
-                            2)!),
-              ))),
-        ],
-      ),
+      body: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Column(
+            children: [
+              _buildGoalSelector(),
+              Expanded(
+                child: IndexedStack(
+                    index: _isTopActive && _selectedGoal == "Ohm's Law" ? 0 : 1,
+                    children: [
+                      OhmsWorkbench(onTipsChanged: (tips) {
+                        if (mounted && tips != _ohmsTips)
+                          setState(() => _ohmsTips = tips);
+                      }),
+                      _isTopActive && _selectedGoal == "Ohm's Law"
+                          ? const SizedBox.shrink()
+                          : _isTopActive && _selectedGoal == 'Motor'
+                              ? _buildMotorWorkbench()
+                              : !_isTopActive
+                                  ? _buildAcWorkbench()
+                                  : SingleChildScrollView(
+                                      key: const ValueKey(
+                                          'power-workbench-scroll'),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 16),
+                                      child: Column(children: [
+                                        if (_unavailableGoal == null)
+                                          _isTopActive
+                                              ? _buildPuzzleGrid()
+                                              : _buildBottomPuzzleGrid(),
+                                        _buildResultsArea(),
+                                      ])),
+                    ]),
+              ),
+              ConstrainedBox(
+                  constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * .30),
+                  child: SingleChildScrollView(
+                      child: AnimatedBuilder(
+                    animation: _tipsIntroController,
+                    builder: (context, _) => JobBoardInfoBar(
+                        text: _tips,
+                        horizontalMargin: 0,
+                        borderColor: Color.lerp(
+                            kSilver,
+                            const Color(0xFFE57373),
+                            (1 -
+                                    math.cos(_tipsIntroController.value *
+                                        4 *
+                                        math.pi)) /
+                                2)!),
+                  ))),
+            ],
+          )),
     );
   }
 
@@ -426,37 +444,16 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                     child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: Tooltip(
-                      message: goal == 'AC Lab'
-                          ? 'Open AC Lab; tap again for more lab tools'
-                          : 'Open $goal',
+                      message: goal == 'AC Lab' ? 'Open AC Lab' : 'Open $goal',
                       child: _StyledButton(
                           label: goal,
                           height: 54,
-                          trailingIcon:
-                              goal == 'AC Lab' ? Icons.chevron_right : null,
                           isActive: goal == 'AC Lab'
                               ? !_isTopActive
                               : _isTopActive && _selectedGoal == goal,
                           onPressed: () {
                             if (goal == 'AC Lab') {
-                              if (!_isTopActive &&
-                                  _goalPageController.hasClients) {
-                                final page =
-                                    (_goalPageController.page ?? 0).round();
-                                _goalPageController.animateToPage(
-                                    (page + 1) % 2,
-                                    duration: const Duration(milliseconds: 250),
-                                    curve: Curves.easeOut);
-                              } else {
-                                setState(() => _isTopActive = false);
-                                WidgetsBinding.instance
-                                    .addPostFrameCallback((_) {
-                                  if (mounted && _goalPageController.hasClients)
-                                    _goalPageController.jumpToPage(_bottomGoals
-                                            .indexOf(_selectedBottomGoal) ~/
-                                        4);
-                                });
-                              }
+                              setState(() => _isTopActive = false);
                             } else {
                               setState(() {
                                 _isTopActive = true;
@@ -466,13 +463,6 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                           })),
                 )),
             ])),
-        if (!_isTopActive)
-          SizedBox(
-              height: 76,
-              child: PageView(controller: _goalPageController, children: [
-                _buildGoalPage(_bottomGoals.sublist(0, 4), false),
-                _buildGoalPage(_bottomGoals.sublist(4), false)
-              ])),
       ]);
 
   void _switchHub() {
@@ -502,11 +492,13 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
       sync(_pfScroll, (_pf * 10).round() - 1);
       sync(_effScroll, ((_efficiency * 100 - 50) / 5).round());
       sync(_resScroll, (_resistance / 2).round() - 1);
-      sync(_freqScroll, [50, 60, 400].indexOf(_frequency.toInt()));
+      sync(_freqScroll, _frequencyChoices.indexOf(_frequency));
     });
   }
 
   // These are common load-voltage presets, not a list of every possible supply.
+  List<double> get _frequencyChoices =>
+      ({50.0, 60.0, 400.0, _frequency}.toList()..sort());
   bool get _motorActive => _isTopActive && _selectedGoal == 'Motor';
   List<double> get _hpChoices => [
         .5,
@@ -599,7 +591,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
       return 'This calculation is coming soon. Your inputs are kept. Choose another button, or swipe to the end for ${_isTopActive ? 'AC Lab' : 'Power'}.';
     }
     if (!_isTopActive) {
-      return 'AC Lab: explore one relationship at a time. Turn a dial or tap an input. More lab tools are coming soon; swipe to the end and choose Power to return.';
+      return '1. Choose one of the five named tools. 2. Turn a dial or tap an input to enter its value. The result updates immediately from those two inputs. 3. Tap Show Work for the formula, units and your numbers. Use the top tabs to return to Ohm’s Law or Motor.';
     }
     if (_selectedGoal == 'Motor') {
       if (_hp <= 1) {
@@ -760,7 +752,17 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
         "• Swipe to the end for AC Lab; its Power button brings you back.\n"
         "• Hide or show the short tips at the bottom.";
 
-    if (_isTopActive && _selectedGoal == "Ohm's Law") {
+    if (!_isTopActive) {
+      title = 'AC Lab Guide';
+      content =
+          'Choose what to find from the five named tools. Each uses two known values and updates the answer immediately. Turn a frequency dial or tap an input for exact entry. Show Work explains the formula and units.\n\n'
+          'Z — impedance from resistance and net reactance, in ohms.\n'
+          'XL — inductive reactance from frequency and inductance.\n'
+          'L — inductance in henries from XL and frequency.\n'
+          'C — capacitance in microfarads from XC and frequency.\n'
+          'f — frequency in hertz from XL and L; not LC resonance.\n\n'
+          'These tools use ideal sinusoidal AC relationships. Use the top tabs to return to Ohm’s Law or Motor.';
+    } else if (_isTopActive && _selectedGoal == "Ohm's Law") {
       title = "Ohm's Law & AC Power";
       content =
           'CHOOSE THE LOAD\nChoose DC, AC single-phase or balanced AC three-phase. The bottom tips change with your mode, highlighted answer and Wye/Delta choice.\n\n'
@@ -776,7 +778,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
           'WYE / DELTA LOAD CONNECTION\nFor three-phase impedance, choose the actual load connection. Wye: Z = V ÷ (√3 × I). Delta: Z = √3 × V ÷ I. This choice changes per-phase impedance, not the total-power formula.\n\n'
           'The Wye/Delta buttons describe the LOAD connection, not the supply transformer. This calculator does not lay out a high-leg panel or analyze mixed/unbalanced loads and neutral current.\n\n'
           'PF = watts ÷ VA. Use the equipment value; unity PF is not an assumption for every AC load. This screen covers sinusoidal AC magnitudes and balanced three-phase loads, not unbalanced or harmonic analysis.\n\n'
-          'Show Work displays formulas and your numbers. Motor table FLC, overload, wire and breaker checks remain in Motor. HP retains efficiency. The top row opens the combined workbench, Motor and AC Lab. Tap AC Lab again or swipe its tools to see the next set. Earlier individual Power formulas are retained in the source for future use.';
+          'Show Work displays formulas and your numbers. Motor table FLC, overload, wire and breaker checks remain in Motor. HP retains efficiency. The top row opens the combined workbench, Motor and AC Lab. AC Lab lists all five supported tools by name. Earlier individual Power formulas are retained in the source for future use.';
     } else if (_isTopActive && _selectedGoal == "Motor") {
       title = "NEC Motor Math Guide";
       content =
@@ -933,34 +935,12 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
       work =
           '${error.message}\nChoose a supported motor-table combination to see the math.';
     }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF212121),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => SafeArea(
-          child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .75,
-        child: Column(children: [
-          ListTile(
-              title: const Text('Motor • Show Work',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold)),
-              trailing: IconButton(
-                  tooltip: 'Close math',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: Colors.white))),
-          Expanded(
-              child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: Text(work,
-                      key: const ValueKey('motor-show-work'),
-                      style: const TextStyle(
-                          color: Colors.white, fontSize: 17, height: 1.5)))),
-        ]),
-      )),
-    );
+    showPowerWorkSheet(context,
+        title: 'Motor • Show Work',
+        body: Text(work,
+            key: const ValueKey('motor-show-work'),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 17, height: 1.5)));
   }
 
   Widget _buildMotorWorkbench() =>
@@ -1295,6 +1275,200 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
         }));
   }
 
+  static const _acTools = {
+    'Z': 'Impedance · Z',
+    'X': 'Inductive reactance · XL',
+    'L': 'Inductance · L',
+    'C': 'Capacitance · C',
+    'f': 'Frequency · f',
+  };
+
+  String get _acDescription => switch (_selectedBottomGoal) {
+        'Z' =>
+          'Find total opposition to AC from resistance R and net reactance X. Enter both in ohms.',
+        'X' =>
+          'Find an inductor’s reactance XL from frequency in hertz and inductance in henries.',
+        'L' =>
+          'Find inductance L from inductive reactance XL in ohms and frequency in hertz.',
+        'C' =>
+          'Find capacitance C from capacitive reactance XC in ohms and frequency in hertz. The answer is shown in microfarads (µF).',
+        _ =>
+          'Find frequency f from inductive reactance XL in ohms and inductance L in henries. This is not an LC resonance calculation.',
+      };
+
+  String get _acFormula => switch (_selectedBottomGoal) {
+        'Z' => 'Z = √(R² + X²)',
+        'X' => 'XL = 2π × f × L',
+        'L' => 'L = XL ÷ (2π × f)',
+        'C' => 'C = 1 ÷ (2π × f × XC)',
+        _ => 'f = XL ÷ (2π × L)',
+      };
+
+  void _showAcWork() {
+    String n(double v) => v.toString();
+    final substitution = switch (_selectedBottomGoal) {
+      'Z' => '√(${n(_resistance)}² + ${n(_reactance)}²)',
+      'X' => '2π × ${n(_frequency)} × ${n(_inductance)}',
+      'L' => '${n(_reactance)} ÷ (2π × ${n(_frequency)})',
+      'C' =>
+        '1 ÷ (2π × ${n(_frequency)} × ${n(_reactance)}) farads\nMultiply farads by 1,000,000 to obtain µF.',
+      _ => '${n(_reactance)} ÷ (2π × ${n(_inductance)})',
+    };
+    final answer = _solve();
+    showPowerWorkSheet(context,
+        title: '${_acTools[_selectedBottomGoal]} • Show Work',
+        body: Text(
+            'WHAT THIS FINDS\n$_acDescription\n\nFORMULA\n$_acFormula\n\nYOUR VALUES\n$substitution\n\nANSWER\n${answer['error'] ?? answer['value']}\n\nπ ≈ 3.141593. These tools use ideal sinusoidal AC relationships. They do not calculate NEC conductor or breaker sizes.',
+            key: const ValueKey('ac-show-work'),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 16, height: 1.5)));
+  }
+
+  Widget _buildAcWorkbench() => LayoutBuilder(
+      builder: (context, viewport) => Column(children: [
+            Expanded(
+                child: SingleChildScrollView(
+              key: const ValueKey('ac-workbench-scroll'),
+              padding: const EdgeInsets.all(8),
+              child: PowerConsolePanel(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(children: [
+                    const Text('Choose what to find',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17)),
+                    const SizedBox(height: 8),
+                    LayoutBuilder(
+                        builder: (context, c) =>
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              for (final tool in _acTools.entries)
+                                SizedBox(
+                                    width: (c.maxWidth - 8) / 2,
+                                    height: 56,
+                                    child: OutlinedButton(
+                                        key: ValueKey('ac-tool-${tool.key}'),
+                                        style: powerConsoleButtonStyle(context,
+                                            selected: _selectedBottomGoal ==
+                                                tool.key),
+                                        onPressed: () => setState(() =>
+                                            _selectedBottomGoal = tool.key),
+                                        child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(tool.value,
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                textAlign: TextAlign.center)))),
+                            ])),
+                    const SizedBox(height: 14),
+                    Text(_acDescription,
+                        style: const TextStyle(
+                            color: Colors.white70, height: 1.4)),
+                    const SizedBox(height: 10),
+                    Text(_acFormula,
+                        style: const TextStyle(
+                            color: Colors.greenAccent,
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 14),
+                    _buildAcInputs(),
+                    const SizedBox(height: 8),
+                    const Text('Turn a dial or tap a value to edit.',
+                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ])),
+            )),
+            _acFooter(viewport.maxHeight < 280),
+          ]));
+
+  Widget _acFooter(bool compact) {
+    final answer = _solve();
+    final result = Container(
+        key: const ValueKey('ac-result'),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+            color: const Color(0xFF19191D),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: kSilver, width: 1.4)),
+        child: Row(children: [
+          Expanded(
+              child: Text(answer['label']!,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold))),
+          const SizedBox(width: 8),
+          Flexible(
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(answer['error'] ?? answer['value']!,
+                      style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold)))),
+        ]));
+    final button = OutlinedButton(
+        style: powerConsoleButtonStyle(context),
+        onPressed: answer['error'] == null ? _showAcWork : null,
+        child: const Text('Show Work'));
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
+        child: compact
+            ? Row(children: [
+                Expanded(child: result),
+                const SizedBox(width: 10),
+                button
+              ])
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [result, const SizedBox(height: 4), button]));
+  }
+
+  Widget _buildAcInputs() => LayoutBuilder(builder: (context, c) {
+        final size = math.min(110.0, (c.maxWidth - 20) / 2);
+        Widget input(String label, double value, String unit, String field) =>
+            SizedBox(
+                width: (c.maxWidth - 12) / 2,
+                child: Column(children: [
+                  _buildUnitBubble(label, '${value.toString()} $unit',
+                      Icons.edit_outlined, false,
+                      sizeOverride: size,
+                      onTap: () => _showInputOverlay(field)),
+                ]));
+        return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: [
+              if (_selectedBottomGoal == 'Z')
+                input('Resistance · R', _resistance, 'Ω', 'Resistance'),
+              if (['X', 'L', 'C'].contains(_selectedBottomGoal))
+                SizedBox(
+                    width: (c.maxWidth - 12) / 2,
+                    child: _buildUnitBubble('Frequency · Hz',
+                        _frequency.toString(), Icons.speed, false,
+                        sizeOverride: size,
+                        scrollItems:
+                            _frequencyChoices.map((v) => v.toString()).toList(),
+                        controller: _freqScroll,
+                        onTap: () => _showInputOverlay('Frequency'),
+                        onChanged: (i) =>
+                            setState(() => _frequency = _frequencyChoices[i]))),
+              if (['Z', 'L', 'C', 'f'].contains(_selectedBottomGoal))
+                input(
+                    _selectedBottomGoal == 'Z'
+                        ? 'Reactance · X'
+                        : _selectedBottomGoal == 'C'
+                            ? 'Capacitive · XC'
+                            : 'Inductive · XL',
+                    _reactance,
+                    'Ω',
+                    'Reactance'),
+              if (['X', 'f'].contains(_selectedBottomGoal))
+                input('Inductance · L', _inductance, 'H', 'Inductance'),
+            ]);
+      });
+
   Widget _buildBottomPuzzleGrid() {
     if (!_supportedBottomGoals.contains(_selectedBottomGoal)) {
       return const SizedBox.shrink();
@@ -1361,8 +1535,8 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
               Positioned(
                 right: 40,
                 bottom: 10,
-                child: _buildUnitBubble(
-                    "Reactance", "$_reactanceΩ", Icons.waves, true,
+                child: _buildUnitBubble(isC ? "XC (Ω)" : "XL (Ω)",
+                    "$_reactanceΩ", Icons.waves, true,
                     isOffshoot: true,
                     scrollItems: reactList,
                     onChanged: (i) =>
@@ -1374,7 +1548,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
               left: 30,
               top: 10,
               child: _buildUnitBubble(
-                  "Reactance", "$_reactanceΩ", Icons.waves, true,
+                  "XL (Ω)", "$_reactanceΩ", Icons.waves, true,
                   isOffshoot: true,
                   scrollItems: reactList,
                   onChanged: (i) => setState(() => _reactance = (i + 1) * 5.0)),
@@ -1585,6 +1759,8 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
       'Amps' => _amps,
       'Reactance' => _reactance,
       'Inductance' => _inductance,
+      'Resistance' => _resistance,
+      'Frequency' => _frequency,
       _ => null,
     };
     if (initial == null) return;
@@ -1607,6 +1783,8 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                 if (label == 'Amps') _amps = value;
                 if (label == 'Reactance') _reactance = value;
                 if (label == 'Inductance') _inductance = value;
+                if (label == 'Resistance') _resistance = value;
+                if (label == 'Frequency') _frequency = value;
               });
               Navigator.pop(context);
             }));

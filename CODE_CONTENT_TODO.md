@@ -2,6 +2,36 @@
 
 Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
 
+## November 28 — shared-neutral / MWBC clarity
+
+- [x] User selected the conservative approach: new/reset calculator work counts
+  neutrals automatically; remove the first-neutral choice popup. Keep CC as an
+  explicit override for a verified exclusion, preserving stored classifications.
+  Nine hots + nine counted neutrals versus nine hots + three counted neutrals
+  remains 50% in either case (18 versus 12 CCC), with less physical fill in the
+  shared arrangement. Twenty-seven focused Code/settings/file tests passed.
+- [x] Added a five-case neutral CCC table and separated MWBC eligibility from
+  derating classification. Two-phase wye neutrals count; full three-phase wye
+  mostly nonlinear load neutrals count. Imbalance-only exclusions remain scoped.
+- [x] Added same-origin/phase/grouping, simultaneous-disconnect and device-neutral
+  continuity explanations, plus actual-wire versus CCC examples and CC workflow.
+- [x] Replaced misleading shared=false/dedicated=true UI wording with explicit
+  Not counted / Counts for derating in Pipe/Box Fill and Feeder. Stored flags,
+  conductor inventory and calculation formulas were not automatically changed.
+- [x] Thirteen neutral/settings/label/navigation/compact-chart tests passed;
+  scoped analysis of the four new/edited guidance modules found no issues.
+- [ ] Phone acceptance and next Mac sync remain separate. These changes are
+  after the pushed November 28 checkpoint 2474c4d.
+- [ ] Original Code illustrations are a future consideration, not this pass.
+
+Published 2023 explanations consulted (not proposed future Code language):
+https://www.mikeholt.com/newsletters.php?action=display&letterID=2881
+https://www.mikeholt.com/newsletters.php?action=display&letterID=2918
+https://www.mikeholt.com/newsletters.php?action=display&letterID=3000
+
+Primary references: 200.4; 210.4(A)–(D); 240.15(B); 300.3(B); 300.13(B);
+310.15(E)(1)–(3), (F), Table 310.15(C)(1). Manual Code/library review still open.
+
 ## November 26 evening reconciliation
 
 - [x] The first-release content sweep and shared dwelling/service topics are

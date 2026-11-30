@@ -28,6 +28,7 @@ void main() {
         isNot(first));
     await t.tap(face);
     await t.pump();
+    await t.ensureVisible(find.byKey(const ValueKey('ohms-face-ohms')));
     await t.tap(find.byKey(const ValueKey('ohms-face-ohms')));
     await t.pump();
     expect(find.text('1200 W'), findsOneWidget);
@@ -43,6 +44,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(find.text('2880 W'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('ohms-face-amps')));
     await t.tap(find.byKey(const ValueKey('ohms-face-amps')));
     await t.pump();
     expect(find.byKey(const ValueKey('ohms-wheel-volts')), findsNothing);
@@ -79,11 +81,28 @@ void main() {
         home: const PowerEquationsSolver()));
     await t.pump();
     expect(find.byKey(const ValueKey('ohms-solve-circle')), findsOneWidget);
+    final center = t.getCenter(find.byKey(const ValueKey('ohms-solve-circle')));
+    final top = t.getCenter(find.byKey(const ValueKey('ohms-solve-volts')));
+    final left = t.getCenter(find.byKey(const ValueKey('ohms-solve-amps')));
+    final right = t.getCenter(find.byKey(const ValueKey('ohms-solve-watts')));
+    final bottom = t.getCenter(find.byKey(const ValueKey('ohms-solve-ohms')));
+    expect(top.dy, lessThan(center.dy));
+    expect(top.dx, closeTo(center.dx, 1));
+    expect(left.dx, lessThan(center.dx));
+    expect(left.dy, closeTo(center.dy, 1));
+    expect(right.dx, greaterThan(center.dx));
+    expect(right.dy, closeTo(center.dy, 1));
+    expect(bottom.dy, greaterThan(center.dy));
+    expect(bottom.dx, closeTo(center.dx, 1));
     expect(t.getBottomLeft(find.byKey(const ValueKey('ohms-result'))).dy,
         lessThanOrEqualTo(t.getTopLeft(find.byType(JobBoardInfoBar)).dy));
     await t.pump();
     expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,
         contains('DC: enter two known'));
+    expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,
+        startsWith('1. Choose the answer'));
+    expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,
+        contains('Tap TWO other circles'));
     await t.tap(find.byKey(const ValueKey('ohms-mode-acSingle')));
     await t.pump();
     await t.pump();
@@ -94,14 +113,21 @@ void main() {
     await t.pump();
     expect(find.text('Load phase'), findsOneWidget);
     expect(find.text('Line-to-line volts'), findsOneWidget);
-    expect(find.text('Load connection—for impedance'), findsOneWidget);
+    expect(find.text('Load connection—for impedance'), findsNothing);
     expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,
         contains('Wye is the load connection'));
+    await t.ensureVisible(find.byKey(const ValueKey('ohms-load-connection')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('ohms-load-connection')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Delta load'));
     await t.pump();
     await t.pump();
     expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,
         contains('Delta is the load connection'));
+    await t.ensureVisible(find.byKey(const ValueKey('ohms-mode-acSingle')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('ohms-mode-acSingle')));
     await t.pump();
     await t.pump();
@@ -185,8 +211,14 @@ void main() {
       await t.pump();
       await t.pump(const Duration(seconds: 1));
       expect(find.text('2882 W'), findsOneWidget);
-      await t.ensureVisible(find.text('Delta load'));
+      expect(find.text('Show Work').hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('ohms-result')).hitTestable(),
+          findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('ohms-load-connection')));
       await t.pump();
+      await t.tap(find.byKey(const ValueKey('ohms-load-connection')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
       await t.tap(find.text('Delta load'));
       await t.pump();
       expect(find.text('2882 W'), findsOneWidget);
@@ -211,9 +243,18 @@ void main() {
       await t.pump();
       await t.tap(find.text('Show Work'));
       await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text("Ohm's Law • Show Work"), findsOneWidget);
+      expect(find.text('1. Known inputs'), findsOneWidget);
+      expect(find.text('2. Formulas and your values'), findsOneWidget);
+      expect(find.textContaining('k ='), findsNothing);
       expect(find.textContaining('I = P'), findsNothing);
       expect(find.textContaining('V = P ÷'), findsOneWidget);
       expect(t.takeException(), isNull);
+      await t.tap(find.byTooltip('Close math'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Hide Work'), findsNothing);
       if (spec.$2 == 1) {
         await t.ensureVisible(find.byKey(const ValueKey('ohms-mode-acThree')));
         await t.pump();

@@ -1,6 +1,6 @@
 # Pipe & Wire — Pending
 
-Updated November 26, 2026. Organized like the main menu.
+Updated November 29, 2026. Organized like the main menu, plus Website / YouTube.
 
 [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md)
 
@@ -9,9 +9,9 @@ Only unfinished checks, improvements and undecided ideas belong here.
 it is not automatically required for the first release. Completed work and
 Git/Mac/file-transfer logistics live in the two separate lists above.
 
-**Next item you specifically wanted to revisit:** Feet - Inch - Fraction's
-display above the keypad, under Calculators below. Closing Box View does not
-close this or the other pending decisions.
+November 29: Jeremy accepted the Feet - Inch - Fraction display-above-keypad
+arrangement and chose to keep Triangle and Load Calculator layouts unchanged.
+Remaining checks and optional decisions are listed below.
 
 ## Pipe
 
@@ -71,9 +71,8 @@ Details when needed: [Rack/bender record](RACK_BUILDER_TODO.md),
 
 ### Triangle + Shrink / Feet - Inch - Fraction
 
-- [ ] **Consider next:** try the display ABOVE the keypad on Feet - Inch - Fraction
-  first. Review the result before deciding whether to apply it to Triangle or
-  other small calculators. Keep arithmetic and key behavior unchanged.
+No pending layout change. Feet - Inch - Fraction's revised arrangement was
+accepted November 29; Triangle keeps its existing layout.
 
 ### Box Layout
 
@@ -124,13 +123,10 @@ Details when needed: [Box Layout](BOX_LAYOUT_PLAN.md),
 
 ### Power Hub Solver
 
-- [ ] **Check:** supported calculations and invalid-input behavior, AC Lab labels
-  and units. Resolve the frequency tool's intended operation versus its X/(2πL)
-  formula; keep unverified choices unavailable.
-
-
-- [ ] **Check:** phone navigation/input swapping, Show Work and motor guidance.
-  The main workbench UI is already implemented.
+Current feature/polish pass closed November 29. Basic results, Motor Show Work
+and the revised three-phase view were reviewed on Android. The final Home/menu
+and equal-button fixes are implemented and tested; current-device confirmation
+remains in [Release Work](RELEASE_WORK.md).
 
 
 - [ ] **Consider later:** broader AC Lab tools and shared formula-engine refactoring.
@@ -158,18 +154,75 @@ Two-phone exchange and native file opening are in Release Work.
 
 ## Code
 
-- [ ] **Check:** phone readability/navigation of revised pages, especially the
+**Closed for now:** Jeremy accepted the November 28 shared-neutral/Code pass.
+New/reset Pipe/Box Fill and Feeder work counts neutrals without a popup; verified
+CC exclusions and saved choices remain. No further Code feature work today.
+These local changes are after checkpoint 2474c4d and still need the next Mac sync.
+
+
+- [ ] **Later verification:** phone readability/navigation of revised pages, especially the
   shared dwelling/service topics. Content edits are already implemented.
 
 
-- [ ] **Check:** the remaining recorded direct 2023 source rechecks and Table C.9
+- [ ] **Later verification:** the remaining recorded direct 2023 source rechecks and Table C.9
   comparison. Use [Code review details](CODE_CONTENT_TODO.md) for exact references;
   do not repeat the whole content rewrite.
 
+## Website / YouTube
+
+The actual website is deployed privately at pipeandwireapp.com. The large logo
+is fixed; WEB and YouTube destinations are connected. Remaining work follows.
+
+### Email updates
+
+- [ ] **Build:** connect Notify me to a real signup destination. Store subscriber
+  emails, show success/failure clearly, and optionally notify Jeremy of new signups.
+  Get updates currently scrolls to the form; the form does not save/send emails.
+
+
+- [ ] **Build:** choose how launch/version emails are sent, including signup
+  confirmation and unsubscribe. Collecting signups and sending announcements
+  are separate pieces; neither is implemented yet.
+
+### Photos, videos and featured work
+
+- [ ] **Build:** connect the app's UPLOAD button and a website submission page
+  to the same private photo/video intake. Include contact/credit name, a short
+  description and permission to feature/edit the submission on YouTube/website.
+  Decide storage, file-size limits and the inbox Jeremy will review.
+
+
+- [ ] **Build:** review submissions before featuring them. Jeremy chooses clips,
+  adds commentary and credits the contributor; uploads do not publish directly
+  to the YouTube channel. First-release scope versus later update is undecided.
+
+### Store links and wording
+
+- [ ] **Release link:** replace Google Play and App Store placeholders with the
+  real listing URLs once available, and check both on phones. They currently
+  point to # and do not download the app.
+
+
+- [ ] **Review:** polish website/app wording for launch. Match descriptions to
+  actual available tools and clearly label unfinished signup/store/upload actions.
+
+### YouTube content
+
+- [ ] **Create:** short app walkthroughs: start with saving/sharing PW files,
+  Rack Builder, Box Layout and the main calculator workflows.
+
+
+- [ ] **Create:** real jobsite demonstrations and selected user-work videos with
+  commentary and contributor credit. Decide recording/editing and publishing flow.
+
+These items are recorded scope, not automatic requirements before the next
+iPhone checkpoint. Publishing/distribution verification stays in Release Work.
+
 ## Miscellaneous — decisions, not release blockers
 
-- [ ] **Consider:** choose/refine the PW logo and check its small-size readability.
-  Launcher asset integration, if selected for this release, is in Release Work.
+- [ ] **Review:** PW phone-icon candidate has been refined and integrated locally
+  November 29. Check its small home-screen appearance before accepting final
+  artwork; native installation/iPhone verification is in Release Work.
 
 
 - [ ] **Consider:** review one recording and plan short narrated tool videos;
@@ -178,6 +231,11 @@ Two-phone exchange and native file opening are in Release Work.
 
 - [ ] **Consider later:** Box Layout tips-renderer consolidation, desktop/web
   versions and the larger Lighting/Underground/Material ideas in [Future](FUTURE.md).
+
+
+- [ ] **Consider later:** original Code illustrations/charts for pull-box sizing,
+  service/feeder bonding and box-fill examples. The current Code pass is closed;
+  do not copy the Code Check book's artwork.
 
 ## How to use this list
 

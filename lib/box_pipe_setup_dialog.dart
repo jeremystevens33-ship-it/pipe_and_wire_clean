@@ -211,6 +211,9 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                                 style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold))),
+                        const Text(
+                            'Circuit pairing records labels only. Shared neutrals can still count for derating; review each neutral with CC on the main dashboard.',
+                            style: TextStyle(color: Colors.white70, fontSize: 13)),
                         for (final n in neutrals)
                           Align(
                               alignment: Alignment.centerLeft,

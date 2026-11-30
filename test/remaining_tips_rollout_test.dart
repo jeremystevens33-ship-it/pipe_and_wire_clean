@@ -65,11 +65,11 @@ void main() {
       expect(bar, findsOneWidget);
       final closedHeight = tester.getSize(bar).height;
       expect(find.text('Hide tips'), findsNothing);
-      await tester.tap(find.text('Show tips'));
+      await tester.tap(find.descendant(of: bar, matching: find.byType(InkWell)).first);
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Hide tips'), findsOneWidget);
+      expect(find.byTooltip('Hide tips'), findsOneWidget);
       expect(tester.getSize(bar).height, greaterThan(closedHeight));
-      await tester.tap(find.text('Hide tips'));
+      await tester.tap(find.byTooltip('Hide tips'));
       await tester.pump(const Duration(milliseconds: 250));
       expect(tester.getSize(bar).height, closedHeight);
       expect(tester.takeException(), isNull);

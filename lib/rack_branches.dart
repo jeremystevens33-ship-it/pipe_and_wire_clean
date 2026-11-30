@@ -26,7 +26,8 @@ class RackBranch {
 class RackBranches {
   final List<RackBranch> branches;
   int active = 0;
-  RackBranches(RackBranch main) : branches = [main];
+  String? projectName;
+  RackBranches(RackBranch main, {this.projectName}) : branches = [main];
 
   RackBranch split({required int from, required String name,
     required List<int> selected, required double spacing,

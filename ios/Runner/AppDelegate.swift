@@ -8,6 +8,55 @@ import Speech
   private var jobSpeech: JobSpeechBridge?
   private var shareChannel: FlutterMethodChannel?
   private var fileImport: FlutterResult?
+  private var incomingFiles: [[String: String]] = []
+  private var lastDocumentURL: URL?
+  private var lastDocumentTime = Date.distantPast
+
+  private func receiveDocument(_ url: URL) -> Bool {
+    guard url.isFileURL, url.pathExtension.lowercased() == "pw" else { return false }
+    if lastDocumentURL == url && Date().timeIntervalSince(lastDocumentTime) < 1 { return true }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let handle = try FileHandle(forReadingFrom: url)
+      defer { handle.closeFile() }
+      let bytes = handle.readData(ofLength: 1024 * 1024 + 1)
+      guard bytes.count <= 1024 * 1024,
+            let contents = String(data: bytes, encoding: .utf8), incomingFiles.count < 8 else { return false }
+      incomingFiles.append(["filename": url.lastPathComponent, "contents": contents])
+      lastDocumentURL = url
+      lastDocumentTime = Date()
+      shareChannel?.invokeMethod("incomingFileAvailable", arguments: nil)
+      return true
+    } catch { return false }
+  }
+
+  override func application(_ app: UIApplication, open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    if receiveDocument(url) { return true }
+    return super.application(app, open: url, options: options)
+  }
+
+  private func shareFileURL(filename: String) throws -> URL {
+    let manager = FileManager.default
+    let root = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("PipeWireShares", isDirectory: true)
+    try manager.createDirectory(at: root, withIntermediateDirectories: true, attributes: nil)
+    // Some receiving apps finish copying/sending after the share UI closes.
+    // Keep each export separate and available; prune only week-old share folders.
+    let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
+    let oldFolders = (try? manager.contentsOfDirectory(at: root,
+      includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+    for folder in oldFolders {
+      if let values = try? folder.resourceValues(forKeys: [.contentModificationDateKey]),
+         let modified = values.contentModificationDate, modified < cutoff {
+        try? manager.removeItem(at: folder)
+      }
+    }
+    let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+    return folder.appendingPathComponent(filename)
+  }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     fileImport?(nil)
@@ -45,6 +94,11 @@ import Speech
       let channel = FlutterMethodChannel(name: "pipe_and_wire/share", binaryMessenger: controller.binaryMessenger)
       shareChannel = channel
       channel.setMethodCallHandler { [weak self, weak controller] call, reply in
+        if call.method == "takeIncomingFile" {
+          guard let owner = self, !owner.incomingFiles.isEmpty else { reply(nil); return }
+          reply(owner.incomingFiles.removeFirst())
+          return
+        }
         if call.method == "openFile" {
           guard let self = self, let controller = controller,
                 controller.view.window != nil, controller.presentedViewController == nil,
@@ -74,7 +128,6 @@ import Speech
           return
         }
         var items: [Any] = [text]
-        var sharedFile: URL?
         if call.method == "shareFile" {
           guard let filename = arguments["filename"] as? String,
                 filename.range(of: "^[A-Za-z0-9_.-]{1,100}\\.pw$", options: .regularExpression) != nil,
@@ -82,13 +135,16 @@ import Speech
             reply(FlutterError(code: "file", message: "Invalid Pipe & Wire file.", details: nil))
             return
           }
-          let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-          do { try text.write(to: url, atomically: true, encoding: .utf8) }
+          var url: URL
+          do {
+            guard let owner = self else { throw NSError(domain: "PipeWireShare", code: 1) }
+            url = try owner.shareFileURL(filename: filename)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+          }
           catch {
             reply(FlutterError(code: "file", message: "Could not prepare the file.", details: nil))
             return
           }
-          sharedFile = url
           items = [url]
         }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
@@ -100,7 +156,6 @@ import Speech
           popover.permittedArrowDirections = []
         }
         sheet.completionWithItemsHandler = { _, _, _, error in
-          if let url = sharedFile { try? FileManager.default.removeItem(at: url) }
           if error != nil {
             reply(FlutterError(code: "share", message: "Sharing could not finish. Please try again.", details: nil))
           } else {
@@ -110,6 +165,7 @@ import Speech
         controller.present(sheet, animated: true)
       }
     }
+    if let url = launchOptions?[.url] as? URL { _ = receiveDocument(url) }
     return launched
   }
 }

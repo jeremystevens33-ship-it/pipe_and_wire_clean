@@ -476,7 +476,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
   int _terminalBlockCount = 0; // NEW: For Terminal Blocks
   String? _selectedAmbientTempKey;
   bool _hasShownNeutralDialog = false;
-  bool _isNeutralCCC = false;
+  bool _isNeutralCCC = true;
   bool _showPullThroughBoxInfoBar = false;
 
   double _length = 0.0;
@@ -528,18 +528,14 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
           isCurrentCarrying: true,
         ));
       } else if (type == 'Neutral') {
-        if (!_hasShownNeutralDialog) {
-          _showOneTimeNeutralDialog(size, insulation);
-          return; // dialog will handle the add decision
-        } else {
-          _activePipe.wires.add(Wire(
-            size: size,
-            insulation: insulation,
-            material: _selectedMaterial,
-            isNeutral: true,
-            isCurrentCarrying: _isNeutralCCC,
-          ));
-        }
+        _hasShownNeutralDialog = true;
+        _activePipe.wires.add(Wire(
+          size: size,
+          insulation: insulation,
+          material: _selectedMaterial,
+          isNeutral: true,
+          isCurrentCarrying: _isNeutralCCC,
+        ));
       } else if (type == 'Ground') {
         _activePipe.wires.add(Wire(
           size: size,
@@ -607,86 +603,6 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
       }
       _hasShownNeutralDialog = true;
     });
-  }
-
-  void _applyNeutralType(bool counts, String size, String insulation) {
-    setState(() {
-      _isNeutralCCC = counts;
-      _activePipe.wires.add(Wire(size: size, insulation: insulation,
-          material: _selectedMaterial, isNeutral: true, isCurrentCarrying: counts));
-      _hasShownNeutralDialog = true;
-    });
-  }
-  void _showOneTimeNeutralDialog(String size, String insulation) {
-    const bool? selected = null;
-    showDialog(
-      context: context,
-      builder: (ctx) =>
-          AlertDialog(
-            backgroundColor: const Color(0xFF2C3030),
-            title: const Text(
-                "Select Neutral Type",
-                style: TextStyle(color: kLight, fontSize: 24)),
-            // <--- Increased title font size
-            content: SingleChildScrollView(child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(
-                      selected == false ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
-                  title: const Text(
-                      "Shared Neutral (MWBC)",
-                      style: TextStyle(color: kLight, fontSize: 18)),
-                  // <--- Increased title font size
-                  subtitle: const Text("Does NOT count toward derating.",
-                      style: TextStyle(color: Colors.white70, fontSize: 14)),
-                  // <--- Increased subtitle font size
-                  onTap: () {
-                    _applyNeutralType(false, size, insulation);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                ListTile(
-                  leading: Icon(
-                      selected == true ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
-                  title: const Text("Dedicated Neutral (2-Wire)",
-                      style: TextStyle(color: kLight, fontSize: 18)),
-                  // <--- Increased title font size
-                  subtitle: const Text("ADDS to derating calculation.",
-                      style: TextStyle(color: Colors.white70, fontSize: 14)),
-                  // <--- Increased subtitle font size
-                  onTap: () {
-                    _applyNeutralType(true, size, insulation);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                const Divider(color: Colors.white24),
-                Text( // <--- Made Text non-const to modify style
-                  "Tap CC to choose the next neutral or edit individual existing neutrals.",
-                  style: TextStyle( // <--- Increased font size for this text
-                      color: Colors.white70,
-                      fontStyle: FontStyle.italic,
-                      fontSize: 18),
-                ),
-              ],
-            )),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: Colors.white))),
-              TextButton(
-                child: const Text(
-                    "NEC: Learn More",
-                    style: TextStyle(color: kRed, fontSize: 20)),
-                // <--- Increased action button font size
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.push(context, MaterialPageRoute(
-                      builder: (context) => const NeutralCccCodeScreen()));
-                },
-              ),
-            ],
-          ),
-    );
   }
 
   String _getGroundWireSize(int breakerSize) {
@@ -1315,7 +1231,7 @@ class _UnifiedFeederCalculatorState extends State<UnifiedFeederCalculator>
       _terminalBlockCount = 0; // NEW: Reset terminal block count
       _selectedAmbientTempKey = null;
       _hasShownNeutralDialog = false;
-      _isNeutralCCC = false;
+      _isNeutralCCC = true;
       _length = 0.0;
       _voltage = 0.0;
     });
@@ -4043,11 +3959,11 @@ These calculations ensure adequate space for bending and conductor manipulation,
     } else {
       title = "Box Fill Details for 5S and Smaller Boxes";
       content = '''Manage the volume of conductors and devices within your chosen box to comply with NEC 314.16.
-      
+
 • Available Sections:
   - '5S and Smaller Boxes': This section focuses on standard box fill calculations for common smaller device boxes, including allowances for devices, clamps, and support fittings.
   - 'Pull and Junction Box Sizing (No. 4 AWG or larger)': This section becomes active when conductors No. 4 AWG or larger are detected, guiding you on minimum box dimensions for straight, angle, and U-pulls (NEC 314.28).
-  - 'Box Fill (Large Boxes & Small Wires)': When using larger general-purpose boxes (e.g., 8x8x4, 10x10x4) with wires smaller than No. 4 AWG, this tool simply shows the total volume of wires. 
+  - 'Box Fill (Large Boxes & Small Wires)': When using larger general-purpose boxes (e.g., 8x8x4, 10x10x4) with wires smaller than No. 4 AWG, this tool simply shows the total volume of wires.
 
 • What to do:
   - Add devices (switches/outlets), internal cable clamps, and support fittings using the steppers provided. Each adds to the total occupied box volume.

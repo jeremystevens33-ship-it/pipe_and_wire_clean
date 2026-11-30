@@ -155,13 +155,13 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   // Tweak these numbers to adjust sizes, offsets, and gaps live on your phone via Hot Reload!
   final double _topDividerTopGap = 8.0;       // Space above top divider line
   final double _topDividerBottomGap = 8.0;    // Space below top divider line
-  final double _bottomDividerTopGap = 8.0;    // Space above bottom divider line
+  final double _bottomDividerTopGap = 4.0;    // Space above bottom divider line
   final double _bottomDividerBottomGap = 2.0; // Space below bottom divider line (decrease to move line DOWN closer to steppers!)
   final double _stepperToInfoBarGap = 2.0;    // Gap between steppers and info bar (decrease for slim/professional look)
   final double _pipeCircleSize = 204.0;       // Diameter of Pipe circle
   final double _boxSquareSize = 192.0;        // Size of Box square
-  final double _visualsGap = 40.0;            // Gap between Pipe circle and Box square
-  final double _visualsTopOffset = 30.0;       // Nudge Pipe circle & Box square UP/DOWN
+  final double _visualsGap = 20.0;            // Gap between Pipe circle and Box square
+  final double _visualsTopOffset = 34.0;       // Balance Pipe/Box visuals beside the derating card
   final double _deratingCardTopOffset = 45.0;  // Nudge Derating/Voltage Drop card UP/DOWN
   final double _deratingLineSpacing = 8.0;    // Spacing between Derating line items (increase to grow card taller!)
   // -----------------------------------
@@ -173,7 +173,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   int _terminalBlockCount = 0; // NEW: For Terminal Blocks
   String? _selectedAmbientTempKey;
   bool _hasShownNeutralDialog = false;
-  bool _isNeutralCCC = false;
+  bool _isNeutralCCC = true;
   bool _showPullThroughBoxInfoBar = false;
 
   double _length = 0.0;
@@ -184,7 +184,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   bool _isVoltageDropExpanded = false;
   String? _voltageDropInfoMessage;
   Timer? _voltageDropInfoTimer;
-  
+
   late final List<double> _voltageOptions;
   late final List<double> _lengthOptions;
   late final List<double> _loadOptions;
@@ -213,12 +213,12 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
     _glowAnimationController = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 3000))
       ..repeat();
-    
+
     _infoBarAnimationController = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 1200)); // Slowed down for noticeable slide
-    
+
     _infoBarAnimation = CurvedAnimation(
-        parent: _infoBarAnimationController, 
+        parent: _infoBarAnimationController,
         curve: const Interval(0.0, 0.7, curve: Curves.easeOut)); // Slide finishes earlier
 
     _infoBarBorderColorAnimation = TweenSequence<Color?>([
@@ -312,18 +312,14 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
           isCurrentCarrying: true,
         ));
       } else if (type == 'Neutral') {
-        if (!_hasShownNeutralDialog) {
-          _showOneTimeNeutralDialog(size, insulation);
-          return; // dialog will handle the add decision
-        } else {
-          _activePipe.wires.add(Wire(
-            size: size,
-            insulation: insulation,
-            material: _selectedMaterial,
-            isNeutral: true,
-            isCurrentCarrying: _isNeutralCCC,
-          ));
-        }
+        _hasShownNeutralDialog = true;
+        _activePipe.wires.add(Wire(
+          size: size,
+          insulation: insulation,
+          material: _selectedMaterial,
+          isNeutral: true,
+          isCurrentCarrying: _isNeutralCCC,
+        ));
       } else if (type == 'Ground') {
         _activePipe.wires.add(Wire(
           size: size,
@@ -391,86 +387,6 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       }
       _hasShownNeutralDialog = true;
     });
-  }
-
-  void _applyNeutralType(bool counts, String size, String insulation) {
-    setState(() {
-      _isNeutralCCC = counts;
-      _activePipe.wires.add(Wire(size: size, insulation: insulation,
-          material: _selectedMaterial, isNeutral: true, isCurrentCarrying: counts));
-      _hasShownNeutralDialog = true;
-    });
-  }
-  void _showOneTimeNeutralDialog(String size, String insulation) {
-    const bool? selected = null;
-    showDialog(
-      context: context,
-      builder: (ctx) =>
-          AlertDialog(
-            backgroundColor: const Color(0xFF2C3030),
-            title: const Text(
-                "Select Neutral Type",
-                style: TextStyle(color: kLight, fontSize: 24)),
-            // <--- Increased title font size
-            content: SingleChildScrollView(child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: Icon(
-                      selected == false ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
-                  title: const Text(
-                      "Shared Neutral (MWBC)",
-                      style: TextStyle(color: kLight, fontSize: 18)),
-                  // <--- Increased title font size
-                  subtitle: const Text("Does NOT count toward derating.",
-                      style: TextStyle(color: Colors.white70, fontSize: 14)),
-                  // <--- Increased subtitle font size
-                  onTap: () {
-                    _applyNeutralType(false, size, insulation);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                ListTile(
-                  leading: Icon(
-                      selected == true ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: Colors.green),
-                  title: const Text("Dedicated Neutral (2-Wire)",
-                      style: TextStyle(color: kLight, fontSize: 18)),
-                  // <--- Increased title font size
-                  subtitle: const Text("ADDS to derating calculation.",
-                      style: TextStyle(color: Colors.white70, fontSize: 14)),
-                  // <--- Increased subtitle font size
-                  onTap: () {
-                    _applyNeutralType(true, size, insulation);
-                    Navigator.pop(ctx);
-                  },
-                ),
-                const Divider(color: Colors.white24),
-                Text( // <--- Made Text non-const to modify style
-                  "Tap CC to choose the next neutral or edit individual existing neutrals.",
-                  style: TextStyle( // <--- Increased font size for this text
-                      color: Colors.white70,
-                      fontStyle: FontStyle.italic,
-                      fontSize: 18),
-                ),
-              ],
-            )),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: Colors.white))),
-              TextButton(
-                child: const Text(
-                    "NEC: Learn More",
-                    style: TextStyle(color: kRed, fontSize: 20)),
-                // <--- Increased action button font size
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.push(context, MaterialPageRoute(
-                      builder: (context) => const NeutralCccCodeScreen()));
-                },
-              ),
-            ],
-          ),
-    );
   }
 
   String _getGroundWireSize(int breakerSize) {
@@ -883,7 +799,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         hasAnyWires ? CalculatorStep.free : CalculatorStep.boxSetup;
         _infoBarAnimationController.reset();
         _infoBarAnimationController.forward();
-        
+
         // Trigger sequential stepper highlight
         if (_currentStep == CalculatorStep.boxSetup) {
           _stepperHighlightController.forward(from: 0.0);
@@ -1316,7 +1232,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       _terminalBlockCount = 0; // NEW: Reset terminal block count
       _selectedAmbientTempKey = null;
       _hasShownNeutralDialog = false;
-      _isNeutralCCC = false;
+      _isNeutralCCC = true;
       _length = 0.0;
       _voltage = 0.0;
       _loadAmps = 0.0;
@@ -2338,14 +2254,14 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         builder: (context, constraints) {
           final double maxH = constraints.maxHeight;
           final double topOffset = _visualsTopOffset > 0 ? _visualsTopOffset : 0;
-          final double availH = (maxH - topOffset - _visualsGap - 20.0).clamp(0.0, maxH);
+          final double availH = (maxH - topOffset - _visualsGap - 4.0).clamp(0.0, maxH);
           final double widthLimit = (constraints.maxWidth - 16).clamp(96.0, _pipeCircleSize);
           final double pipeSize = maxH > 0
-              ? (availH / 2.2 * 1.2).clamp(96.0, widthLimit)
+              ? (availH / (1 + _boxSquareSize / _pipeCircleSize)).clamp(96.0, widthLimit)
               : widthLimit;
           final double boxSize = pipeSize * (_boxSquareSize / _pipeCircleSize);
 
-          return SingleChildScrollView(child: Padding(
+          return SingleChildScrollView(key: const ValueKey('pipe-box-visuals-scroll'), child: Padding(
             padding: EdgeInsets.only(top: topOffset),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -3005,11 +2921,11 @@ class _PipeUIDetailView extends StatefulWidget {
   final List<Pipe> pipes;
   final int activePipeIndex;
   final VoidCallback onAddPipe;
-  final VoidCallback onRemovePipe; 
+  final VoidCallback onRemovePipe;
   final ValueChanged<int> onSetActivePipe;
   final Function(bool) onResizePipe;
-  final ValueChanged<Wire> onAddWire; 
-  final ValueChanged<Wire> onRemoveWire; 
+  final ValueChanged<Wire> onAddWire;
+  final ValueChanged<Wire> onRemoveWire;
   final Function(Wire, bool) onResizeWireGroup;
   final Map<String, dynamic> results;
   final String? selectedBoxSize;
@@ -3019,11 +2935,11 @@ class _PipeUIDetailView extends StatefulWidget {
     required this.pipes,
     required this.activePipeIndex,
     required this.onAddPipe,
-    required this.onRemovePipe, 
+    required this.onRemovePipe,
     required this.onSetActivePipe,
     required this.onResizePipe,
-    required this.onAddWire, 
-    required this.onRemoveWire, 
+    required this.onAddWire,
+    required this.onRemoveWire,
     required this.onResizeWireGroup,
     required this.results,
     required this.selectedBoxSize,
@@ -3042,7 +2958,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
 
   // --- VERTICAL POSITIONING CONTROLS ---
   // Matched to the accepted June 29 phone screenshot (November 24 review).
-  
+
   // 1. PUSH ALL GROUPS DOWN: Increase to move everything away from the top arc.
   final double _pushEverythingDownFactor = 0.25;
 
@@ -3302,16 +3218,16 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
       final String? oldKey = _selectedWireSummaryKey;
       if (oldKey != null) {
         final rolePrefix = oldKey.substring(0, 2); // e.g. "H ", "N ", "G "
-        
+
         // Try to match role and insulation first
         final parts = oldKey.split(' ');
         final String? insulation = parts.length >= 4 ? parts.sublist(3).join(' ') : null;
-        
+
         String? matchingKey;
         if (insulation != null) {
           matchingKey = sortedKeys.firstWhereOrNull((k) => k.startsWith(rolePrefix) && k.contains(insulation));
         }
-        
+
         // Fallback to just role
         matchingKey ??= sortedKeys.firstWhereOrNull((k) => k.startsWith(rolePrefix));
 
@@ -3656,7 +3572,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
     String infoText = pipeSize;
 
     if (widget.selectedBoxSize != null) {
-      final boxSize = widget.selectedBoxSize!; 
+      final boxSize = widget.selectedBoxSize!;
       final boxFill = widget.results['boxFillPercent'] as double? ?? 0.0;
       infoText += " to $boxSize (Box Fill: ${boxFill.toStringAsFixed(1)}%)";
     }
@@ -4483,10 +4399,10 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
     // Check against requirements
     if (_localMinStraight > 0 && (boxL < _localMinStraight && boxW < _localMinStraight)) return true;
     if (_localMinAngleLength > 0 && (boxL < _localMinAngleLength && boxW < _localMinAngleLength)) return true;
-    // Note: This is simplified. NEC 314.28 requires the specific dimension (length vs width) 
-    // to match the entry wall. Since we allow the user to pick "Side", we'll check if ANY 
+    // Note: This is simplified. NEC 314.28 requires the specific dimension (length vs width)
+    // to match the entry wall. Since we allow the user to pick "Side", we'll check if ANY
     // dimension fails the largest requirement.
-    
+
     return false;
   }
 

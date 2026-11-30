@@ -21,7 +21,9 @@ class CrewSharingScreen extends StatefulWidget {
       required this.addWorkers,
       required this.removeWorker,
       this.initialForeman,
+      this.initialFileContents,
       this.initialAction});
+  final String? initialFileContents;
   final bool? initialForeman;
   final Future<void> Function() addWorkers, removeWorker;
   final String? initialAction;
@@ -116,7 +118,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       if (widget.initialAction == 'send') {
         await _send(false);
       } else if (widget.initialAction == 'open') {
-        await _open();
+        await _open(contentsOverride: widget.initialFileContents);
       } else if (await _confirm(
           'Restore previous board?',
           'Replace this board with the backup kept before the last imported Job Update?',
@@ -378,8 +380,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     }
   }
 
-  Future<void> _open() async {
-    final contents = await AppShare.openFile();
+  Future<void> _open({String? contentsOverride}) async {
+    final contents = contentsOverride ?? await AppShare.openFile();
     if (!mounted || contents == null) return;
     if (PipeFillFile.isFile(contents)) {
       await openPipeFillProject(context, PipeFillFile.decode(contents));
@@ -387,7 +389,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     }
     if (RackProjectFile.isRackFile(contents)) {
       final rack = RackProjectFile.decode(contents);
-      if (await _confirm('Open shared rack?', rack.name, 'Open Rack') && mounted) {
+      if (await _confirm('Open shared rack?', rack.name, 'Open Rack') &&
+          mounted) {
         await openRackProject(context, rack);
       }
       return;

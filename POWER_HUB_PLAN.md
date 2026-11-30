@@ -1,12 +1,84 @@
 # Power Hub — next direction
 
+## November 29 consistency pass
+
+Short-phone follow-up: main-menu border hugs its content, capped to reserve
+logo space on short screens. The logo fills the remaining area prominently
+without overlap, including while a section is expanded. Opening a
+tool collapses sections; Power Hub Home creates a collapsed main menu.
+Power Hub now reserves bottom safe-area space for all tabs. Ohm's Law adapts
+dial sizes to available height and omits the extra phase heading/description
+on short viewports; mode buttons, pinned answer, Show Work and tips remain.
+Latest iPhone installation still requires the next checkpoint and rebuild.
+Thirteen focused menu/Power Hub tests passed, including three menu sizes,
+iPhone safe insets, enlarged text and landscape. Scoped analysis reports no
+errors (three existing unused declarations/parameters and eight style notices).
+
+Final closeout: Home now explicitly returns to MainMenuScreen like Reference
+Hub, rather than popping to whichever route was first (opening screen or menu).
+Main-menu submenu buttons use clipped neutral feedback instead of a red ripple.
+AC choices have equal 56 px heights, widths and 8 px gaps; long labels scale to
+one line. The AC result strip is compact and aligned with Show Work/Show tips.
+Five focused regression tests passed (`.dart_tool/power_hub_closeout_tests.log`),
+including a stack with the opening screen underneath the menu. Further device
+confirmation is release verification; no additional Power Hub feature pass queued.
+
+Three-phase follow-up: removed the stacked explanatory header above the input
+circles. Load connection is now a compact Wye/Delta menu directly below impedance.
+Show tips explains balanced loads, line-to-line voltage, current in one line,
+total power, equipment connection versus supply connection, and the 480 V / 10 A
+example. It also explains that using impedance as an input requires the actual
+load connection. Existing calculation paths remain unchanged. 29 focused math
+and widget checks passed (`.dart_tool/three_phase_compact_tests.log`).
+
+AC tool buttons and the Ohm's Law/AC Show Work controls use the same rounded
+rectangle style: 10 px corners, 1.4 px silver borders, inherited app typography
+and matching edge alignment with Show tips. The AC Ohm's Law readout identifies
+real power in watts and displays apparent power in VA/kVA alongside the PF
+relationship. Calculation formulas are unchanged. Seven focused interaction/
+layout checks passed (`.dart_tool/power_button_consistency_tests.log`).
+
+## November 28 calculation audit
+
+AC Lab follow-up: the five supported tools (Z, XL, L, C and frequency from XL/L)
+are now listed together by name, with descriptions, units, a formula and the
+shared Show Work sheet. The screen no longer exposes unfinished S/R/phase-angle
+choices or a hidden second page. Results and Show Work remain accessible, with
+a compact footer for short landscape views. Frequency accepts exact keypad
+values as well as presets. This adds no new calculation modes.
+Validation: `.dart_tool/ac_lab_polish_tests.log`; portrait and sheet previews in
+`build/power_preview_qa/ac_lab.png` and `ac_lab_work.png`. Phone appearance remains
+for Jeremy to confirm after reload.
+
+Follow-up phone polish: Ohm's Law and Motor now share a bordered, gradient,
+scrollable Show Work sheet. Ohm's Law groups known inputs, formulas with actual
+values, the answer and symbol explanations; internal k/q notation is expanded.
+The AC power-factor dial sits beside impedance, which remains centered. The
+result strip and Show Work button stay visible below the scrolling controls.
+Focused interaction/layout checks: `.dart_tool/power_work_sheet_tests.log`.
+
+- Completed: 47 focused Flutter tests and 51 standalone motor numeric/rejection
+  checks passed. Scoped analysis: no errors; one existing unused-field warning
+  and eight style notices.
+- Corrected the AC Lab frequency name: the existing XL / (2πL) operation finds
+  frequency from inductive reactance and inductance, not LC resonance. No new
+  resonance feature was added. XL and XC inputs are now distinguished.
+- AC component helpers reject invalid/nonfinite inputs and unsupported numeric
+  ranges; the screen displays CHECK AC INPUTS. Unimplemented goals stay unavailable.
+- Main workbench input pairs, phase paths, motor controls and compact layouts
+  passed existing tests. Current device navigation/Show Work review remains pending.
+- Reference: [OpenStax reactance relationships](https://openstax.org/books/college-physics-2e/pages/23-11-reactance-inductive-and-capacitive).
+- Logs: `.dart_tool/power_hub_audit_tests.log`,
+  `.dart_tool/power_hub_motor_audit.log`, `.dart_tool/power_hub_audit_analyze.log`.
+  These are local changes after Git checkpoint 2474c4d, not an iPhone verification.
+
 Current work lists: [Pending](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md). Tool notes below are detail/history; use those three lists for current decisions.
 
 ## November 26 evening reconciliation
 
 - [x] Main workbench/Motor UI and shared tips are implemented; no new UI pass.
-- [ ] Supported numerical/invalid-input audit and AC Lab naming/units remain
-  open. The frequency helper still uses X/(2πL); resolve its intended operation.
+- [x] Supported numerical/invalid-input audit and AC Lab naming/units checked
+  November 28; see audit above.
 - [ ] Current iPhone walkthrough and permission/help checks remain unclaimed.
 
 Follow the evening handoff order in CURRENT_FINISH_LIST.md. Broader AC Lab and

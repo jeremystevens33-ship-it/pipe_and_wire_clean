@@ -9,11 +9,13 @@ const kGreen = Color(0xFF4CAF50);
 class AlphaInputKeypad extends StatelessWidget {
   final Function(String) onTap;
   final List<String> extraKeys;
+  final double horizontalKeyGap;
 
   const AlphaInputKeypad({
     super.key,
     required this.onTap,
     this.extraKeys = const [],
+    this.horizontalKeyGap = 1,
   });
 
   @override
@@ -159,7 +161,8 @@ class AlphaInputKeypad extends StatelessWidget {
   Widget _buildKey(String value) {
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.all(2.0),
+        padding:
+            EdgeInsets.symmetric(horizontal: horizontalKeyGap, vertical: 2),
         child: _buildButton(value),
       ),
     );
@@ -213,14 +216,16 @@ class AlphaInputKeypad extends StatelessWidget {
                     color: kLight,
                     size: 20,
                   )
-                : Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: kLight,
-                    ),
-                  ),
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: kLight,
+                      ),
+                    )),
           ),
         ),
       ),

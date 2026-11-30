@@ -45,10 +45,8 @@ void main() {
       await add('H');
       await add('H');
       await add('N');
-      expect(find.byIcon(Icons.radio_button_checked), findsNothing);
-      expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(2));
-      await tester.tap(find.text('Dedicated Neutral (2-Wire)'));
-      await tick();
+      expect(count('N'), 1);
+      expect(find.byType(AlertDialog), findsNothing);
       await add('N');
       expect(count('N'), 2);
       await add('G');
@@ -67,6 +65,8 @@ void main() {
       await tester.tap(cc);
       await tick();
       expect(find.text('Neutral settings'), findsOneWidget);
+      expect(find.textContaining('Shared does not automatically'), findsOneWidget);
+      expect(find.text('Shared Neutral (MWBC)'), findsNothing);
       expect(find.byIcon(Icons.radio_button_checked), findsNothing);
       Future<void> edit(String key) async {
         final control = find.byKey(ValueKey(key));

@@ -7,6 +7,8 @@ class PwFileButton extends StatelessWidget {
   const PwFileButton(
       {super.key,
       required this.onSelected,
+      this.shareLabel,
+      this.saveLabel,
       this.actions = const {
         PwFileAction.pdf,
         PwFileAction.share,
@@ -15,6 +17,8 @@ class PwFileButton extends StatelessWidget {
         PwFileAction.open
       }});
   final ValueChanged<PwFileAction> onSelected;
+  final String? shareLabel;
+  final String? saveLabel;
   final Set<PwFileAction> actions;
   @override
   Widget build(BuildContext context) => PopupMenuButton<PwFileAction>(
@@ -44,8 +48,9 @@ class PwFileButton extends StatelessWidget {
                               switch (action) {
                                 PwFileAction.pdf => 'Print / Share PDF',
                                 PwFileAction.share =>
-                                  'Share editable file (.pw)',
-                                PwFileAction.save => 'Save on this device',
+                                  shareLabel ?? 'Share editable file (.pw)',
+                                PwFileAction.save =>
+                                  saveLabel ?? 'Save on this device',
                                 PwFileAction.recall => 'Open saved file',
                                 PwFileAction.open => 'Open .pw file'
                               },
