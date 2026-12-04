@@ -2224,6 +2224,31 @@ class RackState extends ChangeNotifier {
 
   String? get benderFitWarning => benderFitWarningFor();
 
+  /// The same physical kick check used by the warning text, for one conduit.
+  /// Keep the numeric results and their visual warning in agreement.
+  List<fit.BenderFitFinding> kickBenderFitFindingsFor(ConduitData p) {
+    if (_calcMode != RackCalcMode.kick90 || p.ol <= 0) return const [];
+    final takeup = p.benderTakeup ?? benderTakeup;
+    final radius = p.benderCLR ?? kickCLR;
+    final type = p.conduitType == BoxLayoutConduitType.grc
+        ? bending_data.ConduitType.rigid : bending_data.ConduitType.emt;
+    final od = (p.pipeOD ?? 0) > 0 ? p.pipeOD!
+        : (type == bending_data.ConduitType.rigid ? bending_data.grcOD
+            : bending_data.emtOD)[_pipeSizeKey(p.size)] ?? kickPipeOD;
+    final reverse = _kick90RackStyle == Kick90RackStyle.sameAngle && isBenderDirectionReversed;
+    final referenceTakeup = _kick90RackStyle == Kick90RackStyle.perpendicular
+        ? (_allConduits.first.benderTakeup ?? benderTakeup) : takeup;
+    final shift = bending_data.convertCenterMarkToBenderReference(
+      centerMark: 0, method: bendingMethod, clr: kickCLR,
+      deduct: referenceTakeup, pipeOD: kickPipeOD, angleDeg: p.angle, reverse: reverse);
+    return fit.checkKickBenderFit(
+      bender: bending_data.Bender(brand: p.benderBrand ?? benderBrand ?? 'Custom',
+        conduitSize: _pipeSizeKey(p.size), conduitType: type,
+        deduct: takeup, clr: radius, gain: p.benderGain ?? benderGain),
+      stub: p.markA + takeup, pipeOD: od, angle: p.angle,
+      center: p.markB - shift, pieceLength: p.ol);
+  }
+
   String? benderFitWarningFor({double? panelBentDrop}) {
     final messages = <String>[];
     for (var i = 0; i < _allConduits.length; i++) {
@@ -2242,15 +2267,7 @@ class RackState extends ChangeNotifier {
         deduct: takeup, clr: radius, gain: p.benderGain ?? benderGain);
       List<fit.BenderFitFinding> findings;
       if (_calcMode == RackCalcMode.kick90) {
-        final reverse = _kick90RackStyle == Kick90RackStyle.sameAngle && isBenderDirectionReversed;
-        final referenceTakeup = _kick90RackStyle == Kick90RackStyle.perpendicular
-            ? (_allConduits.first.benderTakeup ?? benderTakeup) : takeup;
-        final shift = bending_data.convertCenterMarkToBenderReference(
-          centerMark: 0, method: bendingMethod, clr: kickCLR,
-          deduct: referenceTakeup, pipeOD: kickPipeOD, angleDeg: p.angle, reverse: reverse);
-        findings = fit.checkKickBenderFit(bender: bender, stub: p.markA + takeup,
-          pipeOD: od, angle: p.angle, center: p.markB - shift,
-          pieceLength: p.ol);
+        findings = kickBenderFitFindingsFor(p);
       } else if (_calcMode == RackCalcMode.parallel90) {
         final progression = _parallel90Progression(i);
         final leg = panelBentDrop ?? parallel90Leg;

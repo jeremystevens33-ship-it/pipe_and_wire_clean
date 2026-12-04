@@ -61,6 +61,14 @@ void main() {
     rack.addStraightSegment(24);
     t
         .widget<PwFileButton>(find.byKey(const ValueKey('rack-pw')))
+        .onSelected(PwFileAction.open);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(calls.where((c) => c.method == 'openFile'), hasLength(1));
+    expect(rack.runSequence, hasLength(2));
+    expect(find.text('Open shared rack?'), findsNothing);
+    t
+        .widget<PwFileButton>(find.byKey(const ValueKey('rack-pw')))
         .onSelected(PwFileAction.share);
     await t.pump();
     await t.pump(const Duration(seconds: 1));

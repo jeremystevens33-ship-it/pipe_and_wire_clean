@@ -30,13 +30,16 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   late final _fileOpener = PwFileOpenCoordinator(_navigator);
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.android)) {
+      WidgetsBinding.instance.addObserver(this);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fileOpener.start();
       });
@@ -44,9 +47,18 @@ class _MyAppState extends State<MyApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _fileOpener.drain();
+  }
+
+  @override
   void dispose() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.android)) {
+      WidgetsBinding.instance.removeObserver(this);
       _fileOpener.dispose();
+    }
     super.dispose();
   }
 

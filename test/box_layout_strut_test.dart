@@ -547,6 +547,12 @@ void main() {
     await t.tapAt(box.localToGlobal(g.center(5) as Offset));
     await t.pump();
     expect(painter().selected, 5);
+    String selectedDepthText() => t.widget<Text>(find.byKey(
+        const ValueKey('box-expanded-selected-depth'))).data!;
+    expect(t.widget<Text>(find.byKey(const ValueKey('box-expanded-selected'))).data,
+        contains('Row 2 · Pipe 1'));
+    expect(selectedDepthText(),
+        'BOX BACK → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
     expect(find.byKey(const ValueKey('box-expanded-size-5')), findsNothing);
     expect(find.byKey(const ValueKey('box-expanded-size-6')), findsNothing);
     expect(t.getCenter(find.byKey(const ValueKey('box-expanded-selected'))).dx,
@@ -554,8 +560,14 @@ void main() {
 
     await tap('box-expanded-size-1 1/2');
     expect(painter().pipes[5], '1 1/2\u2033');
+    expect(selectedDepthText(),
+        'BOX BACK → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
+    final unchangedCenters = List<double>.from(painter().g.centers as List);
     await captureImage('pipe_edit_bottom_up');
     await tap('box-expanded-reference');
+    expect(selectedDepthText(),
+        'STRUT FACE → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
+    expect(painter().g.centers, unchangedCenters);
     await captureImage('selected_strut_face_white_tick');
     await tap('box-expanded-reference');
     await tap('box-expanded-reference');
@@ -698,7 +710,7 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('box-main-tips-text'))).data,
-        startsWith('Enter the box width, then confirm.'));
+        startsWith('Total spans the outside edge of the first conduit'));
     Future<void> tap(String key) async {
       if (RegExp(r'^box-row-\d+$').hasMatch(key) &&
           find.byKey(ValueKey(key)).evaluate().isEmpty) {
@@ -1034,6 +1046,15 @@ void main() {
       }
       await tap(find.text('12'));
       await tap(find.text('✓'));
+      for (final label in ['Top row', 'Bot row']) {
+        final legend = find.byKey(ValueKey('box-legend-$label'));
+        final paragraph = t.renderObject<RenderParagraph>(legend);
+        final first = paragraph.getOffsetForCaret(
+            const TextPosition(offset: 0), Rect.zero);
+        final last = paragraph.getOffsetForCaret(TextPosition(
+            offset: paragraph.text.toPlainText().length - 1), Rect.zero);
+        expect(last.dy, closeTo(first.dy, .01), reason: '$label must stay on one line');
+      }
       await tap(find.byKey(const ValueKey('box-expand-layout')));
       final scroll = find.byKey(const ValueKey('box-expanded-scroll'));
       for (final key in ['box-struts-visibility', 'box-expanded-scroll',
@@ -1081,7 +1102,7 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('box-main-tips-text'))).data,
-        startsWith('Enter the box width, then confirm.'));
+        startsWith('Total spans the outside edge of the first conduit'));
     expect((t.widget<Container>(find.byKey(const ValueKey('box-layout-total')))
         .decoration! as BoxDecoration).color, Colors.black);
     expect(find.textContaining('Suggested Min Box'), findsNothing);

@@ -8,6 +8,13 @@ finish checklist. No implementation or pricing decisions made here.
 
 ## 1. Lighting Layout / Reflected Ceiling Plan (working title)
 
+December 3 additions are outlined under Lighting Layout in
+[Pending](CURRENT_FINISH_LIST.md): round/square/rectangular fixture envelopes,
+body depth/clearance, adjustable T-bar grids, room-center and X/Y guides, several
+autofill previews with a redistributing count slider, measured ceiling joist / beam
+exclusion zones, and manual/group movement. Reuse Box Layout selection, measurement
+and Undo patterns where useful. This remains a future feature, not release work.
+
 - Enter room dimensions, initially a rectangle such as 20 ft × 15 ft.
 - Plot lights, fire-alarm devices and other devices on an adjustable grid.
 - Locate devices by measured X/Y distances from a defined origin and useful

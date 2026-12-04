@@ -47,7 +47,7 @@
 			<key>UTTypeDescription</key>
 			<string>Pipe &amp; Wire Project</string>
 			<key>UTTypeConformsTo</key>
-			<array><string>public.json</string><string>public.data</string></array>
+			<array><string>public.data</string><string>public.content</string></array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key><array><string>pw</string></array>

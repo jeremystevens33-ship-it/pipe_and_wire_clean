@@ -1,6 +1,6 @@
 # Pipe & Wire — Pending
 
-Updated November 29, 2026. Organized like the main menu, plus Website / YouTube.
+Updated December 3, 2026. Organized like the main menu, plus Website / YouTube.
 
 [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md)
 
@@ -12,6 +12,12 @@ Git/Mac/file-transfer logistics live in the two separate lists above.
 November 29: Jeremy accepted the Feet - Inch - Fraction display-above-keypad
 arrangement and chose to keep Triangle and Load Calculator layouts unchanged.
 Remaining checks and optional decisions are listed below.
+
+December 1 review: custom-bender access and kick-result highlighting are implemented;
+updated iPhone confirmation remains. Jeremy confirmed more leg length cleared the
+kick warning and accepted leaving Max Stub calculations unchanged. PW email/opening
+failures remain in Release Work. Box Layout tips/depth improvements are implemented
+and await iPhone confirmation; the optional PDF/table trial is recorded below.
 
 ## Pipe
 
@@ -41,6 +47,20 @@ Remaining checks and optional decisions are listed below.
 
 ### Rack Builder
 
+- [ ] **Hub polish, revisit later:** seat Show tips against the Hub's bottom
+  border without the blank gap. Spacing is already in View Results; consider
+  making each stage's center-to-center / clear spacing easier to locate without
+  duplicating it now.
+
+
+- [ ] **December 1 — kick highlight iPhone check:** confirm affected Mark B and
+  Straight after kick values appear orange for the existing short-tail caution,
+  red when the kick curve extends off the piece, and return to normal when more
+  leg room resolves it. A fitting cut length should keep its normal color. Check
+  active results and Hub → View Results. Max Stub formulas remain unchanged.
+
+
+
 - [ ] **Confirm only if needed:** Same Plane / Change Plane rise and drop,
   selected-pipe ticks and the four parallel-arrow directions in expanded Top/Side
   views. Jeremy believes this was already checked; this is Rack Builder behavior,
@@ -55,6 +75,14 @@ Remaining checks and optional decisions are listed below.
   combined bends on one stick and pull-box sizing. Current accepted visuals stay closed.
 
 ### Shared bender questions
+
+- [ ] **December 1 — custom bender iPhone check:** after syncing the fix, confirm
+  Change Bender shows Create / Edit Custom Bender above the catalog, including
+  after reopening with a remembered bender and pipe size. Long press a saved
+  custom bender to edit it. Implementation and 14 focused tests are complete;
+  retain the remembered setup behavior.
+
+
 
 - [ ] **Consider:** RMC pre-cut/reference allowances for locknuts versus installed
   hubs, with a clear per-end measurement basis and notice before final cut lengths.
@@ -76,12 +104,100 @@ accepted November 29; Triangle keeps its existing layout.
 
 ### Box Layout
 
+- [ ] **December 3 — Distribute Between phone check:** select exactly two endpoint
+  conduits in the expanded view. Preview Equal clear gaps / Equal center-to-center;
+  check the endpoint positions and pipes outside the range stay unchanged. Cancel
+  changes nothing; Apply moves only the middle conduits; one Undo restores them.
+  Overlapping arrangements and adjacent endpoints must explain why Apply is disabled.
+  PW exports should retain the new positions. Implementation, small-screen preview
+  and 53 combined checks pass; Android build succeeds. Physical phone check pending.
+
+
+- [ ] **December 3 — centerline / group phone check:** latest Android build is
+  installed. Removed ruler ticks/numbers after Jeremy's review; only the dotted
+  midpoint and compact C/L symbol remain, with a Centerline toggle. Long-press
+  and release (or Select) opens the active row's checkboxes. Selected pipes drag
+  without another hold, with a reduced movement threshold. Jeremy confirmed Done
+  selecting hides the checkboxes without closing the drawing. Check the latest
+  drag feel, preserved mixed-size spacing and one Undo; reopen a PW export to
+  confirm positions. Updated iPhone review remains pending.
+
+
+- [ ] **December 2 — spacing workflow phone check:** results → hold Space →
+  confirm the displayed value, or enter a replacement and confirm, returns to
+  results. The inline cancel X preserves the saved layout. During first entry and edits,
+  choose Clear gap / Center-to-center or tap Space again to switch. Overlapping
+  center spacing stays editable with an explanation. Implementation and six
+  focused workflow tests passed; verify the updated build on the phone.
+  Also check Space → Box confirms its displayed saved width, replacement widths
+  can recover from a fit warning, and reset lights only the conduit-type step.
+  PW-opened Box Layout results should show the usual Home button to the main menu.
+  Jeremy confirmed Android spacing → Box → results and PW-opened results Home
+  returning to the main menu. Keep the updated iPhone checks open.
+
+
+- [ ] **December 1 — tips iPhone confirmation:** check the inset bottom border,
+  short step-specific preview and expandable guide on the updated build. The
+  rotating Space hint moved out of the results legend into tips; both original
+  measurement rows/arrows and active input/readout behavior remain. Safe-area,
+  small-screen and larger-text widget checks passed.
+
+
+- [ ] **December 1 — depth-label iPhone confirmation:** tap different-sized pipes
+  in expanded Box View. The selected readout now identifies row, pipe and trade
+  size plus reference → center distance; the side dimension includes the pipe
+  number. Check From BOX BACK / STRUT FACE / WALL. Each green bottom depth mark
+  still belongs to its own pipe; tips explain the OD-radius difference. Geometry,
+  multi-row editing, file and PDF regressions passed.
+
+
+- [ ] **Consider a print trial:** improve the expanded Box Layout PDF with its
+  drawing plus a compact conduit/measurement table. Evaluate Markdown for the
+  explanatory/table content if useful; Markdown is source formatting, not the PDF
+  format itself. Compare a sample page before replacing the current exporter.
+
+
+
 - [ ] **Check:** smaller-phone/larger-text toolbar and row-menu usability.
   Current feature scope and Android physical printing are already accepted.
 
 
 - [ ] **Consider:** catalog box-size presets with Enter custom and independent
   depth selection; optional confirmation before printing an AUTO-depth preview.
+
+### Lighting Layout — future feature
+
+Recorded December 3; planning only, not part of the current release.
+
+- [ ] Enter rectangular room / hallway dimensions, units and a light count.
+
+
+- [ ] Choose round, square or rectangular fixtures with diameter or length/width;
+  include body depth and required clearance for recessed fixtures.
+
+
+- [ ] Use an adjustable measured grid / reflected ceiling plan, including T-bar
+  ceiling spacing and a defined room origin. Show room centerlines and live X/Y
+  crosshair measurements while dragging fixtures.
+
+
+- [ ] Offer several autofill arrangements for the chosen count, with wall margins
+  and row/column spacing. Preview a physical maximum based on fixture envelopes
+  and clearances; a count slider removes/adds lights and redistributes the pattern.
+
+
+- [ ] Let users drag individual fixtures or groups after autofill, lock selected
+  positions, and undo changes. Reuse Box Layout selection/measurement work where useful.
+
+
+- [ ] Residential ceiling: enter measured joist locations, widths, direction and
+  spacing, plus beams/other no-placement zones. Account for the fixture body,
+  not just its visible trim, when identifying conflicts and proposing positions.
+
+
+- [ ] Consider later: connected room sections, dimensioned print/share drawings,
+  saved room templates and editable project files. Agree scope before implementation.
+
 
 ### Pipe + Box Fill — Derating + Voltage Drop
 
@@ -130,6 +246,14 @@ remains in [Release Work](RELEASE_WORK.md).
 
 
 - [ ] **Consider later:** broader AC Lab tools and shared formula-engine refactoring.
+
+
+- [ ] **Later release — Circuit Lab (December 2, parked):** interactive DC series
+  and parallel resistor circuits under Power Hub. Enter source voltage and resistor
+  values; show total resistance, source/branch current, component voltage and watts.
+  Add a resistor or open a branch switch to compare before/after readings, with a
+  short explanation and Show Work. Distinguish disconnecting from bypassing. Mixed
+  networks and AC components can follow later. Not required for this version.
 
 ### Angle Finder & Level / Digital Reference Hub
 

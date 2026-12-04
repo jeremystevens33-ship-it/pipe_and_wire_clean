@@ -236,7 +236,8 @@ List<BenderFitFinding> checkKickBenderFit({required Bender bender,
   if (tail >= 0 && tail < 12 - 1e-8) {
     findings.add(BenderFitFinding('shortKickTail',
       'Only ${_inches(tail)} of straight pipe remains after the kick curve. '
-      'Check shoe/roller grip before bending; shorten the layout or plan a separate piece if needed.',
+      'Increase leg length and shorten the adjoining straight piece to suit, or try a steeper kick angle. '
+      'Recheck shoe/roller grip before bending.',
       available: tail));
   }
   return findings;

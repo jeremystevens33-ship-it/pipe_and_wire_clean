@@ -1498,6 +1498,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
+        onCreate: _toggleEditMode,
         allBrands: [
           ...bending_data.getGroupedBenderBrands(compatibleBenders: builtIn),
           if (customBenders.isNotEmpty)

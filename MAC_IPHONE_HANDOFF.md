@@ -1,4 +1,66 @@
-# Mac / iPhone checkpoint — November 29, 2026
+# Mac / iPhone checkpoint — December 3, 2026
+
+Latest Android review: group dragging and Done selecting were accepted; the
+expanded drawing now keeps only a dotted centerline/C-L marker, without ruler
+ticks or numbers. The add-pipe marker has a complete circle and plus; the info
+menu has simplified measurement/edit instructions. Android email attachment
+opening and system-picker Back cancellation are confirmed. Cross-phone file
+tests wait for this updated iPhone build. Older dated notes below are history.
+
+## December 2 device report — rebuild still required
+
+December 3 checkpoint additions: expanded Box ruler, same-row group selection,
+and fixed-endpoint Distribute Between previews (equal gaps / equal centers,
+Apply/Cancel and one Undo). Android build and 53 editor checks pass; physical
+review of these additions remains. PW Open uses Android Back / iOS Cancel to
+dismiss the native picker; the shared menu now explains that exit. Ten file-flow
+checks cover cancel/retry and preservation of existing work. No extra browsing
+confirmation screen was added.
+
+Later Android walkthrough: an actual older Gmail attachment successfully opened
+Pipe & Wire and imported the shared Box Layout. Fresh self-email delivery was
+uncertain. The subsequent Box width-loop / normal shared-file Home fixes are in
+local source and the updated Android build; include both in the next iPhone build.
+
+Jeremy confirmed the iPhone is still on the November 29 build. Android → Gmail
+→ Gmail delivered a Box Layout attachment, but the older iPhone previews its data;
+Gmail → Yahoo delivery still failed. Neither the newer iOS file registration nor
+the revised attachment provider has been device-tested yet. Box Layout and Rack
+Builder both call AppShare.file / native shareFile; both Flutter export/import
+regressions pass. Do not mark mail delivery or tap-to-open accepted until the full
+rebuild below is installed and both document kinds pass the physical mail tests.
+
+Also check Box Layout Done saves without clearing, spacing cancel X avoids the
+extra row, and To the Rack → Back to Box Layout returns to the same results.
+Normal-screen PW/PDF actions must retain normal system-bar mode when returning;
+expanded-view sharing/printing should return to its full-screen view. Windows
+regression checks cover both sharing entry points and preserve the same row data.
+
+## December 1 PW attachment follow-up — not yet committed
+
+The local source now offers each iOS export as one named file attachment with
+both the PW document type and a generic data representation for mail extensions.
+PW conforms to data/content instead of JSON, so it is registered as a project
+document rather than a generic code preview. File URL reception remains in the
+AppDelegate; Flutter retries queued delivery on resume and after concurrent
+incoming notifications. Existing import validation/confirmation remains.
+
+Windows: 23 file/import/share regression tests passed, including a notification
+race. The new RunnerTests exercise iOS UTI registration and loading the attachment
+through both representations; they have NOT run on Windows. On the Mac, build
+the updated Runner workspace and run Product → Test before physical acceptance.
+
+After the next commit/sync, fully rebuild and install. Do not uninstall or clear
+app data merely to test registration. Send a newly exported Box Layout and Rack
+file through Gmail and Yahoo separately; verify the actual received attachment
+and import its measurements. Test Files → tap and mail → Open in / Share → Pipe
+& Wire with the app terminated and already running. Opening from mail must not
+require Save to Files first when the mail app supports the Open in handoff.
+Some mail apps choose a preview on tap; that behavior belongs to the mail app.
+The intended fallback is Share → Pipe & Wire, with manual Save / PW Open retained.
+
+Attachment delivery and tap-to-open are still pending real iPhone confirmation;
+these source changes are not a confirmed fix for Gmail/Yahoo delivery.
 
 This checkpoint is for the next full iPhone build and tomorrow's device review.
 It includes the PW sharing/import changes, launcher icons, menu/Power Hub and
@@ -37,7 +99,9 @@ verify the native iPhone code, signing or system document association.
 3. Try a Box Layout .pw file from Files/email with the app closed and already
    running. Native iOS tap-to-open routing and a PW document badge are prepared
    in this checkpoint. Verify import confirmation/cancel; in-app PW Open remains
-   available. Android external tap-to-open is still separate unfinished work.
+   available. Android Open with is implemented and was verified December 2 on
+   the Moto with cold VIEW / warm SEND fixtures reaching Box Layout confirmation.
+   Real received attachments and cross-phone mail delivery still need acceptance.
 4. Review Power Hub, Feet–Inch–Fraction's accepted display-first layout, Box
    Layout's original arrow/measurement legend and Pipe/Box Fill's visual spacing
    and revised neutral guidance. Triangle and Load Calculator keep their layouts.

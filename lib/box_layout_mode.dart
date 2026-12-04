@@ -1,20 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'dart:math' as math;
 import 'code_screen.dart';
 import 'main_menu_screen.dart';
 import 'rack_builder_11.dart';
 import 'rack_state.dart';
 import 'package:provider/provider.dart';
-import 'dart:async';
 import 'dart:convert';
 import 'box_layout_strut.dart';
+import 'box_layout_group_move.dart';
+import 'box_layout_distribute_dialog.dart';
 import 'box_layout_print.dart';
 import 'box_layout_file.dart';
 import 'pw_file_button.dart';
 import 'app_share.dart';
 import 'swirling_help_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// Leave empty-space drags to the viewport, even while choosing a group.
+class _BoxGroupPanRecognizer extends PanGestureRecognizer {
+  bool Function(Offset)? canStart;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      (canStart?.call(event.localPosition) ?? false) &&
+      super.isPointerAllowed(event);
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -300,6 +312,8 @@ class _BoxLayoutModeScreenState extends State<BoxLayoutModeScreen> {
         ],
       ),
       body: SafeArea(
+        minimum: const EdgeInsets.only(bottom: 10),
+        maintainBottomViewPadding: true,
         child: Center(
             child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
@@ -553,32 +567,6 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   WorkflowStep _step = WorkflowStep.typeSelect;
   bool _hasCompletedOnce = false; // "Memory" for smart-edit logic
   bool _isBoxFirstWorkflow = false;
-  bool _showAltMessage = false;
-
-  Timer? _hintToggleTimer;
-  void _startHintToggle() {
-    _hintToggleTimer?.cancel();
-    _hintToggleTimer = Timer.periodic(const Duration(seconds: 7), (_) {
-      if (mounted && isSuccess) {
-        setState(() {
-          _showAltMessage = !_showAltMessage;
-        });
-      }
-    });
-  }
-
-  void _stopHintToggle() {
-    _hintToggleTimer?.cancel();
-    _hintToggleTimer = null;
-
-    if (mounted) {
-      setState(() {
-        _showAltMessage = false;
-      });
-    } else {
-      _showAltMessage = false;
-    }
-  }
 
   // ===== Inputs =====
   BoxLayoutConduitType _type = BoxLayoutConduitType.emt;
@@ -614,6 +602,18 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   }
 
   double? _centerPitchIn;
+  bool _spacingEntryCenters = false;
+  bool _spacingEntryCleared = false;
+  String? _spacingEntryError;
+  String get _spacingEntryValue => _currentInput.trim().isNotEmpty
+      ? _currentInput.trim()
+      : _spacingEntryCleared
+          ? ''
+          : _spacingEntryCenters
+              ? (_centerPitchIn != null
+                  ? _formatToSixteenth(_centerPitchIn!)
+                  : '')
+              : _space;
   bool _useOffset = false;
   double _offsetHeightIn = 0;
   double get _supportProjection =>
@@ -1242,7 +1242,6 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   void dispose() {
     _pipeScrollController.dispose();
     _pulseCtrl.dispose();
-    _hintToggleTimer?.cancel();
     super.dispose();
   }
 
@@ -1371,7 +1370,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
             _pipes[_activePipeIndex].trim().isNotEmpty &&
             _pipes[_activePipeIndex] != "--";
       case WorkflowStep.spacing:
-        return _space.trim().isNotEmpty;
+        return _spacingEntryValue.isNotEmpty;
       default:
         return false;
     }
@@ -1420,7 +1419,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         case WorkflowStep.pipeSizes:
           return "Match size to highlighted pipe";
         case WorkflowStep.spacing:
-          return "Enter space between pipes";
+          return _spacingEntryCenters
+              ? 'Enter center-to-center spacing'
+              : 'Enter clear space between pipes';
         case WorkflowStep.done:
           return "Enter total box width (tap ✓)";
       }
@@ -1460,7 +1461,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       case WorkflowStep.pipeSizes:
         return "(tap ✓ to confirm)";
       case WorkflowStep.spacing:
-        final value = live.isNotEmpty ? live : _space;
+        final value = _spacingEntryValue;
         return value.isNotEmpty ? '$value"  (tap ✓)' : '(tap ✓)';
       case WorkflowStep.done:
         return "";
@@ -1474,17 +1475,19 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       case WorkflowStep.strutSelect:
         return true;
       case WorkflowStep.boxWidth:
-        // Stay green if starting fresh with a box to guide the user
-        if (_pipes.isEmpty) return true;
-        return _parseInches(_currentInput) > 0;
+        return _parseInches(
+                _currentInput.trim().isEmpty ? _boxWidth : _currentInput) >
+            0;
       case WorkflowStep.pipeCount:
         final c = int.tryParse(_currentInput.trim());
         return c != null && c > 0;
       case WorkflowStep.pipeSizes:
         return _pipes.isNotEmpty && !_pipes.contains('--');
       case WorkflowStep.spacing:
-        return _currentInput.trim().isNotEmpty &&
-            _parseInches(_currentInput) >= 0; // Allow 0 spacing when typed
+        return _spacingEntryValue.isNotEmpty &&
+            (_spacingEntryCenters
+                ? _parseInches(_spacingEntryValue) > 0
+                : _parseInches(_spacingEntryValue) >= 0);
       case WorkflowStep.done:
         return false;
     }
@@ -1499,9 +1502,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   bool get _strutActive =>
       !_showErrorBanner && _step == WorkflowStep.strutSelect;
 
-  bool get _boxActive =>
-      _step == WorkflowStep.boxWidth ||
-      (_step == WorkflowStep.typeSelect && _boxWidth.isEmpty);
+  bool get _boxActive => _step == WorkflowStep.boxWidth;
 
   bool get _countActive => !_showErrorBanner && _step == WorkflowStep.pipeCount;
 
@@ -1514,9 +1515,14 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width - 16,
+          maxHeight: MediaQuery.sizeOf(context).height * .86),
       backgroundColor: const Color(0xFF19191D),
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+          side: BorderSide(color: Color(0xFF9E9E9E), width: 1.4)),
       builder: (sheetContext) => StatefulBuilder(builder: (context, refresh) {
         void change(VoidCallback update) {
           setState(() {
@@ -1531,7 +1537,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
             minimumSize: const Size(48, 48),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            side: const BorderSide(color: Colors.redAccent));
+            side: const BorderSide(color: Color(0xFF9E9E9E), width: 1.4));
         return SafeArea(
             child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
@@ -1547,6 +1553,11 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                       ? 'box-support-offset'
                                       : 'box-support-strut'),
                                   style: style.copyWith(
+                                      side: WidgetStatePropertyAll(BorderSide(
+                                          color: _useOffset == offset
+                                              ? Colors.redAccent
+                                              : const Color(0xFF9E9E9E),
+                                          width: 1.4)),
                                       backgroundColor: WidgetStatePropertyAll(
                                           _useOffset == offset
                                               ? const Color(0xFF642A2A)
@@ -1597,6 +1608,11 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                             child: OutlinedButton(
                                 key: ValueKey('box-strut-depth-$depth'),
                                 style: style.copyWith(
+                                    side: WidgetStatePropertyAll(BorderSide(
+                                        color: _strutDepthIn == depth
+                                            ? Colors.redAccent
+                                            : const Color(0xFF9E9E9E),
+                                        width: 1.4)),
                                     backgroundColor: WidgetStatePropertyAll(
                                         _strutDepthIn == depth
                                             ? const Color(0xFF642A2A)
@@ -1849,15 +1865,15 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
               active: _spaceActive,
               onTap: () {
                 HapticFeedback.lightImpact();
-                if (_showErrorBanner) {
+                if (_step == WorkflowStep.spacing) {
                   setState(() {
-                    _fitWarning = _spacingWarning = _autoSpacingWarning = null;
-                    _errorAcknowledged = true;
-                    _step = WorkflowStep.spacing;
-                    _currentInput = "";
-                    _spacingConfirmed = false;
-                    _centerToCenterMode = false;
+                    _spacingEntryCenters = !_spacingEntryCenters;
+                    _spacingEntryError = null;
                   });
+                  return;
+                }
+                if (_showErrorBanner) {
+                  _beginSpacingEdit();
                   return;
                 }
                 if (isSuccess) {
@@ -1867,18 +1883,14 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                   _saveCurrentToHistory();
                   return;
                 }
-                _goToStep(WorkflowStep.spacing);
+                _beginSpacingEdit();
               },
               onLongPress: () {
                 if (!isSuccess && !hasWarning) {
                   return;
                 }
                 HapticFeedback.mediumImpact();
-                setState(() {
-                  _step = WorkflowStep.spacing;
-                  _currentInput = "";
-                  _spacingWarning = _autoSpacingWarning = null;
-                });
+                _beginSpacingEdit();
               },
             ),
             const SizedBox(width: 4),
@@ -2127,6 +2139,69 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSpacingEntryOptions() {
+    Widget choice(String text, bool centers) => Expanded(
+            child: OutlinedButton(
+          key: ValueKey(
+              centers ? 'box-spacing-center-pitch' : 'box-spacing-clear-gap'),
+          style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: _spacingEntryCenters == centers
+                  ? const Color(0xFF9E2424)
+                  : const Color(0xFF2C3030),
+              side: BorderSide(
+                  color: _spacingEntryCenters == centers
+                      ? Colors.redAccent
+                      : Colors.white54),
+              minimumSize: const Size.fromHeight(44),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6))),
+          onPressed: () => setState(() {
+            _spacingEntryCenters = centers;
+            _spacingEntryError = null;
+          }),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)),
+        ));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      child: Column(children: [
+        SizedBox(
+            height: 44,
+            child: Row(children: [
+              choice('Clear gap', false),
+              const SizedBox(width: 6),
+              if (_hasCompletedOnce) ...[
+                IconButton.outlined(
+                  key: const ValueKey('box-spacing-cancel'),
+                  tooltip: 'Cancel spacing edit',
+                  style: IconButton.styleFrom(
+                      foregroundColor: Colors.white70,
+                      minimumSize: const Size(44, 44),
+                      side: const BorderSide(color: Colors.white54),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6))),
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => setState(() {
+                    _currentInput = '';
+                    _spacingEntryCleared = false;
+                    _spacingEntryError = null;
+                    _step = WorkflowStep.done;
+                    _spacingConfirmed = true;
+                    _recomputeLayout();
+                  }),
+                ),
+                const SizedBox(width: 6),
+              ],
+              choice('Center-to-center', true)
+            ])),
+        if (_spacingEntryError != null)
+          Text(_spacingEntryError!,
+              key: const ValueKey('box-spacing-entry-error'),
+              style: const TextStyle(color: Colors.amber, fontSize: 13)),
+      ]),
     );
   }
 
@@ -2547,16 +2622,22 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                   color: Colors.white,
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w700);
-                              return Text.rich(
-                                  TextSpan(children: [
-                                    TextSpan(text: '$label = $startPoint '),
-                                    WidgetSpan(
-                                        alignment: PlaceholderAlignment.middle,
-                                        child: arrowWidget),
-                                    TextSpan(text: ' $endPoint'),
-                                  ]),
-                                  style: style,
-                                  textAlign: TextAlign.center);
+                              return FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text.rich(
+                                      key: ValueKey('box-legend-$label'),
+                                      TextSpan(children: [
+                                        TextSpan(text: '$label = $startPoint '),
+                                        WidgetSpan(
+                                            alignment:
+                                                PlaceholderAlignment.middle,
+                                            child: arrowWidget),
+                                        TextSpan(text: ' $endPoint'),
+                                      ]),
+                                      style: style,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      textAlign: TextAlign.center));
                             }
 
                             return Column(
@@ -2583,19 +2664,6 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                                 fontSize: 15,
                                                 fontWeight: FontWeight.w900))),
                                     "pipe center"),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _showAltMessage
-                                      ? "(Press & hold Space to edit)"
-                                      : "(Tap Space for center-to-center)",
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600),
-                                ),
                               ],
                             );
                           })
@@ -2711,19 +2779,33 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                   ] else ...[
                     Expanded(
                       child: _BeveledButton(
+                        key: const ValueKey('box-results-done'),
+                        active: false,
+                        onTap: () => _finishBox(),
+                        child: const Text('DONE',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _BeveledButton(
                         active: false,
                         onTap: () {
                           HapticFeedback.heavyImpact();
                           _finishBox(startNew: true);
                         },
-                        child: const Text(
+                        child: const FittedBox(
+                            child: Text(
                           "START NEW BOX",
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                           ),
-                        ),
+                        )),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2925,9 +3007,6 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     }
     if (isSuccess) {
       _saveCurrentToHistory();
-      _startHintToggle();
-    } else {
-      _stopHintToggle();
     }
     if (_hasCompletedOnce) _saveCurrentToHistory();
   }
@@ -2935,6 +3014,20 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   // =====================================================
   // FLOW CONTROL + INPUT
   // =====================================================
+
+  void _beginSpacingEdit() {
+    setState(() {
+      _step = WorkflowStep.spacing;
+      _tipsTopic = null;
+      _currentInput = '';
+      _spacingEntryCenters = _centerPitchIn != null;
+      _spacingEntryCleared = false;
+      _spacingEntryError = null;
+      _spacingConfirmed = false;
+      _fitWarning = _spacingWarning = _autoSpacingWarning = null;
+      _errorAcknowledged = true;
+    });
+  }
 
   void _goToStep(WorkflowStep s) {
     _tipsTopic = null;
@@ -2954,6 +3047,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         _boxWidthConfirmed = false;
       }
       if (s == WorkflowStep.spacing) {
+        _spacingEntryCenters = _centerPitchIn != null;
+        _spacingEntryCleared = false;
+        _spacingEntryError = null;
+        _spacingConfirmed = false;
         _centerToCenterMode = false;
         _spacingWarning = null;
         _autoSpacingWarning = null;
@@ -2972,6 +3069,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     if (label == '←') {
       if (_currentInput.isNotEmpty) {
         setState(() {
+          _spacingEntryError = null;
           _currentInput = _currentInput.substring(0, _currentInput.length - 1);
         });
       }
@@ -2990,6 +3088,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     }
 
     setState(() {
+      _spacingEntryError = null;
+      if (_step == WorkflowStep.spacing) _spacingEntryCleared = true;
       if (_showErrorBanner) {
         _errorAcknowledged = true;
       }
@@ -3087,12 +3187,46 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
 
           _activePipeIndex = -1;
           _step = WorkflowStep.spacing;
+          _spacingEntryCenters = _centerPitchIn != null;
+          _spacingEntryCleared = false;
+          _spacingEntryError = null;
           _scrollToPipeOne();
           return;
 
         case WorkflowStep.spacing:
-          _centerPitchIn = null;
-          _space = takeClean(_space);
+          if (_currentInput.trim().isEmpty &&
+              _hasCompletedOnce &&
+              _spacingEntryCenters == (_centerPitchIn != null)) {
+            _spacingConfirmed = true;
+            _step = WorkflowStep.done;
+            _recomputeLayout();
+            return;
+          }
+          final value = _parseInches(_spacingEntryValue);
+          if (_spacingEntryCenters) {
+            var widestPair = 0.0;
+            for (var i = 1; i < _pipes.length; i++) {
+              widestPair = math.max(
+                  widestPair,
+                  (_outsideDiameterForTradeSize(_parseInches(_pipes[i - 1])) +
+                          _outsideDiameterForTradeSize(
+                              _parseInches(_pipes[i]))) /
+                      2);
+            }
+            if (value < widestPair - 1e-8) {
+              _spacingEntryError =
+                  'Pipes would overlap. Increase center-to-center spacing to at least '
+                  '${_formatToSixteenth((widestPair * 16).ceil() / 16)}".';
+              return;
+            }
+            _centerPitchIn = value;
+            _space = _formatToSixteenth(math.max(0, value - widestPair));
+          } else {
+            _centerPitchIn = null;
+            _space = _spacingEntryValue;
+          }
+          _customCenters = false;
+          _centerToCenterMode = _spacingEntryCenters;
           _currentInput = "";
           _spacingConfirmed = true;
           _importedMarks = null; // Manual spacing clear imported rack marks
@@ -3100,9 +3234,11 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           _recomputeLayout();
 
           if (isError) {
-            if (_hasCompletedOnce) {
-              _step = WorkflowStep.done;
-            }
+            // Spacing is accepted. A box that no longer fits needs a new width,
+            // rather than leaving Space confirmed with no next step active.
+            _step =
+                _hasCompletedOnce ? WorkflowStep.done : WorkflowStep.boxWidth;
+            _activePipeIndex = -1;
             return;
           }
 
@@ -3173,9 +3309,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           }
           break;
         case WorkflowStep.spacing:
-          _space = "";
-          _spacingConfirmed = false;
-          _recomputeLayout();
+          _spacingEntryCleared = true;
+          _spacingEntryError = null;
           break;
         case WorkflowStep.boxWidth:
           _boxWidth = "";
@@ -3214,6 +3349,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       _strutDepthIn = .875;
       _useOffset = false;
       _centerPitchIn = null;
+      _spacingEntryCenters = false;
+      _spacingEntryCleared = false;
+      _spacingEntryError = null;
       _viewState = {};
       _mainTipsExpanded = false;
       _undoStack.clear();
@@ -3548,7 +3686,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                 ]));
   }
 
-  Future<void> _shareLayoutFile(BuildContext routeContext) async {
+  Future<void> _shareLayoutFile(BuildContext routeContext,
+      {bool expandedView = false}) async {
     if (_fileBusy) return;
     _fileBusy = true;
     try {
@@ -3558,7 +3697,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         await AppShare.file(
             filename: 'box-layout.pw', contents: packet.encode());
       } finally {
-        if (mounted && routeContext.mounted) await _expandedFullscreen(true);
+        if (expandedView && mounted && routeContext.mounted)
+          await _expandedFullscreen(true);
       }
     } catch (error) {
       await _layoutFileError(error);
@@ -3656,7 +3796,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     }
   }
 
-  Future<void> _printLayout(BuildContext routeContext, bool showStruts) async {
+  Future<void> _printLayout(BuildContext routeContext, bool showStruts,
+      {bool expandedView = false}) async {
     try {
       _storeActiveRow();
       final measured = _measuredRows;
@@ -3691,7 +3832,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
             fullscreenDialog: true,
             builder: (_) => BoxLayoutPrintPreview(bytes: bytes)));
       } finally {
-        if (mounted && routeContext.mounted) await _expandedFullscreen(true);
+        if (expandedView && mounted && routeContext.mounted)
+          await _expandedFullscreen(true);
       }
     } catch (error) {
       if (!routeContext.mounted) return;
@@ -3716,6 +3858,13 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     _expandedPipeIndex = 0;
     bool inspect = false, fitWidth = true, focusRow = false;
     bool manualZoom = false;
+    bool showCenterline = true, selecting = false;
+    final selectedPipes = <int>{};
+    var selectionRowId = _rows[_activeRowIndex].id;
+    var selectionPipeCount = _pipes.length;
+    Set<int> dragSelection = {};
+    bool dragStartedInSelection = false;
+    double dragDelta = 0;
     bool rowOverview = false;
     bool spacingCenters = (_viewState['spacingCenters'] as bool?) ?? false;
     bool showStruts = (_viewState['showStruts'] as bool?) ?? true;
@@ -3763,6 +3912,19 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                 key: const ValueKey('box-expanded-rotation'),
                 quarterTurns: 1,
                 child: StatefulBuilder(builder: (context, refresh) {
+                  if (selectionRowId != _rows[_activeRowIndex].id ||
+                      selectionPipeCount != _pipes.length) {
+                    selecting = false;
+                    selectedPipes.clear();
+                    selectionRowId = _rows[_activeRowIndex].id;
+                    selectionPipeCount = _pipes.length;
+                  }
+                  void toggleSelection(int index) => refresh(() {
+                        selecting = true;
+                        inspect = false;
+                        if (!selectedPipes.remove(index))
+                          selectedPipes.add(index);
+                      });
                   String geometryKey(_BoxLayoutHistoryItem item) => jsonEncode([
                         item.boxWidth,
                         item.boxDepthIn,
@@ -3800,6 +3962,26 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                       if (before != null) addUndo(before);
                     });
                     refresh(() {});
+                  }
+
+                  Future<void> distributeBetween() async {
+                    if (selectedPipes.length != 2 || dragged != null) return;
+                    final endpoints = selectedPipes.toList();
+                    final preview = await showBoxDistributionDialog(
+                        routeContext,
+                        List.of(_centerMarksIn),
+                        List.of(_pipeODs),
+                        endpoints[0],
+                        endpoints[1],
+                        _formatToSixteenth);
+                    if (preview == null || !mounted || !routeContext.mounted)
+                      return;
+                    update(() {
+                      _importedMarks = List.of(preview.centers);
+                      _customCenters = true;
+                      _centerPitchIn = null;
+                      inspect = false;
+                    });
                   }
 
                   void setCenter(double x) {
@@ -3849,11 +4031,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                               : Icon(icon, size: 20 * toolbarScale, semanticLabel: label)));
                   void previewDrag(double localX) {
                     if (dragged == null || dragMarks == null) return;
-                    final x = (dragMarks![dragged!] +
-                        (localX - dragStartX) / dragGeometry!.scale);
+                    dragDelta = (localX - dragStartX) / dragGeometry!.scale;
                     update(() {
-                      _importedMarks = List.of(dragMarks!);
-                      _importedMarks![dragged!] = (x * 16).round() / 16;
+                      _importedMarks = translateBoxConduits(
+                          dragMarks!, dragSelection, dragged!, dragDelta);
                       _customCenters = true;
                       _centerPitchIn = null;
                     });
@@ -3883,16 +4064,35 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                     if (dragged == null) return;
                     final index = dragged!;
                     _liveBoxDrag = false;
+                    if (dragDelta.abs() < 1e-9) {
+                      refresh(() {
+                        selecting = true;
+                        selectedPipes
+                          ..clear()
+                          ..addAll(dragSelection);
+                        inspect = false;
+                        dragged = null;
+                        dragBefore = null;
+                      });
+                      return;
+                    }
                     update(() {
                       final marks = List<double>.of(_centerMarksIn);
-                      final order = List.generate(_pipes.length, (i) => i)
-                        ..sort((a, b) => marks[a].compareTo(marks[b]));
+                      final order = boxConduitOrder(marks);
                       final old = List<String>.of(_pipes);
                       _pipes = [for (final i in order) old[i]];
                       _importedMarks = [for (final i in order) marks[i]];
                       _customCenters = true;
                       _centerPitchIn = null;
                       _expandedPipeIndex = order.indexOf(index);
+                      if (dragStartedInSelection) {
+                        selectedPipes
+                          ..clear()
+                          ..addAll([
+                            for (var i = 0; i < order.length; i++)
+                              if (dragSelection.contains(order[i])) i,
+                          ]);
+                      }
                       dragged = null;
                     }, recordUndo: false);
                     if (dragBefore != null) {
@@ -4235,12 +4435,15 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                                         child:
                                                             SingleChildScrollView(
                                                                 child: Text(
-                                                                    'MEASURE\nTop marks show left-edge or center-to-center distances. Use Spacing to choose the display or change the gap. From switches the depth reference: box back, strut face or wall.\n\n'
-                                                                    'EDIT\nTap a pipe to choose its size from the bottom strip. Hold and drag horizontally to watch its center measurement update live to the nearest 1/16 inch; other centers stay fixed. Tap empty space beside a pipe, then choose a size to add one. Tap X in the strip to enter an exact center. Remove deletes the selected pipe; Undo restores changes. Change gap evenly re-spaces the selected row, replacing manual or matched positions. Close the strip for a clear view.\n\n'
-                                                                    'STRUT & ROWS\nAdd row copies the selected row. Tap a strut to select its row, shown in lighter silver, or use Switch row in the Row menu. Hold a strut and drag up or down to move the entire row; Row start updates live. Strut setup lets you select a size and use + or \u2212. Row start moves that row out from the box back; you can also tap its outlined label on the drawing. Match centers to previous row lines up corresponding pipes, even with different sizes; both rows need the same pipe count. The Strut menu offers Strut View, Box View, and Strut Setup for the selected row. View changes keep positions and measurements unchanged.\n\n'
-                                                                    'VIEW & FIT\nFit width fits the horizontal layout; scroll vertically to reach the box top and other rows. Scroll view gives you a larger working view. Pinch to zoom. Focus selected row hides the other rows; Show all rows brings them back. AUTO depth grows with the layout; enter an actual depth to check the box size.\n\n'
-                                                                    'SAVE / SHARE\nDone saves all rows to MR 1 and returns to results. Start New Box saves before clearing. Tap MR to reopen and keep editing. Print / Share offers a PDF or an editable .pw copy. To open a received .pw file, use PW → Open .pw file.\n\n'
-                                                                    'WARNINGS\nAmber messages flag overlap, overflow or close spacing. The suggested 1-inch pipe gap is optional; use Increase gap to 1 inch or keep your layout. Undo restores the previous spacing. RMC layouts also screen Eaton Myers reference center spacing through 4 inches; Increase spacing applies that allowance, with Undo available. Grounding bushings may need more space, depending on the lug. The Myers allowance is not required for ordinary lockrings and does not verify other fitting families or tool access.',
+                                                                    "MEASURE\nTop marks measure from the left edge of the box to each pipe's center. Use 'Spacing' to show center-to-center distances instead, or change the gap.\n\nEach green bottom mark measures from the back of the box to the center of the pipe above it, including the strut or offset and half the pipe's outside diameter. If the support is moved away from the box back, that distance is included too.\n\nTap a pipe to see its measurement on the side. 'From' changes the depth reference to box back, strut face or wall.\n\n"
+                                                                    "EDIT\nTap a pipe to change its size or remove it using the bottom strip. Hold and drag it sideways to move it; its center measurement updates to the nearest 1/16 inch. Other pipes stay fixed.\n\nTap empty space beside the pipes, then choose a size to add a pipe at the circle-plus marker. 'X' in the strip lets you enter an exact center position. 'Undo' restores changes. 'Change gap' evenly re-spaces the whole selected row, replacing manual positions.\n\n"
+                                                                    "GROUP MOVE\nLong-press and release a pipe, or tap 'Select', to show checkboxes. Check the pipes you want, then drag any selected pipe to move the group. Their spacing stays fixed. 'Done selecting' hides the checkboxes without closing the drawing.\n\n"
+                                                                    "DISTRIBUTE BETWEEN\nSelect two endpoint pipes and tap 'Distribute Between'. Choose equal clear gaps or equal center-to-center spacing for the pipes between them. The endpoints and pipes outside them stay fixed. 'Apply' keeps the preview; 'Cancel' changes nothing. 'Undo' restores the previous positions. If pipes overlap, spread the endpoints farther apart or try the other spacing option.\n\n"
+                                                                    "CENTERLINE\nThe dotted line and C/L symbol mark the middle of the box. Tap 'Centerline' to hide it.\n\n"
+                                                                    "STRUT & ROWS\nTap a strut to select its row. Hold and drag the strut up or down to move that row. 'Row start' is the distance from the box back to the back of that row's support.\n\nUse 'Strut' for view and support-size options. Use 'Row' to add or switch rows. 'Match centers to previous row' aligns corresponding pipes; both rows need the same pipe count.\n\n"
+                                                                    "VIEW & FIT\n'Fit width' fits the layout across the screen. 'Scroll view' gives you a larger working view; pinch to zoom. Scroll to reach other rows or the box top. 'Focus selected row' hides other rows; 'Show all rows' brings them back. AUTO depth grows with the layout; enter an actual depth to check the box size.\n\n"
+                                                                    "SAVE / SHARE\n'Done' saves all rows to MR 1 and returns to results. 'Start New Box' saves before clearing. Tap 'MR' to reopen. 'PW' offers a PDF or an editable .pw file. To open a received .pw file, choose Pipe & Wire; if mail shows a preview, use Share → Pipe & Wire. 'Open .pw file' opens a saved copy.\n\n"
+                                                                    "WARNINGS\nAmber messages flag overlap, overflow or close spacing. The suggested 1-inch pipe gap is optional. 'Increase gap to 1 inch' adjusts it; 'Undo' restores your spacing.\n\nRMC layouts also check Eaton Myers reference center spacing through 4 inches. 'Increase spacing' applies that allowance. Grounding bushings may need more room for the lug. The Myers allowance is not required for ordinary lockrings and does not verify other fittings or tool access.",
                                                                     style: TextStyle(
                                                                         color: Colors
                                                                             .white,
@@ -4304,6 +4507,15 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                       _useOffset ? 'OFFSET FACE' : 'STRUT FACE',
                     _BoxDepthReference.wall => 'WALL'
                   };
+                  final selectedDepth = selected < 0
+                      ? null
+                      : depths[selected] -
+                          switch (_depthReference) {
+                            _BoxDepthReference.boxBack => 0.0,
+                            _BoxDepthReference.strutFace =>
+                              rows[_activeRowIndex].face,
+                            _BoxDepthReference.wall => -_wallToBoxBackIn,
+                          };
                   return Material(
                       key: const ValueKey('box-expanded-view'),
                       color: const Color(0xFF090A0C),
@@ -4622,6 +4834,29 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                                               3]),
                                               key: const ValueKey(
                                                   'box-expanded-reference')),
+                                          button(
+                                              'Centerline',
+                                              () => refresh(() =>
+                                                  showCenterline =
+                                                      !showCenterline),
+                                              active: showCenterline,
+                                              key: const ValueKey(
+                                                  'box-expanded-centerline')),
+                                          button(
+                                              'Select',
+                                              () => refresh(() {
+                                                    selecting = !selecting;
+                                                    selectedPipes.clear();
+                                                    if (selecting &&
+                                                        _pipes.isNotEmpty) {
+                                                      selectedPipes.add(
+                                                          _expandedPipeIndex);
+                                                    }
+                                                    inspect = false;
+                                                  }),
+                                              active: selecting,
+                                              key: const ValueKey(
+                                                  'box-expanded-select')),
                                           PwFileButton(
                                             key: const ValueKey(
                                                 'box-expanded-print'),
@@ -4632,11 +4867,13 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                             onSelected: (action) async {
                                               if (action == PwFileAction.pdf) {
                                                 await _printLayout(
-                                                    routeContext, showStruts);
+                                                    routeContext, showStruts,
+                                                    expandedView: true);
                                               } else {
                                                 syncView();
                                                 await _shareLayoutFile(
-                                                    routeContext);
+                                                    routeContext,
+                                                    expandedView: true);
                                               }
                                             },
                                           ),
@@ -4658,6 +4895,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                   if (_undoStack.isEmpty) return;
                                   update(() {
                                     _restoreLayout(_undoStack.removeLast());
+                                    selecting = false;
+                                    selectedPipes.clear();
                                     inspect = false;
                                     pendingRow = null;
                                     pendingX = null;
@@ -4830,6 +5069,17 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                               pendingRadius: .922 * geometry.scale / 2,
                               centerDistances: spacingCenters,
                               showStruts: showStruts,
+                              showCenterline: showCenterline,
+                              viewZoom: () =>
+                                  transform.value.getMaxScaleOnAxis(),
+                              groupSelected: {
+                                if (selecting)
+                                  for (var i = 0; i < pipeIndices.length; i++)
+                                    if (rowIndices[i] == _activeRowIndex &&
+                                        selectedPipes.contains(pipeIndices[i]))
+                                      i,
+                              },
+                              selectionMode: selecting,
                               rows: rows,
                               reference: _depthReference,
                               rowIndices: rowIndices,
@@ -4889,179 +5139,411 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                   child: SizedBox(
                                       width: canvasWidth,
                                       height: canvasHeight,
-                                      child: GestureDetector(
-                                        key: const ValueKey(
-                                            'box-expanded-drawing'),
-                                        behavior: HitTestBehavior.opaque,
-                                        onTapUp: (d) {
-                                          if (rows[_activeRowIndex]
-                                                      .row
-                                                      .startIn >
-                                                  0 &&
-                                              painter
-                                                  .rowStartLabelRect(
-                                                      _activeRowIndex)
-                                                  .contains(d.localPosition)) {
-                                            edit('Support start');
-                                            return;
-                                          }
+                                      child: RawGestureDetector(
+                                          gestures: {
+                                            if (selecting)
+                                              _BoxGroupPanRecognizer:
+                                                  GestureRecognizerFactoryWithHandlers<
+                                                          _BoxGroupPanRecognizer>(
+                                                      () =>
+                                                          _BoxGroupPanRecognizer(),
+                                                      (recognizer) {
+                                                recognizer
+                                                  ..gestureSettings =
+                                                      const DeviceGestureSettings(
+                                                          touchSlop: 2)
+                                                  ..dragStartBehavior =
+                                                      DragStartBehavior.down
+                                                  ..canStart = (position) {
+                                                    final hit =
+                                                        geometry.hit(position);
+                                                    return hit != null &&
+                                                        rowIndices[hit] ==
+                                                            _activeRowIndex &&
+                                                        selectedPipes.contains(
+                                                            pipeIndices[hit]);
+                                                  }
+                                                  ..onStart = (d) {
+                                                    final hit = geometry
+                                                        .hit(d.localPosition);
+                                                    if (hit == null) return;
+                                                    dragged = pipeIndices[hit];
+                                                    dragStartedInSelection =
+                                                        true;
+                                                    dragSelection =
+                                                        Set.of(selectedPipes);
+                                                    dragDelta = 0;
+                                                    dragGeometry = geometry;
+                                                    dragStartX =
+                                                        d.localPosition.dx;
+                                                    dragBefore =
+                                                        _captureLayout();
+                                                    dragMarks =
+                                                        List.of(_centerMarksIn);
+                                                    _liveBoxDrag = true;
+                                                    refresh(() {
+                                                      _expandedPipeIndex =
+                                                          pipeIndices[hit];
+                                                    });
+                                                  }
+                                                  ..onUpdate = ((d) =>
+                                                      previewDrag(
+                                                          d.localPosition.dx))
+                                                  ..onEnd =
+                                                      ((_) => finishDrag())
+                                                  ..onCancel = finishDrag;
+                                              }),
+                                          },
+                                          child: GestureDetector(
+                                            key: const ValueKey(
+                                                'box-expanded-drawing'),
+                                            behavior: HitTestBehavior.opaque,
+                                            dragStartBehavior:
+                                                DragStartBehavior.down,
+                                            onTapUp: (d) {
+                                              if (rows[_activeRowIndex]
+                                                          .row
+                                                          .startIn >
+                                                      0 &&
+                                                  painter
+                                                      .rowStartLabelRect(
+                                                          _activeRowIndex)
+                                                      .contains(
+                                                          d.localPosition)) {
+                                                edit('Support start');
+                                                return;
+                                              }
 
-                                          // Support selection is separate from pipe editing.
-                                          for (final r in showStruts
-                                              ? visible
-                                              : <int>[]) {
-                                            final row = rows[r];
-                                            final band = Rect.fromLTRB(
-                                                geometry.box.left,
-                                                geometry.y(row.face) - 3,
-                                                geometry.box.right,
-                                                geometry.y(row.row.startIn) +
-                                                    3);
-                                            if (band
-                                                .contains(d.localPosition)) {
-                                              update(() {
-                                                _selectRow(r);
-                                                viewportTargetRow = r;
-                                                _expandedPipeIndex = 0;
-                                                inspect = false;
-                                                pendingRow = null;
-                                                pendingX = null;
-                                              }, recordUndo: false);
-                                              return;
-                                            }
-                                          }
-                                          final hit =
-                                              geometry.hit(d.localPosition);
-                                          if (hit == null) {
-                                            int? row;
-                                            final x = (d.localPosition.dx -
-                                                    geometry.box.left) /
-                                                geometry.scale;
-                                            var distance = double.infinity;
-                                            if (x >= 0 && x <= width) {
-                                              for (final r in visible) {
-                                                final radius = rows[r]
-                                                        .ods
-                                                        .reduce(math.max) /
-                                                    2;
-                                                final dy = (d.localPosition.dy -
-                                                        geometry.y(
-                                                            rows[r].face +
-                                                                radius))
-                                                    .abs();
-                                                if (d.localPosition.dy <
-                                                        geometry
-                                                            .y(rows[r].face) &&
-                                                    dy <=
-                                                        math.max(
-                                                            24,
-                                                            radius *
-                                                                    geometry
-                                                                        .scale +
-                                                                6) &&
-                                                    dy < distance) {
-                                                  row = r;
-                                                  distance = dy;
+                                              // Support selection is separate from pipe editing.
+                                              for (final r in showStruts
+                                                  ? visible
+                                                  : <int>[]) {
+                                                final row = rows[r];
+                                                final band = Rect.fromLTRB(
+                                                    geometry.box.left,
+                                                    geometry.y(row.face) - 3,
+                                                    geometry.box.right,
+                                                    geometry.y(
+                                                            row.row.startIn) +
+                                                        3);
+                                                if (band.contains(
+                                                    d.localPosition)) {
+                                                  update(() {
+                                                    _selectRow(r);
+                                                    viewportTargetRow = r;
+                                                    _expandedPipeIndex = 0;
+                                                    inspect = false;
+                                                    pendingRow = null;
+                                                    pendingX = null;
+                                                  }, recordUndo: false);
+                                                  return;
                                                 }
                                               }
-                                            }
-                                            refresh(() {
-                                              pendingRow = row;
-                                              pendingX = row == null
-                                                  ? null
-                                                  : (x * 16).round() / 16;
-                                              inspect = row != null;
-                                            });
-                                          } else {
-                                            update(() {
-                                              _selectRow(rowIndices[hit]);
-                                              viewportTargetRow =
-                                                  rowIndices[hit];
-                                              _expandedPipeIndex =
-                                                  pipeIndices[hit];
-                                              inspect = true;
+                                              final hit =
+                                                  geometry.hit(d.localPosition);
+                                              if (hit != null &&
+                                                  selecting &&
+                                                  rowIndices[hit] ==
+                                                      _activeRowIndex) {
+                                                toggleSelection(
+                                                    pipeIndices[hit]);
+                                                return;
+                                              }
+                                              if (hit == null) {
+                                                int? row;
+                                                final x = (d.localPosition.dx -
+                                                        geometry.box.left) /
+                                                    geometry.scale;
+                                                var distance = double.infinity;
+                                                if (x >= 0 && x <= width) {
+                                                  for (final r in visible) {
+                                                    final radius = rows[r]
+                                                            .ods
+                                                            .reduce(math.max) /
+                                                        2;
+                                                    final dy = (d.localPosition
+                                                                .dy -
+                                                            geometry.y(
+                                                                rows[r].face +
+                                                                    radius))
+                                                        .abs();
+                                                    if (d.localPosition.dy <
+                                                            geometry.y(
+                                                                rows[r].face) &&
+                                                        dy <=
+                                                            math.max(
+                                                                24,
+                                                                radius *
+                                                                        geometry
+                                                                            .scale +
+                                                                    6) &&
+                                                        dy < distance) {
+                                                      row = r;
+                                                      distance = dy;
+                                                    }
+                                                  }
+                                                }
+                                                refresh(() {
+                                                  pendingRow = row;
+                                                  pendingX = row == null
+                                                      ? null
+                                                      : (x * 16).round() / 16;
+                                                  inspect = row != null;
+                                                });
+                                              } else {
+                                                update(() {
+                                                  _selectRow(rowIndices[hit]);
+                                                  viewportTargetRow =
+                                                      rowIndices[hit];
+                                                  _expandedPipeIndex =
+                                                      pipeIndices[hit];
+                                                  inspect = true;
+                                                  pendingRow = null;
+                                                  pendingX = null;
+                                                });
+                                              }
+                                            },
+                                            onLongPressStart: (d) {
+                                              final hit =
+                                                  geometry.hit(d.localPosition);
+                                              if (hit == null) {
+                                                for (final r in showStruts
+                                                    ? visible
+                                                    : <int>[]) {
+                                                  final row = rows[r];
+                                                  final band = Rect.fromLTRB(
+                                                      geometry.box.left,
+                                                      geometry.y(row.face) - 3,
+                                                      geometry.box.right,
+                                                      geometry.y(
+                                                              row.row.startIn) +
+                                                          3);
+                                                  if (!band.contains(
+                                                      d.localPosition))
+                                                    continue;
+                                                  dragBefore = _captureLayout();
+                                                  dragGeometry = geometry;
+                                                  dragStartY =
+                                                      d.localPosition.dy;
+                                                  rowStartBeforeDrag =
+                                                      row.row.startIn;
+                                                  draggedRow = r;
+                                                  _liveBoxDrag = true;
+                                                  update(() {
+                                                    _selectRow(r);
+                                                    viewportTargetRow = r;
+                                                    _expandedPipeIndex = 0;
+                                                    inspect = false;
+                                                    pendingRow = null;
+                                                    pendingX = null;
+                                                  }, recordUndo: false);
+                                                  HapticFeedback
+                                                      .selectionClick();
+                                                  return;
+                                                }
+                                                return;
+                                              }
+                                              dragged = pipeIndices[hit];
+                                              if (rowIndices[hit] !=
+                                                  _activeRowIndex) {
+                                                selecting = false;
+                                                selectedPipes.clear();
+                                              }
+                                              dragStartedInSelection =
+                                                  selecting;
+                                              dragSelection = selecting &&
+                                                      selectedPipes
+                                                          .contains(dragged)
+                                                  ? Set.of(selectedPipes)
+                                                  : {dragged!};
+                                              dragDelta = 0;
+                                              dragGeometry = geometry;
+                                              dragStartX = d.localPosition.dx;
                                               pendingRow = null;
                                               pendingX = null;
-                                            });
-                                          }
-                                        },
-                                        onLongPressStart: (d) {
-                                          final hit =
-                                              geometry.hit(d.localPosition);
-                                          if (hit == null) {
-                                            for (final r in showStruts
-                                                ? visible
-                                                : <int>[]) {
-                                              final row = rows[r];
-                                              final band = Rect.fromLTRB(
-                                                  geometry.box.left,
-                                                  geometry.y(row.face) - 3,
-                                                  geometry.box.right,
-                                                  geometry.y(row.row.startIn) +
-                                                      3);
-                                              if (!band.contains(
-                                                  d.localPosition)) continue;
                                               dragBefore = _captureLayout();
-                                              dragGeometry = geometry;
-                                              dragStartY = d.localPosition.dy;
-                                              rowStartBeforeDrag =
-                                                  row.row.startIn;
-                                              draggedRow = r;
                                               _liveBoxDrag = true;
                                               update(() {
-                                                _selectRow(r);
-                                                viewportTargetRow = r;
-                                                _expandedPipeIndex = 0;
-                                                inspect = false;
-                                                pendingRow = null;
-                                                pendingX = null;
-                                              }, recordUndo: false);
-                                              HapticFeedback.selectionClick();
-                                              return;
-                                            }
-                                            return;
-                                          }
-                                          dragged = pipeIndices[hit];
-                                          dragGeometry = geometry;
-                                          dragStartX = d.localPosition.dx;
-                                          pendingRow = null;
-                                          pendingX = null;
-                                          dragBefore = _captureLayout();
-                                          _liveBoxDrag = true;
-                                          update(() {
-                                            _selectRow(rowIndices[hit]);
-                                            _expandedPipeIndex =
-                                                pipeIndices[hit];
-                                          });
-                                          dragMarks = List.of(_centerMarksIn);
-                                        },
-                                        onLongPressMoveUpdate: (d) {
-                                          if (draggedRow != null) {
-                                            previewRowDrag(d.localPosition.dy);
-                                          } else {
-                                            previewDrag(d.localPosition.dx);
-                                          }
-                                        },
-                                        onLongPressEnd: (_) => finishDrag(),
-                                        onLongPressCancel: finishDrag,
-                                        child: CustomPaint(painter: painter),
-                                      ))));
+                                                _selectRow(rowIndices[hit]);
+                                                _expandedPipeIndex =
+                                                    pipeIndices[hit];
+                                              });
+                                              dragMarks =
+                                                  List.of(_centerMarksIn);
+                                            },
+                                            onLongPressMoveUpdate: (d) {
+                                              if (draggedRow != null) {
+                                                previewRowDrag(
+                                                    d.localPosition.dy);
+                                              } else {
+                                                previewDrag(d.localPosition.dx);
+                                              }
+                                            },
+                                            onLongPressEnd: (_) => finishDrag(),
+                                            onLongPressCancel: finishDrag,
+                                            child: Stack(children: [
+                                              Positioned.fill(
+                                                  child: CustomPaint(
+                                                      painter: painter)),
+                                              if (selecting)
+                                                for (var i = 0;
+                                                    i < pipeIndices.length;
+                                                    i++)
+                                                  if (rowIndices[i] ==
+                                                      _activeRowIndex)
+                                                    Positioned(
+                                                      left: (geometry
+                                                                  .center(i)
+                                                                  .dx +
+                                                              ods[i] *
+                                                                  geometry
+                                                                      .scale /
+                                                                  2 -
+                                                              12)
+                                                          .clamp(
+                                                              0.0,
+                                                              math.max(
+                                                                  0.0,
+                                                                  canvasWidth -
+                                                                      32)),
+                                                      top: (geometry
+                                                                  .center(i)
+                                                                  .dy -
+                                                              ods[i] *
+                                                                  geometry
+                                                                      .scale /
+                                                                  2 -
+                                                              22)
+                                                          .clamp(
+                                                              0.0,
+                                                              math.max(
+                                                                  0.0,
+                                                                  canvasHeight -
+                                                                      32)),
+                                                      child: Material(
+                                                        color: const Color(
+                                                            0xFF16191D),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4),
+                                                        child: SizedBox(
+                                                          width: 32,
+                                                          height: 32,
+                                                          child: Semantics(
+                                                              label:
+                                                                  'Select pipe ${pipeIndices[i] + 1}',
+                                                              child: Checkbox(
+                                                                key: ValueKey(
+                                                                    'box-select-pipe-${pipeIndices[i]}'),
+                                                                value: selectedPipes
+                                                                    .contains(
+                                                                        pipeIndices[
+                                                                            i]),
+                                                                activeColor: Colors
+                                                                    .greenAccent,
+                                                                checkColor:
+                                                                    Colors
+                                                                        .black,
+                                                                side: const BorderSide(
+                                                                    color: Colors
+                                                                        .white70),
+                                                                materialTapTargetSize:
+                                                                    MaterialTapTargetSize
+                                                                        .shrinkWrap,
+                                                                onChanged: dragged ==
+                                                                        null
+                                                                    ? (_) => toggleSelection(
+                                                                        pipeIndices[
+                                                                            i])
+                                                                    : null,
+                                                              )),
+                                                        ),
+                                                      ),
+                                                    ),
+                                            ]),
+                                          )))));
                         })),
-                        if (inspect)
+                        if (selecting)
+                          SizedBox(
+                              height: 42,
+                              child: Row(children: [
+                                const SizedBox(width: 10),
+                                Expanded(
+                                    child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                            '${selectedPipes.length} selected · drag to move',
+                                            key: const ValueKey(
+                                                'box-group-selection-status'),
+                                            style: const TextStyle(
+                                                color: Colors.greenAccent,
+                                                fontSize: 14)))),
+                                Tooltip(
+                                    message:
+                                        'Select exactly two endpoints; only the conduits between them move.',
+                                    child: TextButton(
+                                      key: const ValueKey(
+                                          'box-distribute-between'),
+                                      onPressed: selectedPipes.length == 2 &&
+                                              dragged == null
+                                          ? distributeBetween
+                                          : null,
+                                      style: TextButton.styleFrom(
+                                          foregroundColor: Colors.white),
+                                      child: const Text('Distribute Between',
+                                          style: TextStyle(fontSize: 13)),
+                                    )),
+                                TextButton.icon(
+                                    key: const ValueKey(
+                                        'box-group-selection-close'),
+                                    onPressed: () => refresh(() {
+                                          selecting = false;
+                                          selectedPipes.clear();
+                                        }),
+                                    icon: const Icon(Icons.check,
+                                        color: Colors.white, size: 18),
+                                    label: const Text('Done selecting',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13))),
+                              ]))
+                        else if (inspect)
                           SizedBox(
                               height: 42,
                               child: Row(children: [
                                 Padding(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8),
-                                    child: Text(
-                                        pendingRow == null
-                                            ? 'Pipe ${_expandedPipeIndex + 1}'
-                                            : 'New pipe',
-                                        key: const ValueKey(
-                                            'box-expanded-selected'),
-                                        style: const TextStyle(
-                                            color: Colors.greenAccent))),
+                                    child: SizedBox(
+                                        width: pendingRow == null ? 180 : 64,
+                                        child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                      pendingRow == null
+                                                          ? 'Row ${_rows[_activeRowIndex].id} · Pipe ${_expandedPipeIndex + 1} · ${labels[selected]}'
+                                                          : 'New pipe',
+                                                      key: const ValueKey(
+                                                          'box-expanded-selected'),
+                                                      style: const TextStyle(
+                                                          color: Colors
+                                                              .greenAccent,
+                                                          fontSize: 13)),
+                                                  if (selectedDepth != null)
+                                                    Text(
+                                                        '$referenceLabel → CENTER ${_formatToSixteenth(selectedDepth)}\u2033',
+                                                        key: const ValueKey(
+                                                            'box-expanded-selected-depth'),
+                                                        style: const TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 12)),
+                                                ])))),
                                 if (pendingRow == null)
                                   button(
                                       'X ${_formatToSixteenth(_centerMarksIn[_expandedPipeIndex])}\u2033',
@@ -5270,20 +5752,32 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
 
   bool _mainTipsExpanded = false;
   WorkflowStep? _tipsTopic;
+  String get _mainTipSummary => switch (_tipsTopic ?? _step) {
+        WorkflowStep.typeSelect => 'Tap EMT / RMC to choose the conduit type.',
+        WorkflowStep.strutSelect => _useOffset
+            ? 'Offset sets clearance to the pipe outside.'
+            : 'Add each strut piece; Done keeps the stack.',
+        WorkflowStep.pipeCount => 'Set the pipe count for this row.',
+        WorkflowStep.pipeSizes => 'Scroll the pipe sizes to see more.',
+        WorkflowStep.spacing => 'Choose Clear gap or Center-to-center.',
+        WorkflowStep.boxWidth => 'Total = conduit widths + gaps between them.',
+        WorkflowStep.done =>
+          'Tap Space for center-to-center; press and hold Space to edit.',
+      };
   String get _mainTipText => switch (_tipsTopic ?? _step) {
         WorkflowStep.typeSelect =>
-          'Tap EMT / RMC to choose conduit type. Next choose Strut or Offset. Dimensions use the actual outside diameter for that type.',
+          'Tap EMT / RMC to choose conduit type. Dimensions use the actual outside diameter for that type. Next, choose Strut or Offset.',
         WorkflowStep.strutSelect => _useOffset
             ? 'Enter the offset height. Measure from the back of the box. The app calculates the pipe centers automatically.'
             : 'Strut: highlight 7/8 or 1 5/8, then press + for each piece. Minus removes only the highlighted size. Done keeps the stack; choose Offset for a measured stand-off without strut.',
         WorkflowStep.pipeCount =>
           'Enter how many conduits are in this row, then tap the check mark. Next choose each conduit size with the Pipe button.',
         WorkflowStep.pipeSizes =>
-          'Select a conduit, then tap its trade size from the size strip. Check every pipe before entering Space. Different sizes use different outside diameters.',
+          'Select a conduit, then tap its trade size from the size strip. Measurements update automatically for the selected trade sizes. Check every pipe before entering Space.',
         WorkflowStep.spacing =>
-          'Enter the clear edge-to-edge gap between pipes, then confirm. In results, tap Space to switch to center-to-center marks; hold Space to change the gap. Custom positions are reset when you enter a new gap.',
+          'Clear gap is edge-to-edge; Center-to-center is center spacing. Enter a value and tap the check mark. Tap Space again to switch.',
         WorkflowStep.boxWidth =>
-          'Enter the box width, then confirm. Center marks are measured from the left box edge. After confirming, the results screen has Expand Box View, where you can set depth and add rows.',
+          'Total spans the outside edge of the first conduit to the outside edge of the last, including the gaps between them. Choose a box width that leaves clearance at both ends. Next, on results, Expand Box View gives a larger view of all conduits.',
         WorkflowStep.done =>
           'Scroll left to see all pipes. Expand Box View opens the editable drawing. Measure from the left edge of the box to mark the centers.',
       };
@@ -5292,14 +5786,14 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     final guidance = isSuccess &&
             _tipsTopic == null &&
             _step == WorkflowStep.done
-        ? 'Top row: left box edge to pipe center. Bottom row: box back to pipe center.\n\n'
-            'Tap Space for center-to-center marks; hold Space to edit the gap. Scroll the pipe strip sideways to see all conduits.\n\n'
-            'Expand Box View opens the editable drawing. Done saves all rows to MR 1. Start New Box saves before clearing; MR reopens a saved layout. To the Rack transfers only the selected row.\n\n'
+        ? 'Each bottom measurement runs from the back of the box to the center of the pipe directly above it. It includes the strut stack (or offset height) plus half that pipe’s outside diameter. Scroll sideways to see all conduits.\n\n'
+            'Expand Box View opens the editable drawing. Done saves all rows to MR 1. Start New Box saves before clearing; MR reopens a saved layout.\n\n'
+            'To the Rack transfers the selected row to Rack Builder for parallel conduit runs on strut racks.\n\n'
             'Use PW at the top to open a .pw file or print/share this layout.'
         : _mainTipText;
     return Container(
       key: const ValueKey('box-pinned-tips'),
-      margin: const EdgeInsets.only(top: 4, bottom: 8),
+      margin: const EdgeInsets.fromLTRB(6, 4, 6, 8),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
           color: const Color(0xFF171717),
@@ -5315,16 +5809,29 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                   setState(() => _mainTipsExpanded = !_mainTipsExpanded);
                   _saveCurrentToHistory();
                 },
-                child: SizedBox(
-                    height: 48,
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(children: [
                       Expanded(
-                          child: Text(
-                              _mainTipsExpanded ? 'Hide tips' : 'Show tips',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600))),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                            Text(_mainTipsExpanded ? 'Hide tips' : 'Show tips',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text(_mainTipSummary,
+                                key: const ValueKey('box-main-tips-preview'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                    height: 1.2)),
+                          ])),
                       Icon(
                           _mainTipsExpanded
                               ? Icons.expand_less
@@ -5354,12 +5861,6 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
 
   @override
   Widget build(BuildContext context) {
-    if (isSuccess && _hintToggleTimer == null) {
-      _startHintToggle();
-    } else if (!isSuccess && _hintToggleTimer != null) {
-      _stopHintToggle();
-    }
-
     final isMRActive = _mrBadge != null;
 
     return Column(
@@ -5392,6 +5893,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                             children: [
                               const SizedBox(height: 6),
                               _buildModeTopBar(),
+                              if (_step == WorkflowStep.spacing)
+                                _buildSpacingEntryOptions(),
                               if (_rows.length > 1)
                                 SizedBox(
                                     height: 40,
@@ -5428,6 +5931,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                               const SizedBox(height: 4),
                               _buildDisplayBar(),
                               if (_hasCompletedOnce &&
+                                  _step != WorkflowStep.spacing &&
                                   _pipes.isNotEmpty &&
                                   !_pipes.contains('--') &&
                                   _parseInches(_boxWidth) > 0)
@@ -5517,6 +6021,9 @@ class _BoxTopPainter extends CustomPainter {
   final bool overview;
   final bool centerDistances;
   final bool showStruts;
+  final bool showCenterline, selectionMode;
+  final Set<int> groupSelected;
+  final double Function()? viewZoom;
   final Rect Function()? visibleBounds;
   final int activeRow;
   final String Function(double) format;
@@ -5539,6 +6046,10 @@ class _BoxTopPainter extends CustomPainter {
       {this.overview = false,
       this.centerDistances = false,
       this.showStruts = true,
+      this.showCenterline = false,
+      this.selectionMode = false,
+      this.groupSelected = const {},
+      this.viewZoom,
       this.visibleBounds,
       Listenable? repaint,
       this.activeRow = 0,
@@ -5578,6 +6089,44 @@ class _BoxTopPainter extends CustomPainter {
   Offset get boxBackLabelPosition => Offset(g.box.left + 70, g.y(0) + 38);
   Color guideColor(int index) =>
       index == selected ? Colors.white : Colors.greenAccent;
+  double get centerlineMidpoint => g.width / 2;
+  void _paintCenterline(Canvas canvas) {
+    final zoom = viewZoom?.call() ?? 1.0;
+    final bounds = visibleBounds?.call() ?? (Offset.zero & g.size);
+    final centerX = g.box.left + centerlineMidpoint * g.scale;
+    final guide = Paint()
+      ..color = const Color(0x607FC9B1)
+      ..strokeWidth = 1 / zoom;
+    final top = math.max(g.box.top, bounds.top);
+    final bottom = math.min(g.box.bottom, bounds.bottom);
+    for (var y = top; y < bottom; y += 12 / zoom) {
+      canvas.drawLine(Offset(centerX, y),
+          Offset(centerX, math.min(y + 6 / zoom, bottom)), guide);
+    }
+    if (centerX >= bounds.left && centerX <= bounds.right) {
+      // Draw the overlapping C/L mark directly so every phone has the symbol.
+      final origin = Offset(centerX, g.y(0) + 13 / zoom);
+      canvas.save();
+      canvas.translate(origin.dx, origin.dy);
+      canvas.scale(1 / zoom);
+      canvas.drawRect(const Rect.fromLTWH(-9, -9, 18, 18),
+          Paint()..color = const Color(0xFF0E1318));
+      final ink = Paint()
+        ..color = const Color(0xFFA4E4CC)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4;
+      canvas.drawArc(const Rect.fromLTWH(-6, -5, 10, 11), math.pi / 4,
+          math.pi * 1.5, false, ink);
+      canvas.drawPath(
+          Path()
+            ..moveTo(0, -8)
+            ..lineTo(0, 3)
+            ..lineTo(6, 3),
+          ink);
+      canvas.restore();
+    }
+  }
+
   Rect _labelRect(String text, Offset center, {double size = 14}) {
     final p = TextPainter(
         text: TextSpan(
@@ -5711,7 +6260,9 @@ class _BoxTopPainter extends CustomPainter {
   }
 
   void _dimension(Canvas canvas, Offset a, Offset b, String label,
-      {bool vertical = false, Color color = Colors.white54}) {
+      {bool vertical = false,
+      Color color = Colors.white54,
+      Rect? labelBounds}) {
     final paint = Paint()
       ..color = color
       ..strokeWidth = 1;
@@ -5719,8 +6270,24 @@ class _BoxTopPainter extends CustomPainter {
     final tick = vertical ? const Offset(4, 0) : const Offset(0, 4);
     canvas.drawLine(a - tick, a + tick, paint);
     canvas.drawLine(b - tick, b + tick, paint);
-    _text(canvas, label,
-        (a + b) / 2 + (vertical ? const Offset(-10, 0) : const Offset(0, 11)),
+    var labelCenter =
+        (a + b) / 2 + (vertical ? const Offset(-10, 0) : const Offset(0, 11));
+    if (labelBounds != null) {
+      final bounds = labelBounds.deflate(6);
+      final labelSize = _labelRect(label, Offset.zero).size;
+      final halfWidth = (vertical ? labelSize.height : labelSize.width) / 2;
+      final halfHeight = (vertical ? labelSize.width : labelSize.height) / 2;
+      labelCenter = Offset(
+          bounds.width <= halfWidth * 2
+              ? bounds.center.dx
+              : labelCenter.dx
+                  .clamp(bounds.left + halfWidth, bounds.right - halfWidth),
+          bounds.height <= halfHeight * 2
+              ? bounds.center.dy
+              : labelCenter.dy
+                  .clamp(bounds.top + halfHeight, bounds.bottom - halfHeight));
+    }
+    _text(canvas, label, labelCenter,
         color: color, vertical: vertical, size: 14);
   }
 
@@ -5827,8 +6394,11 @@ class _BoxTopPainter extends CustomPainter {
             ? 'AUTO PREVIEW (${format(g.depth)}\u2033)'
             : 'DEPTH ${format(g.depth)}\u2033',
         vertical: true);
+    if (showCenterline) _paintCenterline(canvas);
     for (var i = 0; i < pipes.length; i++) {
       final c = g.center(i), r = g.ods[i] * g.scale / 2;
+      final highlighted =
+          selectionMode ? groupSelected.contains(i) : i == selected;
       final outside = c.dx - r < box.left - .1 ||
           c.dx + r > box.right + .1 ||
           c.dy - r < box.top - .1;
@@ -5845,12 +6415,12 @@ class _BoxTopPainter extends CustomPainter {
           Paint()
             ..color = outside
                 ? Colors.amber
-                : i == selected
+                : highlighted
                     ? Colors.greenAccent
                     : Colors.white70
-            ..strokeWidth = i == selected ? 2.5 : 1.5
+            ..strokeWidth = highlighted ? 2.5 : 1.5
             ..style = PaintingStyle.stroke);
-      if (r >= 10 && i != selected) {
+      if (r >= 10 && (selectionMode || i != selected)) {
         _text(canvas, pipes[i], c,
             color: Colors.white, size: math.min(15, math.max(8, r * .55)));
       }
@@ -5938,14 +6508,20 @@ class _BoxTopPainter extends CustomPainter {
       paintLabel();
     }
     if (pendingCenter != null) {
-      canvas.drawCircle(
-          pendingCenter!,
-          pendingRadius,
-          Paint()
-            ..color = Colors.white
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
-      _text(canvas, '+', pendingCenter!, color: Colors.white, size: 18);
+      // Paint the plus as strokes, not a text label whose background cuts
+      // through the circle when the proposed pipe is small.
+      canvas.drawCircle(pendingCenter!, pendingRadius,
+          Paint()..color = const Color(0xFF0E1318));
+      final markerInk = Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2;
+      canvas.drawCircle(pendingCenter!, pendingRadius, markerInk);
+      final arm = pendingRadius * .42;
+      canvas.drawLine(pendingCenter! - Offset(arm, 0),
+          pendingCenter! + Offset(arm, 0), markerInk);
+      canvas.drawLine(pendingCenter! - Offset(0, arm),
+          pendingCenter! + Offset(0, arm), markerInk);
     }
     if (selected < 0 || selected >= pipes.length) return;
     final c = g.center(selected);
@@ -5963,9 +6539,14 @@ class _BoxTopPainter extends CustomPainter {
         canvas, datumStart, c, cross, depthLabelRect(selected).inflate(4));
     final datum = datumForPipe(selected);
     final inches = depthMarks[selected];
-    _dimension(canvas, Offset(box.left - 28, g.y(datum)),
-        Offset(box.left - 28, c.dy), '$depthCaption ${format(inches)}\u2033',
-        vertical: true, color: Colors.greenAccent);
+    _dimension(
+        canvas,
+        Offset(box.left - 28, g.y(datum)),
+        Offset(box.left - 28, c.dy),
+        'P${(pipeIndices?[selected] ?? selected) + 1} $depthCaption ${format(inches)}\u2033',
+        vertical: true,
+        color: Colors.greenAccent,
+        labelBounds: visibleBounds?.call());
     // A distinct end tick makes the selected measurement origin visible.
     canvas.drawLine(
         datumStart - const Offset(11, 0),
@@ -6053,6 +6634,7 @@ class _RulerPainter extends CustomPainter {
 
 class _BeveledButton extends StatelessWidget {
   const _BeveledButton({
+    super.key,
     this.active = false,
     required this.onTap,
     required this.child,

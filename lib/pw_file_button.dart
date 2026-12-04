@@ -44,18 +44,31 @@ class PwFileButton extends StatelessWidget {
                           size: 20),
                       const SizedBox(width: 10),
                       Expanded(
-                          child: Text(
-                              switch (action) {
-                                PwFileAction.pdf => 'Print / Share PDF',
-                                PwFileAction.share =>
-                                  shareLabel ?? 'Share editable file (.pw)',
-                                PwFileAction.save =>
-                                  saveLabel ?? 'Save on this device',
-                                PwFileAction.recall => 'Open saved file',
-                                PwFileAction.open => 'Open .pw file'
-                              },
-                              style: const TextStyle(
-                                  color: Colors.white, fontSize: 15))),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                            Text(
+                                switch (action) {
+                                  PwFileAction.pdf => 'Print / Share PDF',
+                                  PwFileAction.share =>
+                                    shareLabel ?? 'Share editable file (.pw)',
+                                  PwFileAction.save =>
+                                    saveLabel ?? 'Save on this device',
+                                  PwFileAction.recall => 'Open saved file',
+                                  PwFileAction.open => 'Open .pw file'
+                                },
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 15)),
+                            if (action == PwFileAction.open)
+                              Text(
+                                  Theme.of(context).platform ==
+                                          TargetPlatform.android
+                                      ? 'Back cancels file selection'
+                                      : 'Use Cancel to return',
+                                  style: const TextStyle(
+                                      color: Colors.white60, fontSize: 11)),
+                          ])),
                     ]))
           ],
       child: Semantics(

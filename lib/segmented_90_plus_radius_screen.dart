@@ -2096,6 +2096,7 @@ class _Segmented90PlusRadiusScreenState
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (_) => BenderPickerDialog(
+        onCreate: () => _editCustomReferenceBender(),
         allBrands: [
           for (final group in groups)
             if (group['type'] == 'header')

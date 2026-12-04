@@ -11,6 +11,7 @@ import 'rack_builder_11.dart';
 import 'rack_state.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'bender_starting_point_screen.dart' show BenderStartingPointScreen;
 import 'remembered_bender_setup.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'bender_fit.dart' as fit;
@@ -1487,12 +1488,34 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     _hideKeypad();
   }
 
+  Future<void> _editCustomBender([bending_data.Bender? existing]) async {
+    final saved = await Navigator.of(context).push<bending_data.Bender>(
+      MaterialPageRoute(builder: (_) => BenderStartingPointScreen.customBender(
+        conduitSize: _selectedPipeSize!,
+        conduitType: _benderConduitType,
+        existing: existing,
+      )),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      _customBenders.removeWhere((b) => b.brand == saved.brand &&
+        b.conduitSize == saved.conduitSize && b.conduitType == saved.conduitType);
+      _customBenders.add(saved);
+      _selectedBrand = saved.brand;
+    });
+    _updateBenderData();
+  }
+
   void _showBrandPicker() {
     final size = _selectedPipeSize;
     if (size == null) return;
     showDialog(
         context: context,
         builder: (context) => BenderPickerDialog(
+            onCreate: () => _editCustomBender(),
+            onEdit: (name) => _editCustomBender(_customBenders.firstWhereOrNull(
+              (b) => b.brand == name && b.conduitSize == size &&
+                b.conduitType == _benderConduitType)),
             allBrands: bending_data.getBenderPickerRows(
               conduitSize: size,
               conduitType: _benderConduitType,

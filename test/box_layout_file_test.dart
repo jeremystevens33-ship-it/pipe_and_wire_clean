@@ -110,17 +110,23 @@ void main() {
     await t.binding.setSurfaceSize(const Size(430, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     var contents = BoxLayoutFile.create(fixture()).encode();
+    var cancelPicker = false;
     Map<dynamic, dynamic>? shared;
+    final fullscreenModes = <bool>[];
     const channel = MethodChannel('pipe_and_wire/share');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'openFile') return contents;
+      if (call.method == 'openFile') return cancelPicker ? null : contents;
       if (call.method == 'shareFile') shared = call.arguments as Map;
       return null;
     });
     messenger.setMockMethodCallHandler(
-        const MethodChannel('pipe_and_wire/box_view'), (_) async => null);
+        const MethodChannel('pipe_and_wire/box_view'), (call) async {
+      if (call.method == 'fullscreen')
+        fullscreenModes.add(call.arguments as bool);
+      return null;
+    });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
       messenger.setMockMethodCallHandler(
@@ -145,6 +151,14 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
     }
 
+    cancelPicker = true;
+    await tap('box-open-layout-file');
+    expect(find.text('Open shared box layout?'), findsNothing);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getString('box_layout_memory_v1'),
+        isNull);
+    cancelPicker = false;
     await tap('box-open-layout-file');
     expect(find.text('Open shared box layout?'), findsOneWidget);
     await t.tap(find.text('Cancel'));
@@ -159,8 +173,30 @@ void main() {
     final memory = jsonDecode((await SharedPreferences.getInstance())
         .getString('box_layout_memory_v1')!);
     expect(memory['layouts'][0]['rows'], fixture()['rows']);
+    final memoryBeforeCancel = (await SharedPreferences.getInstance())
+        .getString('box_layout_memory_v1');
+    cancelPicker = true;
+    await tap('box-open-layout-file');
+    expect(find.text('Open shared box layout?'), findsNothing);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getString('box_layout_memory_v1'),
+        memoryBeforeCancel);
+    cancelPicker = false;
     expect(find.byKey(const ValueKey('box-open-layout-file')), findsNothing);
+    fullscreenModes.clear();
+    t
+        .widget<PwFileButton>(find.byKey(const ValueKey('box-layout-pw')))
+        .onSelected(PwFileAction.share);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(shared!['filename'], 'box-layout.pw');
+    expect(BoxLayoutFile.decode(shared!['text'] as String).layout['rows'],
+        fixture()['rows']);
+    expect(fullscreenModes, [false],
+        reason: 'Normal PW sharing must not enable immersive mode');
     await tap('box-expand-layout');
+    fullscreenModes.clear();
     await tap('box-expanded-print');
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.text('Share editable file (.pw)'));
@@ -168,6 +204,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(shared, isNotNull);
     expect(shared!['filename'], 'box-layout.pw');
+    expect(fullscreenModes, [false, true],
+        reason: 'Expanded sharing should restore its immersive view');
     final exported = BoxLayoutFile.decode(shared!['text'] as String);
     expect(exported.layout['rows'], fixture()['rows']);
     expect(exported.layout['view']['showStruts'], false);

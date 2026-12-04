@@ -9,9 +9,9 @@ import 'package:pipe_and_wire_clean/box_layout_mode.dart';
 
 void main() {
   for (final spec in [
-    (const Size(390, 844), 1.0),
-    (const Size(320, 568), 1.3),
-    (const Size(430, 932), 1.5)
+    (const Size(390, 844), 1.0, const EdgeInsets.only(top: 47, bottom: 34)),
+    (const Size(320, 568), 1.3, EdgeInsets.zero),
+    (const Size(430, 932), 1.5, const EdgeInsets.only(top: 59, bottom: 34))
   ]) {
     testWidgets(
         'Box Layout fits; one tips bar stays seated ${spec.$1} ${spec.$2}',
@@ -38,7 +38,8 @@ void main() {
                   ThemeData.dark().textTheme.apply(fontFamily: 'BoxFit')),
           builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(spec.$2)),
+                  .copyWith(textScaler: TextScaler.linear(spec.$2),
+                    padding: spec.$3, viewPadding: spec.$3),
               child: child!),
           home: const RepaintBoundary(
               key: ValueKey('box-fit-capture'), child: BoxLayoutModeScreen())));
@@ -57,6 +58,13 @@ void main() {
               matching: find.byType(SingleChildScrollView)),
           findsNothing);
       final bottom = t.getBottomRight(tips).dy;
+      final border = find.descendant(of: tips, matching: find.byType(DecoratedBox)).first;
+      expect(t.getBottomRight(border).dy,
+          lessThanOrEqualTo(spec.$1.height - spec.$3.bottom - 8));
+      expect(t.getTopLeft(border).dx, greaterThanOrEqualTo(6));
+      expect(t.getBottomRight(border).dx, lessThanOrEqualTo(spec.$1.width - 6));
+      expect(find.byKey(const ValueKey('box-main-tips-preview')), findsOneWidget);
+      expect(find.text('Tap EMT / RMC to choose the conduit type.'), findsOneWidget);
       await t.tap(toggle);
       await t.pump();
       expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);

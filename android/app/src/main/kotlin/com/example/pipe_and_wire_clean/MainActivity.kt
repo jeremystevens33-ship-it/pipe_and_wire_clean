@@ -6,6 +6,9 @@ import io.flutter.plugin.common.MethodChannel
 import android.Manifest
 import android.content.Intent
 import android.content.ClipData
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -13,6 +16,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.io.ByteArrayOutputStream
+import java.util.ArrayDeque
+import java.util.UUID
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +28,62 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 class MainActivity : FlutterActivity() {
+    private var shareChannel: MethodChannel? = null
+    private val incomingFiles = ArrayDeque<Map<String, String>>()
+    private var incomingReads = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        receivePwFile(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receivePwFile(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun receivePwFile(source: Intent) {
+        val uri = try {
+            when (source.action) {
+                Intent.ACTION_VIEW -> source.data
+                Intent.ACTION_SEND -> source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                    ?: source.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                else -> null
+            }
+        } catch (_: RuntimeException) { null } ?: return
+        if (uri.scheme !in listOf("content", "file") || incomingFiles.size + incomingReads >= 8) return
+        incomingReads++
+        Thread {
+            try {
+                val displayName = if (uri.scheme == "content") runCatching {
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    }
+                }.getOrNull() else null
+                val candidate = displayName ?: uri.lastPathSegment
+                val filename = when {
+                    candidate?.endsWith(".pw", ignoreCase = true) == true -> candidate
+                    source.type == PwDocument.MIME_TYPE -> "shared-layout.pw"
+                    else -> candidate ?: ""
+                }
+                val contents = contentResolver.openInputStream(uri)?.use { PwDocument.read(filename, it) }
+                    ?: throw IllegalArgumentException("Could not read file.")
+                runOnUiThread {
+                    incomingReads--
+                    incomingFiles.addLast(mapOf("filename" to filename, "contents" to contents))
+                    shareChannel?.invokeMethod("incomingFileAvailable", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    incomingReads--
+                    Toast.makeText(this, "Could not open this file. Choose a .pw file smaller than 1 MB.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     private var boxFullscreen = false
     private var boxVisibleBars = WindowInsetsCompat.Type.systemBars()
 
@@ -107,8 +168,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } else result.notImplemented()
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/share")
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/share")
+        shareChannel!!
             .setMethodCallHandler { call, result ->
+                if (call.method == "takeIncomingFile") {
+                    result.success(incomingFiles.pollFirst())
+                    return@setMethodCallHandler
+                }
                 if (call.method == "openFile") {
                     if (fileImport != null) { result.error("busy", "Finish choosing the current file first.", null); return@setMethodCallHandler }
                     fileImport = result
@@ -130,13 +196,14 @@ class MainActivity : FlutterActivity() {
                         require(Regex("[A-Za-z0-9_.-]{1,100}\\.pw").matches(filename))
                         val bytes = text.toByteArray(Charsets.UTF_8)
                         require(bytes.isNotEmpty() && bytes.size <= 1024 * 1024)
-                        val folder = File(cacheDir, "pipewire_share").apply { mkdirs() }
+                        val folder = File(cacheDir, "pipewire_share/${UUID.randomUUID()}").apply { mkdirs() }
                         val file = File(folder, filename).apply { writeBytes(bytes) }
                         val uri = FileProvider.getUriForFile(this, "$packageName.pipewire.files", file)
                         val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/octet-stream"
+                            type = PwDocument.MIME_TYPE
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_SUBJECT, "Pipe & Wire update")
+                            putExtra(Intent.EXTRA_TITLE, filename)
                             clipData = ClipData.newRawUri(filename, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }

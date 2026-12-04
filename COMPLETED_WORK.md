@@ -1,13 +1,188 @@
 # Pipe & Wire — Completed
 
-Updated November 26, 2026.
+Updated December 3, 2026.
 
 [Pending](CURRENT_FINISH_LIST.md) · [Release Work](RELEASE_WORK.md)
 
 Checked items below describe implemented work or a specifically recorded phone
 confirmation. They do not claim every iPhone or physical test is complete.
 
+- [x] **Expanded Box add marker / help (December 3):** pending pipes show a filled
+  dark circle with an uninterrupted white ring and centered stroke-drawn plus.
+  Removed the text background that obscured the ring. Simplified the info menu's
+  left-edge/center-spacing and back-of-box depth explanations, quoted button
+  names, and clarified size changes/removal through the bottom strip.
+
+- [x] **Box Layout selection/ruler refinement (December 3):** selected conduits
+  drag immediately without another hold; empty-space drags still scroll the
+  drawing. A visible **Done selecting** hides checkboxes without closing the
+  expanded view. The ruler sits on the strut face with downward ticks and small
+  numbers without inch marks; crowded numbers yield to pipe-depth labels.
+  Group spacing, identities, PW export and one-step Undo remain covered.
+
+- [x] **Simplified centerline (December 3 follow-up):** removed the expanded
+  drawing's ruler baseline, ticks and numbers after phone review. Kept only the
+  dotted box midpoint with a compact ℄ symbol and Centerline toggle. Reduced the
+  selected-group drag threshold; a six-pixel movement is covered by the gesture
+  test. Done selecting still keeps the drawing open.
+
+- [x] **Main menu logo and Links (December 2):** moved YouTube, Website and Upload
+  into the top-left globe menu. Removed the footer links, cropped empty logo
+  padding and reserved a stable logo area while expanded sections scroll. Added
+  a subtle dark gold glow behind the sign. Menu tests cover short/tall phones,
+  enlarged text, landscape, link fallback and Home return on portrait profiles.
+  Upload remains a placeholder; the updated appearance awaits iPhone review.
+
+
+- [x] **Main menu card/popup polish (December 2):** Links now opens a silver-bordered
+  panel with matching gradient buttons and a close X. Pipe and Calculator cards
+  have equal heights; “Pipe + Box Fill / Derate + V Drop” stays on one line.
+  Moderately sized cards fill the expanded window: Pipe / Calculators open with equal
+  top/bottom border gaps and no neighboring heading peeking through. Tools frames
+  Calculators above and Job Board below with equal outer gaps. Six profile tests
+  cover these frames on 360×800, 390×844 and 430×932, plus short-screen scrolling,
+  enlarged text, landscape and link dismissal. The closed border hugs the five
+  headings; tall-phone expanded frames are trimmed by up to 28 logical pixels
+  to give the logo more room while keeping the accepted alignment. Updated phone
+  review pending.
+
 ## Pipe
+
+- [x] **PW file-picker cancellation review (December 3):** confirmed Android
+  Back / iOS Cancel return null through the shared native picker. Added a brief
+  platform-specific exit hint beneath Open .pw file in every PW menu. Regression
+  checks cancel before and after Box import, preserve memory/current Rack work,
+  and allow retry/share afterward. This uses the phone's native dismissal control;
+  it does not add another confirmation screen before browsing.
+
+
+- [x] **Box Layout Distribute Between (December 3):** exactly two selected endpoint
+  conduits open a preview of equal clear gaps or equal centers for the conduits
+  physically between them. Endpoint centers, diameters, outside pipes and pipe
+  identities stay fixed. Apply stores precise manual centers as one undoable
+  action; Cancel and mode previews do not modify the layout. Overlapping or
+  adjacent-endpoint arrangements explain why Apply is disabled. Mixed sizes,
+  zero clear gap, mode-specific overlap, PW export, Undo and small-phone/larger-text
+  previews are covered. All 53 combined checks pass; Android build succeeds.
+  Physical phone review remains pending. No commit or push performed.
+
+
+- [x] **Expanded Box ruler and group selection (December 3):** added a subtle
+  support-side imperial ruler and true box-center guide, with adaptive zoom detail
+  and a Ruler toggle. Center labels retain 1/32-inch midpoints of odd 1/16 widths.
+  Long-press/release or Select reveals the active row's checkboxes. Group dragging
+  snaps one anchor while retaining internal spacing and mixed conduit identities;
+  existing single-pipe and whole-row dragging remain. One Undo restores the move,
+  and manual centers survive PW export. Selection clears on row/count changes or
+  Undo; Done selecting exits it. All 44 targeted checks pass, including small-screen toolbar
+  fit. Physical phone review remains pending; no commit/push performed.
+
+
+- [x] **Box / Space loop and shared-file header (December 2):** Box can confirm
+  the displayed saved width without retyping. Initial spacing that outgrows an
+  existing box advances to Box for correction instead of leaving no next step
+  active. Reset highlights only conduit type. Shared PW Box Layout opens with the
+  standard Home / Reset / step-back header, so Home uses the main-menu route.
+  Regression tests cover saved/replacement widths, fit-warning recovery, first
+  completion after revisiting Space, reset highlighting and imported results.
+
+
+- [x] **Android PW Open with (December 2):** registered PW and generic binary
+  file intents, added cold/warm incoming-file delivery to the existing validated
+  importer, and tagged exported attachment URIs with the PW MIME type. Separate
+  export folders prevent later shares overwriting an earlier mail attachment.
+  Four native transport tests and 40 Flutter regression checks pass. Built and
+  installed on Jeremy's connected Moto; Android lists Pipe & Wire for both MIME
+  types. Cold VIEW and warm SEND fixtures both reached the two-conduit Box Layout
+  confirmation without importing or replacing saved work. Jeremy then confirmed
+  an actual older Gmail attachment opened the app and imported the Box Layout.
+  Fresh email delivery and the updated iPhone build still need acceptance.
+
+
+- [x] **Box Layout results / Rack handoff (December 2):** removed duplicate Space
+  gestures from expanded results tips, clarified To the Rack, and added Done to
+  save all rows to MR without clearing. Transferred Rack Builder sessions show
+  the carried-over setup and a direct Back to Box Layout control. Spacing edits
+  use an inline cancel X instead of an extra row; Expand Box View stays on results
+  during spacing edits. Tests cover saving, returning with the layout intact,
+  cancellation and unchanged populated-editor width. Both tools' PW exports use
+  the same native sharing service and their file round trips pass. Fixed normal
+  Box Layout PW/PDF actions incorrectly enabling immersive mode on return;
+  expanded-view actions still restore their own full-screen mode. All 42 focused
+  Box Layout, Rack sharing and incoming-file checks pass. Actual iPhone
+  mail acceptance remains open; Jeremy confirmed that phone still uses Nov 29.
+
+
+- [x] **Box Layout tips / support popup polish (December 2):** opening preview now
+  directs EMT / RMC selection; pipe-size preview directs scrolling the size strip.
+  Box-width guidance explains Total as the outside-to-outside conduit span,
+  including gaps, and leaving end clearance when choosing the box width.
+  Shortened spacing help and kept results gestures on the results page, including
+  “Press and hold Space to edit” and Expand Box View. Strut / Offset popup now has
+  a silver frame and neutral button borders; selected choices retain red accents.
+  Original results legend wording/arrows stay on single fitted lines. All 26 fit,
+  spacing and strut tests pass, including small-screen / enlarged-text legend checks.
+  Physical iPhone review remains pending.
+
+
+- [x] **Box Layout spacing workflow (December 2):** the Space editor can confirm
+  its displayed saved value without retyping. Added Cancel edit and explicit Clear
+  gap / Center-to-center choices during first entry and edits; tap Space again
+  switches entry mode. Draft clearing/cancellation preserves saved center pitch.
+  Invalid overlapping centers show a recoverable message. Six focused workflow
+  tests pass, including fractional pitch, memory recall and zero clear gap; the
+  broader Box Layout regression pass also passed. Updated phone check pending.
+
+
+- [x] **Greenlee catalog recheck (December 2):** home-PC Classic and CX/DX catalog
+  suites passed all 44 checks against the recorded manufacturer fixtures. The
+  2-inch EMT Classic deduct differs from CX/DX (15 3/8 vs 16 3/8); nominal radius
+  and computed gain can match. The 2-inch rigid entries match at 9-inch CLR and
+  16 1/8 deduct. Gain is calculated from nominal CLR/OD, not a measured Greenlee
+  gain table. No bender values changed in this follow-up.
+
+
+- [x] **PW native handoff hardening implemented (December 1):** one named iOS
+  attachment offers PW and generic-data file representations. Document registration
+  uses data/content instead of JSON. Flutter retries concurrent incoming delivery
+  and checks on resume. All 23 focused Flutter file/import/share regressions pass.
+  Native XCTest coverage is added but has not run; Mac compilation, mail delivery
+  and direct file-opening acceptance remain explicitly pending in Release Work.
+
+
+- [x] **Box Layout help/depth polish (December 1):** added bottom safe-area
+  clearance and side margins to the one expandable tips bar, with a short live
+  preview. Moved the alternating Space hint there and removed its timer while
+  preserving both original measurement legend rows/arrows and input readouts.
+  Expanded Box View identifies the selected row, pipe, trade size and depth
+  reference/value; the side dimension names its pipe and keeps its label visible
+  when panned. Tips explain each bottom mark and mixed-size center depths.
+  All 31 layout/editing/file/PDF checks passed, including simulated iPhone insets
+  and larger text. Physical iPhone confirmation remains pending.
+
+
+- [x] **Kick result highlights (December 1):** reused existing per-pipe fit
+  findings to highlight Mark B and the added Straight after kick readout: orange
+  for the existing under-one-foot caution, red for an off-piece kick curve. The
+  photo's B value and saved View Results use the same color; cut length is red
+  only if it exceeds stock. Jeremy confirmed increasing leg length cleared his
+  warning and accepted keeping calculations and thresholds unchanged. Active and
+  saved phone-sized UI checks plus geometry/stock regressions passed; physical
+  iPhone confirmation remains pending.
+
+
+- [x] **Kick warning wording (December 1):** retained the existing short-tail
+  check and threshold. Replaced vague "shorten the layout" guidance with increasing
+  leg length, shortening the adjoining straight piece to suit, or trying a steeper
+  kick angle, followed by checking shoe/roller grip. No Max Stub calculation change.
+
+
+- [x] **Custom bender access (December 1):** Change Bender now includes Create /
+  Edit Custom Bender above the catalog in Rack Builder and all six bending
+  screens. Offset uses the existing custom editor and now supports editing saved
+  custom benders by long press. Last bender/size recall remains enabled. All 14
+  focused recall/access tests passed; iPhone confirmation remains pending.
+
 
 - [x] **Rack save/share cleanup (November 29):** saved rack names are reused
   on Share; fresh names start blank with a real cursor, a wider custom keypad

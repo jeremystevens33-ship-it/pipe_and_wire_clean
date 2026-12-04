@@ -3,6 +3,27 @@ import UIKit
 import AVFoundation
 import Speech
 
+/// Export an actual, named document rather than relying on each receiving app
+/// to infer an attachment from a URL or treat its JSON contents as text.
+enum PWProjectDocument {
+  static let typeIdentifier = "com.pipeandwire.project"
+
+  static func shareProvider(for url: URL) -> NSItemProvider {
+    let provider = NSItemProvider()
+    provider.suggestedName = url.lastPathComponent
+    // One attachment, with both our document type and a generic binary-file
+    // representation for mail extensions that only request public.data.
+    for identifier in [typeIdentifier, "public.data"] {
+      provider.registerFileRepresentation(forTypeIdentifier: identifier,
+        fileOptions: [], visibility: .all) { completion in
+        completion(url, false, nil)
+        return nil
+      }
+    }
+    return provider
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, UIDocumentPickerDelegate {
   private var jobSpeech: JobSpeechBridge?
@@ -127,7 +148,7 @@ import Speech
           reply(FlutterError(code: "busy", message: "Close the current menu and try sharing again.", details: nil))
           return
         }
-        var items: [Any] = [text]
+        let sheet: UIActivityViewController
         if call.method == "shareFile" {
           guard let filename = arguments["filename"] as? String,
                 filename.range(of: "^[A-Za-z0-9_.-]{1,100}\\.pw$", options: .regularExpression) != nil,
@@ -145,9 +166,12 @@ import Speech
             reply(FlutterError(code: "file", message: "Could not prepare the file.", details: nil))
             return
           }
-          items = [url]
+          let configuration = UIActivityItemsConfiguration(
+            itemProviders: [PWProjectDocument.shareProvider(for: url)])
+          sheet = UIActivityViewController(activityItemsConfiguration: configuration)
+        } else {
+          sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let popover = sheet.popoverPresentationController {
           popover.sourceView = controller.view
           popover.sourceRect = CGRect(x: controller.view.bounds.midX,

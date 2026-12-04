@@ -1950,6 +1950,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
+        onCreate: _toggleEditMode,
         allBrands: bending_data.getBenderPickerRows(
           conduitSize: size, conduitType: type, customBenders: customBenders),
         selectedBrand: _selectedBrand,

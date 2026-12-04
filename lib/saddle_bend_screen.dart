@@ -692,7 +692,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
   void _showBrandPicker() {
     final size = _selectedPipeSize;
     if (size == null) return;
-    showDialog(context: context, barrierColor: Colors.black.withAlpha(220), builder: (context) => BenderPickerDialog(allBrands: bending_data.getBenderPickerRows(
+    showDialog(context: context, barrierColor: Colors.black.withAlpha(220), builder: (context) => BenderPickerDialog(onCreate: _toggleEditMode, allBrands: bending_data.getBenderPickerRows(
         conduitSize: size,
         conduitType: _benderConduitType,
         customBenders: _customBenders,

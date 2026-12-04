@@ -2157,6 +2157,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       context: context,
       barrierColor: Colors.black.withAlpha(220),
       builder: (context) => BenderPickerDialog(
+        onCreate: _toggleEditMode,
         allBrands: bending_data.getBenderPickerRows(
           conduitSize: size, conduitType: type, customBenders: custom),
         selectedBrand: _selectedRackBenderBrand,
@@ -9035,6 +9036,37 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               children: [
                 Column(
                   children: [
+                    if (widget.startFromBoxTransition && Navigator.canPop(context))
+                      Container(
+                        key: const ValueKey('rack-box-layout-handoff'),
+                        margin: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                        padding: const EdgeInsets.fromLTRB(12, 0, 8, 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF202024),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white54),
+                        ),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                          Row(children: [
+                            const Expanded(child: Text('From Box Layout',
+                                style: TextStyle(color: Colors.white,
+                                    fontSize: 14, fontWeight: FontWeight.bold))),
+                            TextButton.icon(
+                              key: const ValueKey('rack-back-to-box-layout'),
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.arrow_back, size: 17),
+                              label: const Text('Back to Box Layout',
+                                  style: TextStyle(fontSize: 13)),
+                              style: TextButton.styleFrom(foregroundColor: Colors.white),
+                            ),
+                          ]),
+                          Text(_isRackBenderExpanded
+                              ? 'Your conduit sizes and spacing are carried over. Choose your bender to continue.'
+                              : 'Continue building a parallel rack run with your Box Layout conduit sizes and spacing.',
+                              style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                        ]),
+                      ),
                     Expanded(
                       child: SingleChildScrollView(
                         controller: _scrollCtl,
@@ -10231,7 +10263,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                                       sy(bottomMarkGlue),
                                                       'B',
                                                       markB,
-                                                      centerOnX: true),
+                                                      centerOnX: true,
+                                                      valueColor: _kickEndFit(rack).color),
                                                   _downMarkAtBottom(
                                                       sx(styleData[
                                                           kickMarkCIndex]),
@@ -10448,8 +10481,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         if (rack.parallel90MeasuringEndGuide case final guide?)
           Text(guide, style: const TextStyle(color: Colors.white70)),
         _hubDetailRow('Mark A', RackState.inchFmt(pipe.markA)),
-        if (!_isParallel90sMode) _hubDetailRow('Mark B', RackState.inchFmt(pipe.markB)),
-        _hubDetailRow('Mark C / Cut', RackState.inchFmt(pipe.markC)),
+        if (!_isParallel90sMode) _hubDetailRow('Mark B', RackState.inchFmt(pipe.markB),
+          valueColor: _kickEndFit(rack).color),
+        _hubDetailRow('Mark C / Cut', RackState.inchFmt(pipe.markC),
+          valueColor: pipe.markC > 120 + 1e-8 ? Colors.redAccent : null),
+        if (_kickEndFit(rack).color != null)
+          _hubDetailRow('Straight after kick', _kickTailLabel(_kickEndFit(rack).tail!),
+            valueColor: _kickEndFit(rack).color),
         if (saved.settings.containsKey('panelEntryAboveFloor') ||
             saved.panelStraightCuts.isNotEmpty)
           _hubDetailRow('Straight Pipe After 90',
@@ -10501,7 +10539,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   Widget _downMarkAtBottom(
           double x, double bottomDist, String label, String value,
-          {bool centerOnX = false}) =>
+          {bool centerOnX = false, Color? valueColor}) =>
       Positioned(
         left: x,
         bottom: bottomDist,
@@ -10529,8 +10567,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                             fontWeight: FontWeight.w600,
                             fontSize: 12)),
                     Text(value,
-                        style: const TextStyle(
-                            color: kLight,
+                        style: TextStyle(
+                            color: valueColor ?? kLight,
                             fontWeight: FontWeight.w800,
                             fontSize: 15)),
                   ],
@@ -10875,6 +10913,17 @@ class _StyledPipeChip extends StatelessWidget {
 String _formatPanelStraightCuts(List<double> cuts) =>
     cuts.isEmpty ? RackState.inchFmt(0) : cuts.map(RackState.inchFmt).join(' + ');
 
+({Color? color, double? tail}) _kickEndFit(RackState rack) {
+  final findings = rack.kickBenderFitFindingsFor(rack.current);
+  final tail = findings.firstWhereOrNull((f) => f.code == 'kickGripUnknown')?.available;
+  final outside = findings.any((f) => f.code == 'curveOutsidePiece');
+  final short = findings.any((f) => f.code == 'shortKickTail');
+  return (color: outside ? Colors.redAccent : short ? Colors.orangeAccent : null, tail: tail);
+}
+
+String _kickTailLabel(double tail) => tail < 0
+    ? 'Short by ${RackState.inchFmt(-tail)}' : RackState.inchFmt(tail);
+
 class _MarksCard extends StatelessWidget {
   const _MarksCard({
     required this.markA,
@@ -10898,6 +10947,7 @@ class _MarksCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final endFit = _kickEndFit(rack);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
@@ -10920,10 +10970,15 @@ class _MarksCard extends StatelessWidget {
             const SizedBox(height: 2),
           ],
           if (rack.calcMode == RackCalcMode.kick90) ...[
-            _row('Mark B', markB),
+            _row('Mark B', markB, warningColor: endFit.color),
             const SizedBox(height: 2),
+            if (endFit.color != null && endFit.tail != null) ...[
+              _row('Straight after kick', _kickTailLabel(endFit.tail!), warningColor: endFit.color),
+              const SizedBox(height: 2),
+            ],
           ],
-          _row('Mark C', cut, valueHot: false),
+          _row('Mark C', cut, valueHot: false,
+            warningColor: rack.current.ol > 120 + 1e-8 ? Colors.redAccent : null),
           if (panelStraightCuts case final cuts?) ...[
             const SizedBox(height: 2),
             _row('Straight Pipe After 90', _formatPanelStraightCuts(cuts)),
@@ -10942,6 +10997,7 @@ class _MarksCard extends StatelessWidget {
     String label,
     String value, {
     bool valueHot = false,
+    Color? warningColor,
   }) {
     return Row(
       children: [
@@ -10969,7 +11025,7 @@ class _MarksCard extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: const Color(0xFFD0D0D0),
+              color: warningColor ?? const Color(0xFFD0D0D0),
               width: 1.2,
             ),
           ),
@@ -10979,9 +11035,10 @@ class _MarksCard extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
+                key: ValueKey('rack-result-$label'),
                 textAlign: TextAlign.right,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: warningColor ?? Colors.white,
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
                 ),

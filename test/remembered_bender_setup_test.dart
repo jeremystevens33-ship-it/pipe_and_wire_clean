@@ -13,6 +13,7 @@ import 'package:pipe_and_wire_clean/bender_starting_point_screen.dart';
 import 'package:pipe_and_wire_clean/segmented_90_plus_radius_screen.dart';
 import 'package:pipe_and_wire_clean/rack_builder_11.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
+import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
   final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
@@ -73,6 +74,28 @@ void main() {
       expect(summary.bender.conduitType, b.ConduitType.rigid);
       expect(summary.bender.deduct, model.deduct);
       expect(find.text('Change Bender'), findsOneWidget);
+      await tester.ensureVisible(find.text('Change Bender'));
+      await tester.tap(find.text('Change Bender'));
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      final customAction = find.descendant(
+        of: find.byType(BenderPickerDialog),
+        matching: find.text('Create / Edit Custom Bender'),
+      );
+      expect(customAction, findsOneWidget);
+      // Dismissing the picker must keep the recalled setup intact.
+      Navigator.of(tester.element(find.byType(BenderPickerDialog))).pop();
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup))
+        .bender, same(summary.bender));
+      await tester.tap(find.text('Change Bender'));
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(customAction);
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(BenderPickerDialog), findsNothing);
+      expect(find.text('Save Custom Bender'), findsWidgets);
+      final retained = await tester.runAsync(() => RememberedBenderSetup.load());
+      expect(retained!.brand, model.brand);
+      expect(retained.conduitSize, model.conduitSize);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -132,6 +155,38 @@ void main() {
     expect(state.rackPipeCountCtl.text, isEmpty);
     expect(state.lastBenderBrand, model.brand);
     expect(rack.allConduits.first.conduitType.name, 'grc');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Rack Change Bender opens custom setup after a catalog selection', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final rack = RackState();
+    addTearDown(rack.dispose);
+    await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
+      value: rack,
+      child: const RackBuilderScreen(startFromBoxTransition: true,
+        boxLayoutPipeSizes: ['1"'], boxLayoutSpacing: 2,
+        boxLayoutConduitType: 'EMT'),
+    )));
+    await tester.pump();
+    Future<void> tap(String text) async {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.tap(find.text(text).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tap('Select Bender Brand');
+    await tap('Ideal');
+    await tap('Change Bender');
+    await tap('Create / Edit Custom Bender');
+    expect(find.byType(BenderPickerDialog), findsNothing);
+    expect(find.text('Save Custom Bender'), findsWidgets);
+    expect((await tester.runAsync(() => RememberedBenderSetup.load()))!.brand, 'Ideal');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

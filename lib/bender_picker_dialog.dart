@@ -6,6 +6,7 @@ class BenderPickerDialog extends StatefulWidget {
   final Function(String) onSelected;
   final Function(String)? onDelete;
   final Function(String)? onEdit;
+  final VoidCallback? onCreate;
 
   const BenderPickerDialog({
     super.key,
@@ -14,6 +15,7 @@ class BenderPickerDialog extends StatefulWidget {
     required this.onSelected,
     this.onDelete,
     this.onEdit,
+    this.onCreate,
   });
 
   @override
@@ -49,7 +51,26 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
             ),
             child: ListView(
               shrinkWrap: true,
-              children: _localBrands.map((brandData) {
+              children: [
+                if (widget.onCreate != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
+                    child: SizedBox(
+                      height: 48,
+                      child: _BeveledButton(
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          widget.onCreate!();
+                        },
+                        child: const Center(child: Text(
+                          'Create / Edit Custom Bender',
+                          style: TextStyle(color: Colors.white, fontSize: 16,
+                            fontWeight: FontWeight.w700),
+                        )),
+                      ),
+                    ),
+                  ),
+                ..._localBrands.map((brandData) {
                 final type = brandData['type']!;
                 final name = brandData['name']!;
 
@@ -153,7 +174,8 @@ class _BenderPickerDialogState extends State<BenderPickerDialog> {
                     ),
                   ),
                 );
-              }).toList(),
+              }),
+              ],
             ),
           ),
           Positioned(

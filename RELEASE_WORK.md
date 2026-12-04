@@ -1,6 +1,16 @@
 # Pipe & Wire — Release Work
 
-Updated November 29, 2026.
+Updated December 2, 2026.
+
+December 3 phone report: Jeremy confirmed an emailed Box Layout PW attachment
+was received and opened Pipe & Wire directly on Android. Do not repeat that
+Android test as though it failed. Cross-phone acceptance is deferred until the
+updated iPhone build is installed. Rack file exchange remains a separate check.
+The reported Open-file screen is Android's system document picker; this phone
+uses gesture navigation, so Back is an inward swipe from a side edge rather
+than an app-owned Cancel button. Jeremy subsequently confirmed a right-edge
+swipe returned to Box Layout and accepted moving on. One earlier attempt was
+reported to close the app; its cause was not established. Revisit only if it recurs.
 
 [Pending by tool](CURRENT_FINISH_LIST.md) · [Completed](COMPLETED_WORK.md)
 
@@ -15,6 +25,12 @@ Android → iPhone Box Layout import is confirmed. iPhone → Android sharing re
 the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
 
 ## 1. Git → Mac → iPhone
+
+- [ ] **December 1 — confirm reviewed build:** Jeremy has rebuilt and tested on
+  iPhone at work. Verify Mac/iPhone source is checkpoint f9e84b2 before comparing
+  Rack Builder with Android; the matching inputs still need to be recorded.
+
+
 
 - [ ] **November 29 calculator appearance:** after syncing, verify the
   Feet–Inch–Fraction frame closes around tips above the home indicator, the
@@ -34,13 +50,35 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
   pruned on later sharing. This hardening is not a confirmed Yahoo fix.
   Check Xcode compilation, then direct Yahoo sharing versus Save to Files
   followed by attaching from Yahoo. Regular Yahoo mail already sent successfully
-  on Jeremy's phone; attachment delivery and Android reopening remain unconfirmed.
+  on Jeremy's phone; real mail attachment delivery/reopening remain unconfirmed.
   Follow-up: the older iPhone build also rejected the `.pw` attachment in Gmail
   with “can't be sent as an attachment.” Treat attachment sharing as an open
   release bug, not a Yahoo-only issue. Updated native handoff is not installed
   on that phone yet. Sync and fully rebuild in Xcode before the next comparison;
   hot reload cannot apply AppDelegate changes. Gmail's published blocked-extension
   list does not list `.pw`; the exact rejection cause remains unconfirmed.
+  December 2: Jeremy confirmed the iPhone is still on Nov 29. Gmail → Gmail
+  delivered the Box Layout file but previews data on that build; Gmail → Yahoo
+  remains unverified/failing. Test Box Layout and Rack files independently after
+  rebuilding. Also check Done saves without clearing, the inline spacing cancel X,
+  and To the Rack → Back to Box Layout preserves the original layout.
+  Android Open with registration and cold/warm fixture imports were built,
+  installed and verified on the Moto December 2. Retry the actual downloaded
+  attachment and Gmail → Yahoo delivery on this build; iPhone still needs rebuilding.
+  Jeremy subsequently confirmed Gmail → Open with Pipe & Wire → Open shared Box
+  Layout → Open as new layout succeeded on Android with an older attachment.
+  Fresh self-email delivery remained uncertain; keep delivery separate from opening.
+  Updated build also fixes saved Box width confirmation and restores the regular
+  Home header for PW-opened Box Layout results; verify those in the next walkthrough.
+
+- [ ] **Main menu iPhone check (December 2):** confirm the larger logo and subtle
+  gold glow fit above the home indicator, the closed border hugs the headings,
+  and top-left Links opens YouTube / Website and closes with X. Confirm six
+  moderately sized equal-height cards and the single-line Pipe + Box Fill label fit with
+  equal top/bottom gaps and no neighboring heading peeking through. Tools should
+  frame Calculators above and Job Board below; shorter screens can still scroll.
+  Upload remains a placeholder.
+
 
 - [ ] **Power Hub final device smoke check:** Home returns to the main menu;
   submenu taps have no red flash; AC choices are equally sized. Verify input
@@ -66,6 +104,19 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
 
 ## 2. Current-build device checks
 
+- [ ] **December 2 Box Layout spacing:** verify Clear gap / Center-to-center entry
+  before results, tap Space to switch entry mode, hold Space from results, confirm
+  a displayed value or a new fractional value, and Cancel edit. Confirm results
+  return and MR retains center pitch. Six targeted workflow tests passed locally.
+
+
+- [ ] **December 1 Box Layout:** confirm the full tips border above the home
+  indicator, step preview/expansion, and original measurement legend/arrows.
+  In expanded Box View, tap mixed conduit sizes and cycle From references;
+  selected pipe/size/depth text and the P-number side dimension should agree
+  with that pipe's bottom mark. Widget/file/PDF regressions passed locally.
+
+
 - [ ] Short Android/iPhone walkthrough: key screens, normal/larger text,
   keyboard/safe areas, app name and home links. Record any specific failures.
 
@@ -77,6 +128,26 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
   Calculator panel and Box Layout memory on current builds.
 
 ## 3. PW files, PDF and printing
+
+- [ ] **December 1 attachment hardening — full Xcode build required:** iOS exports
+  now use a named NSItemProvider file representation with a generic-file fallback;
+  PW type registration uses data/content instead of JSON. Incoming-file handling
+  retries a concurrent delivery and checks the native queue on resume. All 23
+  focused Flutter import/export/share tests passed. New RunnerTests cover native
+  UTI registration and file loading, but await Mac execution. Follow the December 1
+  section in MAC_IPHONE_HANDOFF.md; actual Gmail/Yahoo delivery remains unconfirmed.
+
+
+- [ ] **December 1 — Box Layout iPhone sharing remains inconsistent:** Jeremy
+  could not attach a PW file directly through Gmail from the app. Yahoo sending
+  worked, but tapping the received attachment showed raw file contents rather
+  than opening Pipe & Wire. Retest direct app→Gmail and app→Yahoo, Save to Files,
+  in-app PW Open, Files tap-to-open and mail Share/Open-in separately, with cold
+  and running app states. Verify document registration/MIME/file URL handoff on
+  the actual rebuilt iPhone; preserve the working manual-import fallback. Do not
+  mark native sharing or tap-to-open solved from the earlier implementation/tests.
+
+
 
 - [x] **Box Layout: Android → iPhone (November 29, Jeremy confirmed).** Newer
   Android build shared a `.pw` attachment through Gmail to Yahoo on the older
