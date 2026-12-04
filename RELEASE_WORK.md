@@ -2,6 +2,20 @@
 
 Updated December 2, 2026.
 
+December 3 rebuilt iPhone report: after Xcode pull, flutter pub get and pod install,
+the app built and ran. Android Gmail → another Gmail account delivered the Box
+Layout attachment to iPhone. Gmail allowed saving, but the saved Files item did
+not open on tap and Open With did not list Pipe & Wire. iOS file association is
+still failing on the rebuilt phone, not only the November 29 build. Source declares
+the custom PW UTI and document handler; actual installed registration and the saved
+attachment's complete filename/type still need inspection. Android opening works.
+
+Photo follow-up: `box-layout 2.pw`, 733 bytes, displays Pipe & Wire Project and
+our PW icon. Always Open With lists only Fieldwire. Type recognition is confirmed;
+handler selection remains broken. A candidate fix enables opening documents in
+place and coordinates bounded snapshot reads without changing the original. Native
+RunnerTests and a new iPhone build/device check remain required; do not mark fixed.
+
 December 3 phone report: Jeremy confirmed an emailed Box Layout PW attachment
 was received and opened Pipe & Wire directly on Android. Do not repeat that
 Android test as though it failed. Cross-phone acceptance is deferred until the

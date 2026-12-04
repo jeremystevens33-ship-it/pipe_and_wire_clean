@@ -8,6 +8,35 @@ import Speech
 enum PWProjectDocument {
   static let typeIdentifier = "com.pipeandwire.project"
 
+  /// Read a snapshot from Files without changing the sender's original.
+  /// Coordination lets iCloud and other file providers prepare the URL first.
+  static func readContents(from url: URL) throws -> String {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    var coordinationError: NSError?
+    var contents: Result<String, Error>?
+    NSFileCoordinator().coordinate(readingItemAt: url, options: [],
+      error: &coordinationError) { readableURL in
+      contents = Result {
+        let handle = try FileHandle(forReadingFrom: readableURL)
+        defer { handle.closeFile() }
+        let bytes = handle.readData(ofLength: 1024 * 1024 + 1)
+        guard bytes.count <= 1024 * 1024,
+              let text = String(data: bytes, encoding: .utf8) else {
+          throw NSError(domain: "PipeWireDocument", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "Choose a UTF-8 Pipe & Wire file smaller than 1 MB."])
+        }
+        return text
+      }
+    }
+    if let error = coordinationError { throw error }
+    guard let result = contents else {
+      throw NSError(domain: "PipeWireDocument", code: 2,
+        userInfo: [NSLocalizedDescriptionKey: "Could not access this file."])
+    }
+    return try result.get()
+  }
+
   static func shareProvider(for url: URL) -> NSItemProvider {
     let provider = NSItemProvider()
     provider.suggestedName = url.lastPathComponent
@@ -36,14 +65,9 @@ enum PWProjectDocument {
   private func receiveDocument(_ url: URL) -> Bool {
     guard url.isFileURL, url.pathExtension.lowercased() == "pw" else { return false }
     if lastDocumentURL == url && Date().timeIntervalSince(lastDocumentTime) < 1 { return true }
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
-      let handle = try FileHandle(forReadingFrom: url)
-      defer { handle.closeFile() }
-      let bytes = handle.readData(ofLength: 1024 * 1024 + 1)
-      guard bytes.count <= 1024 * 1024,
-            let contents = String(data: bytes, encoding: .utf8), incomingFiles.count < 8 else { return false }
+      guard incomingFiles.count < 8 else { return false }
+      let contents = try PWProjectDocument.readContents(from: url)
       incomingFiles.append(["filename": url.lastPathComponent, "contents": contents])
       lastDocumentURL = url
       lastDocumentTime = Date()
@@ -88,16 +112,8 @@ enum PWProjectDocument {
     guard let reply = fileImport else { return }
     fileImport = nil
     guard let url = urls.first else { reply(nil); return }
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
-      let handle = try FileHandle(forReadingFrom: url)
-      defer { handle.closeFile() }
-      let bytes = handle.readData(ofLength: 1024 * 1024 + 1)
-      guard bytes.count <= 1024 * 1024, let text = String(data: bytes, encoding: .utf8) else {
-        reply(FlutterError(code: "file", message: "Choose a UTF-8 Pipe & Wire file smaller than 1 MB.", details: nil))
-        return
-      }
+      let text = try PWProjectDocument.readContents(from: url)
       reply(text)
     } catch {
       reply(FlutterError(code: "file", message: "Could not read this file. Save it to Files and try again.", details: nil))

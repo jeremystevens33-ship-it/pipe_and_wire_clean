@@ -57,7 +57,7 @@
 		</dict>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Use the microphone to dictate tasks, worker names, materials, and daily notes.</string>
 	<key>NSMotionUsageDescription</key>

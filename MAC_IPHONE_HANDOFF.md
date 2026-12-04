@@ -1,5 +1,25 @@
 # Mac / iPhone checkpoint — December 3, 2026
 
+## iPhone Open With follow-up after the first rebuild
+
+Jeremy's Files screenshot identifies `box-layout 2.pw` (733 bytes) as Pipe & Wire
+Project and shows the PW document icon, but Always Open With offers only Fieldwire.
+Type recognition is confirmed; app handler selection still fails.
+
+The follow-up enables LSSupportsOpeningDocumentsInPlace and reads external URLs
+through NSFileCoordinator while security-scoped access is held. The reader only
+takes a bounded UTF-8 snapshot; it never writes to the original file. Flutter's
+existing validation and Open as new layout confirmation still apply.
+
+This is a targeted candidate fix, not confirmed iPhone acceptance. Rebuild/install
+Runner.xcworkspace without uninstalling. Check Files → Get Info → Always Open With
+and a direct tap, then Gmail attachment handoff, with the app closed and running.
+Run RunnerTests on the Mac for installed UTI/handler settings, coordinated reads,
+original-file preservation, oversized/invalid UTF-8 rejection and outgoing providers.
+Windows XML/whitespace validation does not compile or run these native tests.
+
+No Podfile, dependency or CocoaPods tool upgrade is needed for this follow-up.
+
 Latest Android review: group dragging and Done selecting were accepted; the
 expanded drawing now keeps only a dotted centerline/C-L marker, without ruler
 ticks or numbers. The add-pipe marker has a complete circle and plus; the info
