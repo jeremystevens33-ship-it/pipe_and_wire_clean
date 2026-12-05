@@ -579,8 +579,8 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
                           _modeButton(PowerSupply.acSingle, 'AC · 1 phase'),
                           _modeButton(PowerSupply.acThree, 'AC · 3 phase')
                         ]),
-                        const SizedBox(height: 4),
-                        if (!_three && viewport.maxHeight >= 440)
+                        const SizedBox(height: 2),
+                        if (!_three && viewport.maxHeight >= 600)
                           Text(
                               _ac
                                   ? 'AC RMS values · electrical input watts'
@@ -588,19 +588,19 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   color: Colors.white70, fontSize: 13)),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         LayoutBuilder(builder: (context, c) {
                           // Short phones need smaller dials as well as narrower ones.
                           // Keep labels readable and let larger text scroll naturally.
-                          final heightScale = ((viewport.maxHeight - 250) / 286)
+                          final heightScale = ((viewport.maxHeight - 230) / 286)
                               .clamp(.72, 1.0);
                           final scale =
                               math.min(1.0, c.maxWidth / 380) * heightScale;
-                          final side = 84 * scale;
-                          final center = 122 * scale;
+                          final side = 94 * scale;
+                          final center = 126 * scale;
                           return Column(children: [
-                            _bubble(ElectricalValue.volts, 82 * scale),
-                            const SizedBox(height: 4),
+                            _bubble(ElectricalValue.volts, 90 * scale),
+                            const SizedBox(height: 2),
                             Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceEvenly,
@@ -610,7 +610,7 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
                                   _solveCircle(center),
                                   _bubble(ElectricalValue.watts, side),
                                 ]),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -620,7 +620,7 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                         _bubble(
-                                            ElectricalValue.ohms, 82 * scale),
+                                            ElectricalValue.ohms, 90 * scale),
                                         if (_three) _loadConnectionMenu(),
                                       ])),
                                   if (_ac) ...[
@@ -690,41 +690,39 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
 
   Widget _answerFooter(OhmsSolution sol) => Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-            key: const ValueKey('ohms-result'),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-                color: const Color(0xFF19191D),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey)),
-            child: Row(children: [
-              Expanded(
-                  child: Text(
-                      _ac && _target == ElectricalValue.watts
-                          ? 'Real power · W'
-                          : _name(_target),
-                      style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold))),
-              Flexible(
-                  child: FittedBox(
+      child: Row(children: [
+        Expanded(
+            child: Container(
+                key: const ValueKey('ohms-result'),
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF19191D),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey)),
+                child: Row(children: [
+                  Expanded(
                       child: Text(
-                          _ready
-                              ? '${_display(_target, sol.values[_target]!)} ${_unit(_target)}'
-                              : '? ${_unit(_target)}',
+                          _ac && _target == ElectricalValue.watts
+                              ? 'Real power · W'
+                              : _name(_target),
                           style: const TextStyle(
-                              color: Colors.greenAccent,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 26)))),
-            ])),
-        const SizedBox(height: 4),
-        SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-                onPressed: _ready ? _openWork : null,
-                style: powerConsoleButtonStyle(context),
-                child: const Text('Show Work'))),
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold))),
+                  Flexible(
+                      child: FittedBox(
+                          child: Text(
+                              _ready
+                                  ? '${_display(_target, sol.values[_target]!)} ${_unit(_target)}'
+                                  : '? ${_unit(_target)}',
+                              style: const TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 26)))),
+                ]))),
+        const SizedBox(width: 6),
+        CompactPowerWorkButton(onPressed: _ready ? _openWork : null),
       ]));
 }
 

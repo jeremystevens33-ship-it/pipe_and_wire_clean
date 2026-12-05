@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -1163,19 +1164,7 @@ class _Segmented90PlusRadiusScreenState
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Segmented 90 + Radius', onClose: () => Navigator.pop(context))],
       ),
     );
   }

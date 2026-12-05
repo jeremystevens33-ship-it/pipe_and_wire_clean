@@ -6,6 +6,7 @@ import 'package:pipe_and_wire_clean/bending_data.dart' as b;
 import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/rack_builder_11.dart';
 import 'package:pipe_and_wire_clean/kick_rack_handoff.dart';
+import 'package:pipe_and_wire_clean/kick_angle_preview.dart';
 
 RackState kickRack(double firstTail, {int count = 1}) {
   final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
@@ -64,6 +65,38 @@ void main() {
     final tail = tester.widget<Text>(find.byKey(const ValueKey('rack-result-Straight after kick')));
     expect(tail.data, '8"');
     expect(tail.style?.color, Colors.orangeAccent);
+    final beforeAngle = rack.kickAngle;
+    final beforeMarks = rack.current.markB;
+    final beforeStages = rack.runSequence.length;
+    final beforeId = rack.runSequence.last.id;
+    Future<void> tapVisible(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(finder);
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    final notice = find.text('Check bender fit before bending').first;
+    await tapVisible(notice);
+    final toggle = find.byKey(const ValueKey('kick-angle-toggle'));
+    await tapVisible(toggle);
+    final chooser = tester.widget<KickAnglePreview>(find.byType(KickAnglePreview));
+    final candidate = chooser.options.firstWhere((o) => o.enabled && o.angle != beforeAngle);
+    final chip = find.byKey(ValueKey('kick-angle-${candidate.angle}'));
+    await tapVisible(chip);
+    expect(rack.kickAngle, beforeAngle);
+    expect(rack.current.markB, beforeMarks);
+    final cancel = find.byKey(const ValueKey('kick-angle-cancel'));
+    await tapVisible(cancel);
+    expect(rack.current.markB, beforeMarks);
+    await tapVisible(toggle);
+    await tapVisible(chip);
+    final apply = find.byKey(const ValueKey('kick-angle-apply'));
+    await tapVisible(apply);
+    expect(rack.kickAngle, candidate.angle);
+    expect(rack.current.markB, candidate.markB);
+    expect(rack.runSequence.length, beforeStages);
+    expect(rack.runSequence.last.id, beforeId);
+    expect(rack.runSequence.last.savedResult!.inputs['Kick angle'], candidate.angle);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
@@ -114,5 +147,44 @@ void main() {
     expect(short(rack, 1), isTrue);
     expect(short(longer, 0), isFalse);
     expect(short(longer, 1), isFalse);
+  });
+
+  test('five identical overlap warnings become one problem and action', () {
+    final model = b.matchingBenderModels(brand: 'Ideal', conduitSize: '0.75',
+      conduitType: b.ConduitType.emt).single;
+    final rack = RackState()
+      ..setPipeProgressionOffsets([0, 2, 4, 6, 8], sizes: List.filled(5, '3/4"'))
+      ..assignBenderToSize(model)
+      ..setCalcMode(RackCalcMode.kick90)
+      ..setKick90Inputs(stub: 48 + 9/16, height: 3, angle: 45, leg: 50,
+        matchBendDistance: 24, gain: model.gain, takeup: model.deduct,
+        clr: model.clr, pipeOD: b.emtOD['0.75']!, method: b.BendingMethod.notch,
+        style: Kick90RackStyle.sameAngleSamePlane, size: '3/4"');
+    addTearDown(rack.dispose);
+    expect(rack.benderFitWarning, contains('P5'));
+    expect(rack.kickFitWarningSummary,
+      'The kick is too close to the 90. Try another angle to move the bends farther apart.');
+    // Saved review gets the same concise presentation without changing its marks.
+    final saved = rack.captureResult({});
+    final review = RackState.fromSavedResult(saved);
+    addTearDown(review.dispose);
+    expect(review.kickFitWarningSummary, rack.kickFitWarningSummary);
+    expect(saved.settings['benderFitWarning'], contains('P5'));
+    expect(rack.previewKickAngles().singleWhere((o) => o.angle == 45).enabled, isFalse);
+  });
+
+  test('short-tail summary uses the worst pipe once and preserves harder failures', () {
+    final short = kickRack(16, count: 2);
+    final outside = kickRack(-2, count: 2);
+    final clear = kickRack(28, count: 2);
+    addTearDown(short.dispose);
+    addTearDown(outside.dispose);
+    addTearDown(clear.dispose);
+    expect(short.kickFitWarningSummary, contains('The shortest leg after the kick is'));
+    expect(short.kickFitWarningSummary, contains('planning margin'));
+    expect(short.kickFitWarningSummary, isNot(contains('P1')));
+    expect(outside.kickFitWarningSummary, contains('does not fit on the cut piece'));
+    expect(outside.kickFitWarningSummary, isNot(contains('planning margin')));
+    expect(clear.kickFitWarningSummary, isNull);
   });
 }

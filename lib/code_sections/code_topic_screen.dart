@@ -79,7 +79,7 @@ class CodeTopicScreen extends StatelessWidget {
           : null,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 24),
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: 10),

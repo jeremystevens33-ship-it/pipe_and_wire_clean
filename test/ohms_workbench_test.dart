@@ -136,7 +136,8 @@ void main() {
     expect(find.byKey(const ValueKey('motor-live-preview')), findsOneWidget);
     await t.tap(find.text("Ohm's Law"));
     await t.pump();
-    expect(find.text('AC RMS values · electrical input watts'), findsOneWidget);
+    // AC controls must survive visiting Motor; compact screens omit the subtitle.
+    expect(find.byKey(const ValueKey('ohms-pf-wheel')), findsOneWidget);
     expect(find.byType(PageView), findsNothing);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());

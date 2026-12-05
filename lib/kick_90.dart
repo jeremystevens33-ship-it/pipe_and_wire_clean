@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'kick_rack_handoff.dart';
 import 'dart:math' as math;
@@ -7,6 +8,8 @@ import 'package:pipe_and_wire_clean/keypad_5.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'bender_fit.dart' as fit;
 import 'bender_fit_notice.dart';
+import 'kick_angle_options.dart';
+import 'kick_angle_preview.dart';
 import 'package:flutter/services.dart';
 import 'code_screen.dart';
 import 'package:pipe_and_wire_clean/keypad_6.dart';
@@ -59,7 +62,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   bool _bendingMethodCardExpanded = false;
   bool _isCalculateReady = false;
   bool get _isBenderSetupComplete => _resolvedBender != null;
-  static const double _bottomMeasurementGraphicHeight = 110.0;
+  static const double _bottomMeasurementGraphicHeight = 130.0;
   static const double _measurementGraphicLift = 20.0;
 
   late final AnimationController _infoAnimCtrl;
@@ -533,11 +536,15 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       stub: stub, kickHeight: kickHeight, angleDeg: angleDeg, gain90: gain90,
       pipeOD: pipeOD, clr: clr, deduct: takeUp,
       method: bending_data.BendingMethod.centerline);
-    final warnings = <String>[
-      if (fit.benderFitText(fit.checkKickBenderFit(bender: bender,
+    final fitFindings = fit.checkKickBenderFit(bender: bender,
           stub: stub, pipeOD: pipeOD, angle: angleDeg,
-          center: centerMark, pieceLength: olVal)) case final text?) text,
-      if (bending_data.needsKickClearanceAdvisory(
+          center: centerMark, pieceLength: olVal);
+    final overlaps90 = fitFindings.any((finding) => finding.code == 'curveOverlap');
+    final warnings = <String>[
+      if (fit.benderFitText(fitFindings) case final text?) text,
+      if (overlaps90)
+        'A shallower kick angle moves the kick farther from the 90.',
+      if (!overlaps90 && bending_data.needsKickClearanceAdvisory(
       centerMark: centerMark, stub: stub, clr: clr, pipeOD: pipeOD,
       deduct: takeUp, angleDeg: angleDeg)) bending_data.kickClearanceAdvisory,
     ];
@@ -1636,6 +1643,35 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     );
   }
 
+  Widget _buildAnglePreview() {
+    final run = _completedKick;
+    if (run == null) return const SizedBox.shrink();
+    final bender = _resolvedBender;
+    if (_parseInches(stubCtrl.text) != run.stub ||
+        _parseInches(kickCtrl.text) != run.height ||
+        _parseAngle(angleCtrl.text) != run.angle ||
+        _parseInches(legCtrl.text) != run.leg || _bendingMethod != run.method ||
+        bender?.brand != run.bender.brand || bender?.model != run.bender.model ||
+        bender?.conduitSize != run.bender.conduitSize ||
+        bender?.conduitType != run.bender.conduitType ||
+        bender?.clr != run.bender.clr || bender?.deduct != run.bender.deduct ||
+        _rawGain != run.bender.gain) {
+      return const Text('Inputs changed. Calculate again before previewing angles.',
+          style: TextStyle(color: Colors.amber));
+    }
+    final od = (run.bender.conduitType == bending_data.ConduitType.emt
+        ? bending_data.emtOD : bending_data.grcOD)[run.bender.conduitSize] ?? 0.0;
+    return KickAnglePreview(
+        key: ValueKey(run), currentAngle: run.angle, formatLength: fmtInches,
+        options: kickAngleOptions(bender: run.bender, stub: run.stub,
+            kickHeight: run.height, leg: run.leg, pipeOD: od,
+            gain90: run.bender.gain, method: run.method),
+        onApply: (option) {
+          angleCtrl.text = '${option.angle == option.angle.roundToDouble() ? option.angle.toInt() : option.angle}°';
+          calculate();
+        });
+  }
+
   Widget _buildResultsSection() {
     final bool canOpen =
         _currentStep >= 3 ||
@@ -1672,10 +1708,19 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               child: Column(
                 children: [
                   if (_clearanceWarning != null)
-                    BenderFitNotice(message: _clearanceWarning!),
-                  _resultRow('Mark A — Bend A', markAOut),
-                  _resultRow('Mark B — Bend B', markBOut),
-                  _resultRow('Mark C — Cut Length', markCOut),
+                    BenderFitNotice(
+                        message: '$_clearanceWarning\nTap ‘Results’ to review your inputs, or try another angle here:',
+                        anglePreview: _buildAnglePreview(),
+                        onReview: () => setState(() {
+                          _isResultsExpanded = false;
+                          _isMeasurementsExpanded = true;
+                          _isBenderExpanded = false;
+                          _showBendingMethodCard = false;
+                          _currentStep = 1;
+                        })),
+                  _resultRow('Mark A — Stub', markAOut),
+                  _resultRow('Mark B — Kick', markBOut),
+                  _resultRow('Mark C — Cut length', markCOut),
 
                   const SizedBox(height: 6),
 
@@ -1696,11 +1741,14 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                         ),
 
                         SizedBox(
-                          height: _bottomMeasurementGraphicHeight - _measurementGraphicLift,
+                          height: _bottomMeasurementGraphicHeight - _measurementGraphicLift +
+                              MediaQuery.textScalerOf(context).scale(24) - 24,
                           child: OverflowBox(
                             alignment: Alignment.topCenter,
-                            minHeight: _bottomMeasurementGraphicHeight,
-                            maxHeight: _bottomMeasurementGraphicHeight,
+                            minHeight: _bottomMeasurementGraphicHeight +
+                                MediaQuery.textScalerOf(context).scale(24) - 24,
+                            maxHeight: _bottomMeasurementGraphicHeight +
+                                MediaQuery.textScalerOf(context).scale(24) - 24,
                             child: Transform.translate(
                               offset: const Offset(0, -_measurementGraphicLift),
                               child: _StarterResultGraphic(
@@ -2201,19 +2249,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Kick 90', onClose: () => Navigator.pop(context))],
       ),
     );
   }
@@ -2226,7 +2262,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           'Continue to choose the Kick type and direction in Rack Builder.';
     } else if (_isResultsExpanded) {
       message =
-      'Kick 90 complete. Marks are measured from one end before bending.\n '
+      'Marks are measured from one end before bending. Tap Results to review your inputs.\n'
           'Tap Parallel to send results to Rack Builder for aligned runs.';
     } else if (_showBendingMethodCard && _bendingMethodCardExpanded) {
       final bool isMachineBender =
@@ -2246,7 +2282,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       message =
       'Choose conduit type and pipe size, then select your bender.\nYou can also create and save your own custom bender.';
     } else if (_isMeasurementsExpanded) {
-      message = 'Enter stub height, kick height, kick angle, and leg length.';
+      message = 'Enter stub height, kick height and kick angle.\n'
+          'Leg length: measure from the free end of the leg to the back of the 90 before making the kick.';
     } else if (_currentStep == 2) {
       message = 'Tap Calculate to generate your Kick 90 marks.';
     } else {
@@ -2388,7 +2425,6 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 } // END of _Kick90ScreenState
 
 class _StarterResultGraphic extends StatelessWidget {
-  static const double _resultPipeBottomOffset = 15.0;
   static const double _resultMeasureTextBottomOffset = 2.0;
 
   const _StarterResultGraphic({
@@ -2411,11 +2447,12 @@ class _StarterResultGraphic extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            bottom: _resultPipeBottomOffset,
+            bottom: MediaQuery.textScalerOf(context).scale(24) + 12,
             left: 6,
             right: 6,
             child: Image.asset(
               'assets/conduits/emt/pipe_5_ol.png',
+              key: const ValueKey('kick-result-straight-pipe'),
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,
             ),
@@ -2426,7 +2463,12 @@ class _StarterResultGraphic extends StatelessWidget {
           Positioned(
             bottom: _resultMeasureTextBottomOffset,
             left: 0,
-            child: Row(
+            right: 0,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+              key: const ValueKey('kick-result-measuring-end'),
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.arrow_back, color: kLight, size: 24),
@@ -2440,7 +2482,7 @@ class _StarterResultGraphic extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
+            )),
           ),
         ],
       );

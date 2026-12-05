@@ -95,8 +95,8 @@ class CurrentBenderSetup extends StatelessWidget {
       Expanded(child: Text('${bender.brand} · ${pipeSizes[bender.conduitSize] ?? bender.conduitSize} '
         '${bender.conduitType == ConduitType.rigid ? 'RMC' : bender.conduitType.name.toUpperCase()}',
         style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
-      TextButton(onPressed: onChange, style: TextButton.styleFrom(foregroundColor: Colors.white,
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), child: const Text('Change Bender')),
+      Flexible(child: TextButton(onPressed: onChange, style: TextButton.styleFrom(foregroundColor: Colors.white,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)), child: const Text('Change Bender'))),
     ]),
   ));
 }

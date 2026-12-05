@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'circuit_phase_colors.dart';
@@ -158,12 +159,7 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK', style: TextStyle(color: Color(0xFFFF3B30), fontWeight: FontWeight.bold, fontSize: 18)),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Digital Reference Hub', onClose: () => Navigator.pop(context))],
       ),
     );
   }
@@ -240,14 +236,14 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
+      body: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 8), child: Column(
         children: [
           _buildCategorySelector(),
           Expanded(
             child: _buildContent(),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -300,6 +296,7 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
 
   Widget _buildContent() {
     return Container(
+      key: const ValueKey('reference-frame'),
       width: double.infinity,
       decoration: BoxDecoration(
         color: const Color(0xFF111111),

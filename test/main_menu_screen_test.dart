@@ -62,7 +62,11 @@ void main() {
       await tester.pumpWidget(RepaintBoundary(
           key: const ValueKey('menu-capture'),
           child: MaterialApp(
-              theme: ThemeData(fontFamily: 'MenuPreview'),
+              theme: ThemeData(
+                  fontFamily: 'MenuPreview',
+                  platform: size.width == 390
+                      ? TargetPlatform.iOS
+                      : TargetPlatform.android),
               builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(context)
                       .copyWith(textScaler: TextScaler.linear(profile.$2)),
@@ -277,9 +281,23 @@ void main() {
       // Destination layout has separate fit coverage; these profiles exercise
       // the menu and link popup, including landscape and enlarged text.
       if (size.width < 375 || size.width > size.height) return;
+      final toolsController = tester
+          .widget<ExpansionTile>(find.ancestor(
+              of: find.text('Tools & Reference'),
+              matching: find.byType(ExpansionTile)))
+          .controller!;
+      final logoSizeBeforePush =
+          tester.getSize(find.byKey(const ValueKey('main-menu-logo-frame')));
+      expect(toolsController.isExpanded, isTrue, reason: 'Section starts open');
       await tester.tap(find.text('Power Hub Solver'));
       await tester.pump();
+      expect(toolsController.isExpanded, isTrue,
+          reason:
+              'Do not collapse the outgoing menu while it is still sliding away');
+      expect(tester.getSize(find.byKey(const ValueKey('main-menu-logo-frame'))),
+          logoSizeBeforePush);
       await tester.pump(const Duration(seconds: 1));
+      expect(toolsController.isExpanded, isFalse);
       expect(find.byType(PowerEquationsSolver), findsOneWidget);
       await tester.tap(find.byIcon(Icons.home));
       await tester.pump();

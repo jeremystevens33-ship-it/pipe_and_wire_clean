@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 
@@ -892,19 +893,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Radius / Arc Finder', onClose: () => Navigator.pop(context))],
       ),
     );
   }

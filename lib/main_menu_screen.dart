@@ -115,6 +115,33 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   };
   _MenuSection? _openSection;
   Timer? _sectionFocusTimer;
+
+  void _openTool(Widget Function() builder) {
+    _sectionFocusTimer?.cancel();
+    final route = MaterialPageRoute<void>(builder: (_) => builder());
+    Navigator.of(context).push(route);
+    // iOS keeps a strip of the outgoing route visible during its slide. Wait
+    // until it is covered before collapsing cards and resizing the logo.
+    // Navigator installs the route (and its animation) on the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final animation = route.animation;
+      if (animation == null) return;
+      if (animation.status == AnimationStatus.completed) {
+        _closeSections();
+        return;
+      }
+      void onStatus(AnimationStatus status) {
+        if (status != AnimationStatus.completed &&
+            status != AnimationStatus.dismissed) return;
+        animation.removeStatusListener(onStatus);
+        if (status == AnimationStatus.completed && mounted) _closeSections();
+      }
+
+      animation.addStatusListener(onStatus);
+    });
+  }
+
   void _closeSections() {
     _sectionFocusTimer?.cancel();
     for (final section in _sections.values) {
@@ -333,6 +360,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     );
 
     return Scaffold(
+      backgroundColor: Colors.black,
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -655,9 +683,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                           const Icon(Icons.chevron_right, color: Colors.white),
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        _closeSections();
-                        Navigator.push(context,
-                            MaterialPageRoute(builder: (_) => builder()));
+                        _openTool(builder);
                       }))));
 
   Widget _buildExpansionSection(
@@ -729,9 +755,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       subtitle: subtitle,
       onTap: () {
         HapticFeedback.lightImpact();
-        _closeSections();
-        Navigator.push(
-            context, MaterialPageRoute(builder: (context) => builder()));
+        _openTool(builder);
       },
     );
   }

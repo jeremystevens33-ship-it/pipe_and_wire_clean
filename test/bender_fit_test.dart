@@ -14,6 +14,29 @@ import 'package:pipe_and_wire_clean/offset_starting_point_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Ideal 3/4 EMT reported overlap reproduces and requires a shallower angle than 30', () {
+    final ideal = b.matchingBenderModels(brand: 'Ideal', conduitSize: '0.75',
+        conduitType: b.ConduitType.emt).single;
+    final od = b.emtOD['0.75']!;
+    final gain = b.calculateGain90(ideal.clr, od);
+    double center(double angle) => b.calculateKick90MarkB(stub: 12, kickHeight: 3,
+        angleDeg: angle, gain90: gain, pipeOD: od, clr: ideal.clr,
+        deduct: ideal.deduct, method: b.BendingMethod.centerline);
+    double cut(double angle) => b.calculateKick90CutLength(stub: 12, leg: 65,
+        kickHeight: 3, angleDeg: angle, gain90: gain);
+    List<fit.BenderFitFinding> findings(double angle) => fit.checkKickBenderFit(
+        bender: ideal, stub: 12, pipeOD: od, angle: angle,
+        center: center(angle), pieceLength: cut(angle));
+    expect(b.calculateKick90MarkA(stub: 12, takeUp: ideal.deduct), 6);
+    expect((center(45) * 16).round() / 16, 13 + 9 / 16);
+    expect((cut(45) * 16).round() / 16, 75 + 1 / 16);
+    expect(findings(45).singleWhere((f) => f.code == 'curveOverlap').available,
+        closeTo(-3, 1 / 16));
+    expect(findings(30).any((f) => f.code == 'curveOverlap'), isTrue);
+    expect(findings(22.5).any((f) => f.code == 'curveOverlap'), isFalse);
+    // Clearing geometry does not establish the manufacturer's shoe/grip limit.
+    expect(findings(22.5).any((f) => f.code == 'kickGripUnknown'), isTrue);
+  });
   final fixture = jsonDecode(File('test/fixtures/greenlee_555_limits.json').readAsStringSync()) as Map;
   final sizes = List<String>.from(fixture['sizes']);
   final heights = fixture['offsetHeightByAngle'] as Map;
@@ -183,6 +206,18 @@ void main() {
       expect(find.byType(BenderFitNotice), findsOneWidget);
       await tap('Check bender fit before bending');
       expect(find.textContaining('minimum'), findsWidgets);
+      if (screen == 'kick') {
+        expect(find.text('Mark A — Stub'), findsOneWidget);
+        expect(find.text('Mark B — Kick'), findsOneWidget);
+        expect(find.text('Mark C — Cut length'), findsOneWidget);
+        await tap('Review measurements');
+        expect(find.text('Leg Length'), findsOneWidget);
+        expect(state.legCtrl.text, '60');
+        await tester.tap(find.byTooltip('Show tips'));
+        await tester.pump();
+        expect(find.textContaining('before making the kick'), findsOneWidget);
+        expect(find.text('Mark A — Stub'), findsNothing);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 4));

@@ -1,6 +1,45 @@
 # Pipe & Wire — Release Work
 
-Updated December 2, 2026.
+Updated December 5, 2026.
+
+## December 5 checkpoint and rebuild
+
+Jeremy authorized committing/pushing the December 4–5 work for a full current
+iPhone rebuild and PW sharing verification. Use the December 5 section at the
+top of MAC_IPHONE_HANDOFF.md: Gemini must verify the canonical project/workspace
+and actual Pods lock/build paths before retrying installation. Android Studio
+can then close while Xcode builds. Preserve Mac stashes and installed app data.
+The previous iOS opening candidate is already in c221b1a; its native/device
+acceptance remains open. Messaging attachment transport will be checked after
+Motorola service is active. Job Board phone numbers do not prefill recipients yet.
+
+Checkpoint validation on Windows: 298 changed-screen, bender, Box/Rack and PW
+file/save/share/coordinator tests passed. The final December 5 Android debug build
+succeeded. iOS Info.plist XML parsing and whitespace checks pass; Windows cannot
+compile Runner or execute RunnerTests. Mac build/install and actual phone sharing
+remain separate required acceptance, not implied by these automated results.
+
+## December 4 review — supersedes older visual-check reminders
+
+- [x] Jeremy confirmed iPhone visual fit for the main menu/dropdowns/large logo,
+  Kick 90 initial screen, Triangle, Box Layout/tips, Feet - Inch - Fraction,
+  Pipe + Box Fill, Load Calculator, Radius / Arc Finder, Job Board and Code's
+  general layout. Create / Edit Custom Bender is now visible in Change Bender.
+  No repeat broad visual pass on these screens without a concrete new defect.
+- [ ] Specific visual work remains: Angle Finder and Digital Reference Hub bottom
+  frame safe areas; Power Hub Ohm's Law/AC Lab fit and compact Show Work placement;
+  Code card width. Details and help/video tasks are in CURRENT_FINISH_LIST.md.
+- [ ] Today's local portrait-restore, expanded Box width-recenter and equal-height
+  results-card fixes need a later updated device build. They are not validated
+  by today's review of the installed build.
+- [ ] iPhone external PW opening remains unresolved. The coordinated in-place
+  candidate fix c221b1a was pushed, but the subsequent Xcode build hit the recurring
+  CocoaPods sandbox/lock mismatch. Its installed-device status is unconfirmed.
+  Next Mac session: use Jeremy's preferred Android Studio project, verify the exact
+  source/build paths and pod/lock differences before another install/build attempt.
+  Preserve the Mac stashes; avoid repeating unverified folder/pod instructions.
+
+## Earlier records and remaining release checks
 
 December 3 rebuilt iPhone report: after Xcode pull, flutter pub get and pod install,
 the app built and ran. Android Gmail → another Gmail account delivered the Box
@@ -85,13 +124,9 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
   Updated build also fixes saved Box width confirmation and restores the regular
   Home header for PW-opened Box Layout results; verify those in the next walkthrough.
 
-- [ ] **Main menu iPhone check (December 2):** confirm the larger logo and subtle
-  gold glow fit above the home indicator, the closed border hugs the headings,
-  and top-left Links opens YouTube / Website and closes with X. Confirm six
-  moderately sized equal-height cards and the single-line Pipe + Box Fill label fit with
-  equal top/bottom gaps and no neighboring heading peeking through. Tools should
-  frame Calculators above and Job Board below; shorter screens can still scroll.
-  Upload remains a placeholder.
+- [x] **Main menu iPhone visual check (December 4):** Jeremy confirmed the menu,
+  dropdown behavior and larger logo look good. External-link destinations and
+  Upload are separate work; Upload remains a placeholder.
 
 
 - [ ] **Power Hub final device smoke check:** Home returns to the main menu;
@@ -189,14 +224,14 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
   checkpoint. In-app Open .pw file remains available as a fallback.
 
 
-- [ ] Android external VIEW routing remains unimplemented. Successful Android
-  export and iPhone in-app import do not establish direct file opening there.
+- [x] Android external opening is implemented and Jeremy confirmed an emailed
+  Box Layout attachment opens Pipe & Wire and imports. Other document kinds and
+  reverse iPhone sharing remain separate checks.
 
 
-- [ ] **Box Layout current iPhone appearance:** calculator fits the available
-  space with one pinned expandable tips bar; no whole-page vertical scrolling
-  or duplicate Open Layout File button. PW owns file actions. Verify after sync;
-  the current older iPhone build still has the previous scrolling layout.
+- [x] **Box Layout current iPhone appearance (December 4):** Jeremy confirmed
+  layout/tips fit and clearer help wording. Equal-height results cards and width
+  recentering are newer local changes and await their own updated-device review.
 
 
 - [ ] Check actual phone PDF share sheets, preview and printing, especially

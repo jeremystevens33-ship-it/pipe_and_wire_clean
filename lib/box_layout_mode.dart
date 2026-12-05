@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -275,17 +276,9 @@ class _BoxLayoutModeScreenState extends State<BoxLayoutModeScreen> {
                     ),
                   ),
                   actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        "OK",
-                        style: TextStyle(
-                          color: Color(0xFFFF3B30),
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+                    HelpVideoActions(
+                        screen: 'Box Layout',
+                        onClose: () => Navigator.pop(context))
                   ],
                 ),
               );
@@ -711,6 +704,24 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
 
   List<_MeasuredBoxRow> get _measuredRows =>
       _rows.map((r) => _measureRow(r, _parseInches(_boxWidth))).toList();
+
+  void _resizeExpandedBoxWidth(double value) {
+    final formatted = _formatToSixteenth(value);
+    final width = _parseInches(formatted);
+    final oldWidth = _parseInches(_boxWidth);
+    if ((width - oldWidth).abs() < 1e-9) return;
+    _storeActiveRow();
+    for (final row in _rows) {
+      // Automatic rows already center themselves when measured at the new width.
+      if (!row.customCenters || row.marks?.length != row.pipes.length) continue;
+      final measured = _measureRow(row, oldWidth);
+      row.marks = centerBoxConduits(measured.centers, measured.ods, width);
+    }
+    final marks = _rows[_activeRowIndex].marks;
+    _importedMarks = marks == null ? null : List.of(marks);
+    _boxWidth = formatted;
+  }
+
   void _addRow() {
     _storeActiveRow();
     final front = _measuredRows.map((r) => r.front).reduce(math.max);
@@ -2511,7 +2522,11 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       child: IntrinsicHeight(
         child: Column(
           children: [
-            Row(
+            IntrinsicHeight(
+                child: Row(
+              crossAxisAlignment: isSuccess
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.center,
               children: [
                 if (totalTxt.isNotEmpty) ...[
                   AnimatedBuilder(
@@ -2599,6 +2614,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                 ],
                 Expanded(
                   child: Container(
+                    key: const ValueKey('box-layout-legend'),
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     decoration: BoxDecoration(
@@ -2652,7 +2668,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                             fontSize: 15,
                                             fontWeight: FontWeight.w900)),
                                     "pipe center"),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 8),
                                 buildLegendRow(
                                     "Bot row",
                                     "Box back",
@@ -2717,7 +2733,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                   ),
                 ),
               ],
-            ),
+            )),
             if (isSuccess) ...[
               const SizedBox(height: 8),
               Row(
@@ -4126,7 +4142,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                     update(() {
                       switch (field) {
                         case 'Width':
-                          _boxWidth = _formatToSixteenth(value);
+                          _resizeExpandedBoxWidth(value);
                         case 'Depth':
                           _boxDepthIn = value;
                         case 'Centers':
@@ -4451,6 +4467,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                                                             17,
                                                                         height:
                                                                             1.35)))),
+                                                    HelpVideoActions(
+                                                        screen: 'Box Layout',
+                                                        onClose: () => Navigator.pop(tipsContext)),
                                                   ]))))))));
 
                   final rows = _measuredRows;

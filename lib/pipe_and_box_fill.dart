@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'box_app_dialog.dart';
 import 'neutral_settings_dialog.dart';
 import 'box_conductor_uses.dart';
@@ -1601,12 +1602,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                   ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('OK', style: TextStyle(color: Color(0xFFFF3B30), fontWeight: FontWeight.bold, fontSize: 18)),
-                ),
-              ],
+              actions: [HelpVideoActions(screen: 'Pipe + Box Fill', onClose: () => Navigator.pop(context))],
             );
           },
         );

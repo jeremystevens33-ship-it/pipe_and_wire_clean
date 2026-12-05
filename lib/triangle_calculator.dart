@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
@@ -825,19 +826,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Triangle + Shrink', onClose: () => Navigator.pop(context))],
       ),
     );
   }

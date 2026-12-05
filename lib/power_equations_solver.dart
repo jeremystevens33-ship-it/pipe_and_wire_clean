@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
@@ -826,19 +827,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              "OK",
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: _isTopActive ? _selectedGoal : 'AC Lab', onClose: () => Navigator.pop(context))],
       ),
     );
   }
@@ -1331,6 +1320,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
               key: const ValueKey('ac-workbench-scroll'),
               padding: const EdgeInsets.all(8),
               child: PowerConsolePanel(
+                  key: const ValueKey('ac-console-panel'),
                   padding: const EdgeInsets.all(12),
                   child: Column(children: [
                     const Text('Choose what to find',
@@ -1345,7 +1335,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                               for (final tool in _acTools.entries)
                                 SizedBox(
                                     width: (c.maxWidth - 8) / 2,
-                                    height: 56,
+                                    height: 48,
                                     child: OutlinedButton(
                                         key: ValueKey('ac-tool-${tool.key}'),
                                         style: powerConsoleButtonStyle(context,
@@ -1370,7 +1360,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                             color: Colors.greenAccent,
                             fontSize: 19,
                             fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
                     _buildAcInputs(),
                     const SizedBox(height: 8),
                     const Text('Turn a dial or tap a value to edit.',
@@ -1407,21 +1397,10 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                           fontSize: 26,
                           fontWeight: FontWeight.bold)))),
         ]));
-    final button = OutlinedButton(
-        style: powerConsoleButtonStyle(context),
-        onPressed: answer['error'] == null ? _showAcWork : null,
-        child: const Text('Show Work'));
     return Padding(
         padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
-        child: compact
-            ? Row(children: [
-                Expanded(child: result),
-                const SizedBox(width: 10),
-                button
-              ])
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [result, const SizedBox(height: 4), button]));
+        child: Row(children: [Expanded(child: result), const SizedBox(width: 6),
+          CompactPowerWorkButton(onPressed: answer['error'] == null ? _showAcWork : null)]));
   }
 
   Widget _buildAcInputs() => LayoutBuilder(builder: (context, c) {

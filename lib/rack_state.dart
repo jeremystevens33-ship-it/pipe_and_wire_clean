@@ -1,10 +1,21 @@
 import 'dart:math' as math;
 import 'saved_bend_result.dart';
 import 'bender_fit.dart' as fit;
+import 'kick_angle_options.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'package:pipe_and_wire_clean/box_layout_mode.dart';
+
+class RackKickAngleOption extends KickAngleOption {
+  final List<SavedPipeResult> pipes;
+  RackKickAngleOption({required double angle, required this.pipes,
+    required double curveGap, required double straightAfterKick,
+    required List<fit.BenderFitFinding> findings})
+      : super(angle: angle, markA: pipes.first.markA, markB: pipes.first.markB,
+          cutLength: pipes.first.markC, curveGap: curveGap,
+          straightAfterKick: straightAfterKick, findings: findings);
+}
 
 enum RackCalcMode {
   kick90,
@@ -2223,6 +2234,111 @@ class RackState extends ChangeNotifier {
   }
 
   String? get benderFitWarning => benderFitWarningFor();
+
+  /// One problem/action per condition, regardless of how many pipes share it.
+  /// Detailed per-pipe findings remain available for eligibility and saved data.
+  String? get kickFitWarningSummary {
+    if (_calcMode != RackCalcMode.kick90) return null;
+    final findings = [for (final pipe in _allConduits) ...kickBenderFitFindingsFor(pipe)];
+    final codes = findings.map((f) => f.code).toSet();
+    final messages = <String>[];
+    if (codes.contains('curveOverlap')) {
+      messages.add('The kick is too close to the 90. Try another angle to move the bends farther apart.');
+    }
+    if (codes.contains('curveOutsidePiece')) {
+      messages.add('The kick does not fit on the cut piece. Increase ‘Leg Length’ or try another angle. '
+        'Pipe added beyond a coupling does not provide bending room.');
+    } else if (codes.contains('shortKickTail')) {
+      final tails = findings.where((f) => f.code == 'shortKickTail')
+          .map((f) => f.available).whereType<double>();
+      final shortest = tails.reduce(math.min);
+      messages.add('The shortest leg after the kick is ${inchFmt(shortest)}, below the app’s 12″ planning margin. '
+        'Increase ‘Leg Length’ or try another angle, and check bender grip.');
+    }
+    if (codes.contains('pieceLength')) {
+      messages.add('At least one bent piece exceeds a 10-foot stick. Review the stub and leg lengths before bending.');
+    }
+    // Preserve other distinct failures, including actual manufacturer limits.
+    const summarized = {'curveOverlap', 'curveOutsidePiece', 'shortKickTail', 'pieceLength'};
+    if (fit.benderFitText(findings.where((f) => !summarized.contains(f.code))) case final other?) {
+      messages.add(other);
+    }
+    if (messages.isEmpty && kickClearanceWarning != null) {
+      messages.add('The kick is close to the 90. Try another angle and check bender clearance.');
+    }
+    if (messages.isEmpty) return null;
+    final text = messages.join('\n');
+    return canPreviewKickAngles ? text : text.replaceAll('Try another angle',
+      'Review the match-bend distance').replaceAll('or try another angle',
+      'or adjust the match-bend distance');
+  }
+
+  /// These layouts accept an angle. Match Bend layouts derive their angles
+  /// from the entered distance, so changing an angle would have no effect.
+  bool get canPreviewKickAngles => _calcMode == RackCalcMode.kick90 &&
+      _allConduits.isNotEmpty &&
+      _kick90RackStyle != Kick90RackStyle.sameStart &&
+      _kick90RackStyle != Kick90RackStyle.sameStartSamePlane;
+
+  /// Calculate on an isolated snapshot: previews never change the live rack,
+  /// history, selection, progression or per-pipe bender overrides.
+  List<RackKickAngleOption> previewKickAngles() {
+    if (!canPreviewKickAngles) return const [];
+    final snapshot = captureResult({});
+    return [for (final angle in const [10.0, 15.0, 22.5, 30.0, 45.0, 60.0])
+      _previewKickAngle(snapshot, angle)];
+  }
+
+  RackKickAngleOption _previewKickAngle(SavedBendResult snapshot, double angle) {
+    final draft = RackState.fromSavedResult(snapshot)
+      .._distanceFromBox = _distanceFromBox
+      ..kickCLR = kickCLR
+      ..kickPipeOD = kickPipeOD
+      ..benderGain = benderGain
+      ..benderTakeup = benderTakeup
+      ..kickSize = kickSize
+      ..kickAngle = angle;
+    draft._calculateKick90Rack();
+    final findings = <fit.BenderFitFinding>[];
+    if (![kickStubLength, kickHeight, kickLegLength, kickCLR, kickPipeOD]
+            .every((v) => v.isFinite && v > 0)) {
+      findings.add(const fit.BenderFitFinding('invalid', 'Check the rack kick dimensions first.'));
+    }
+    var minimumGap = double.infinity;
+    var minimumTail = double.infinity;
+    for (var i = 0; i < draft._allConduits.length; i++) {
+      final pipe = draft._allConduits[i];
+      final checks = draft.kickBenderFitFindingsFor(pipe);
+      for (final finding in checks) {
+        findings.add(fit.BenderFitFinding(finding.code,
+          'P${i + 1}: ${finding.message}', limit: finding.limit,
+          available: finding.available));
+      }
+      final takeup = pipe.benderTakeup ?? draft.benderTakeup;
+      final referenceTakeup = draft._kick90RackStyle == Kick90RackStyle.perpendicular
+          ? (draft._allConduits.first.benderTakeup ?? draft.benderTakeup) : takeup;
+      final shift = bending_data.convertCenterMarkToBenderReference(
+        centerMark: 0, method: draft.bendingMethod, clr: draft.kickCLR,
+        deduct: referenceTakeup, pipeOD: draft.kickPipeOD, angleDeg: pipe.angle,
+        reverse: draft._kick90RackStyle == Kick90RackStyle.sameAngle &&
+            draft.isBenderDirectionReversed);
+      final radius = pipe.benderCLR ?? draft.kickCLR;
+      final od = pipe.pipeOD ?? draft.kickPipeOD;
+      final center = pipe.markB - shift;
+      final halfArc = math.pi * radius * pipe.angle / 360;
+      minimumGap = math.min(minimumGap, center - halfArc -
+          bending_data.calculateCurveEnd(stub: pipe.markA + takeup, clr: radius, pipeOD: od));
+      minimumTail = math.min(minimumTail, math.min(pipe.ol, 120) - center - halfArc);
+      if (![pipe.markA, pipe.markB, pipe.ol, pipe.angle].every((v) => v.isFinite) ||
+          pipe.markA < 0 || pipe.markB < 0 || pipe.ol <= 0) {
+        findings.add(fit.BenderFitFinding('invalid', 'P${i + 1}: Check the bend dimensions.'));
+      }
+    }
+    final pipes = draft.captureResult({}).pipes;
+    draft.dispose();
+    return RackKickAngleOption(angle: angle, pipes: pipes,
+      curveGap: minimumGap, straightAfterKick: minimumTail, findings: findings);
+  }
 
   /// The same physical kick check used by the warning text, for one conduit.
   /// Keep the numeric results and their visual warning in agreement.

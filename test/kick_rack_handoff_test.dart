@@ -19,6 +19,7 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/rack_change_editor.dart';
 import 'package:pipe_and_wire_clean/expanded_rack_view.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
+import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
   for (final (size, emtTakeup, rigidTakeup) in [
@@ -2362,8 +2363,12 @@ void main() {
     await tapText('Select Pipe Size');
     await tapText('1"');
     await tapText('Select Bender Brand');
-    expect(find.text(b.greenlee555ClassicBrand), findsOneWidget);
-    expect(find.text('Klein (Angle Setter) 51606'), findsNothing);
+    // Entries below the viewport are built lazily. Check the offered brands,
+    // rather than treating an off-screen brand as filtered out.
+    final offered = tester.widget<BenderPickerDialog>(find.byType(BenderPickerDialog))
+        .allBrands.map((entry) => entry['name']);
+    expect(offered, contains(b.greenlee555ClassicBrand));
+    expect(offered, isNot(contains('Klein (Angle Setter) 51606')));
   });
   }
 
@@ -2421,7 +2426,7 @@ void main() {
         gain90: b.calculateGain90(radius, .706),
       );
       expect(state.markCOut, state.fmtInches(cut));
-      expect(find.text('Mark C — Cut Length'), findsOneWidget);
+      expect(find.text('Mark C — Cut length'), findsOneWidget);
     });
   }
 

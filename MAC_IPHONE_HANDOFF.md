@@ -1,4 +1,78 @@
-# Mac / iPhone checkpoint — December 3, 2026
+# Mac / iPhone checkpoint — December 5, 2026
+
+## December 5 rebuild — read this first
+
+Jeremy authorized the new checkpoint and push so the iPhone can test current PW
+sharing. This includes December 4–5 Kick/Rack angle previews and concise warnings,
+Box recentering/results-card height, portrait restoration, safe-area/Power Hub/Code
+layout fixes, help YouTube actions and the stable main-menu transition. The iOS PW
+opening candidate from c221b1a is already an ancestor; no new dependency or CocoaPods
+upgrade is part of this checkpoint. Native compilation and external iPhone opening
+are still unverified. A successful Windows build does not close those checks.
+
+### Gemini on the Mac: establish one project and workspace
+
+1. Inspect the project Android Studio actually has open. The last verified path
+   was `/Users/apple/Documents/pipe_and_wire_clean`, with `pubspec.yaml` and `ios`
+   directly inside it. Confirm this from the filesystem and Git; do not pick a
+   similarly named folder from Finder's recent/search results.
+2. Record the absolute Git root, branch, remote, HEAD, working-tree status and
+   existing stashes. Preserve Mac changes and stashes. Do not reset/clean, delete
+   Pods/locks/DerivedData, force-pull, pop stashes blindly or reinstall the app.
+3. Fetch origin. Confirm the remote is
+   `https://github.com/jeremystevens33-ship-it/pipe_and_wire_clean.git` and compare
+   local HEAD with origin/master. Fast-forward only after preserving any local
+   changes. Stop and explain divergence/conflicts instead of overwriting them.
+4. From that exact updated project run the existing `flutter pub get`. Do not
+   upgrade Flutter, package versions, CocoaPods or Ruby as a routine fix.
+5. Before repeating pod installation, inspect:
+   - Whether `ios/Podfile.lock` and `ios/Pods/Manifest.lock` exist and match.
+   - Xcode's actual open workspace path. It must be this project's
+     `ios/Runner.xcworkspace`, not Runner.xcodeproj or another clone's workspace.
+   - Debug build settings: SRCROOT, PROJECT_DIR, PODS_ROOT,
+     PODS_PODFILE_DIR_PATH and FLUTTER_APPLICATION_PATH. All must refer to the
+     same clone. Inspect the full failing Check Pods Manifest.lock log if needed.
+   - Flutter/Debug.xcconfig and the generated Pods debug configuration. Keep the
+     Flutter base configuration; do not replace it blindly with a Pods config.
+6. If Pods are missing or out of sync in this verified clone, use the Mac's
+   existing CocoaPods installation once, targeting the explicit directory:
+
+   ```bash
+   pod install --project-directory=/Users/apple/Documents/pipe_and_wire_clean/ios
+   ```
+
+   Use that path only after confirming step 1. Recompare both locks afterward.
+   If they match but Xcode still reports a mismatch, investigate the actual build
+   settings/log paths rather than repeating installation. Never copy one lock
+   over the other merely to silence the build phase.
+7. Open the verified absolute `ios/Runner.xcworkspace`. Android Studio can be
+   closed after saving and handing off the path/diagnosis; it is not required to
+   stay open for Xcode to build these same Flutter project files. Select Runner
+   and the connected iPhone, then perform a fresh Run/install. Preserve app data.
+8. Run RunnerTests on the Mac as supported by the selected test destination.
+   They cover PW declarations, coordinated reads, original-file preservation,
+   invalid/oversized input and outgoing item providers. Report actual build/test
+   outcomes separately from the physical phone checks below.
+
+### PW acceptance — record each result separately
+
+- Send a newly exported Box Layout `.pw` Android → iPhone through Gmail. Confirm
+  actual attachment delivery, Files save, Files tap/Open With and mail Open in /
+  Share handoff. Repeat with the iPhone app closed and already running. Reopening
+  the layout must preserve the saved sizes, spacing, width and custom positions.
+- Repeat with a Rack project and verify name, pipes and saved bend stages.
+- Test iPhone → Android sharing/opening too. Keep in-app PW → Open as a separate
+  fallback test; success there does not prove external tap-to-open registration.
+- Once the Motorola has working messaging service, try sharing an actual `.pw`
+  attachment through Messages in both directions. Record whether Messages is an
+  offered target, accepts the attachment, delivers it and preserves the file.
+  Transport acceptance and the receiving app opening are different results.
+- Job Board currently uses the regular file share sheet. Saved roster numbers
+  are references, not automatic message recipients. A number-prefilled Send by
+  text feature is not implemented in this checkpoint; first verify `.pw` transport.
+
+Do not mark sharing solved from a build alone. Older dated instructions below
+are historical; this verified-path/lock workflow supersedes their generic sequence.
 
 ## iPhone Open With follow-up after the first rebuild
 

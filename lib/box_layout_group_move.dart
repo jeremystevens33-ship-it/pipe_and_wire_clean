@@ -1,5 +1,20 @@
 import 'dart:math' as math;
 
+/// Center the row's outside-edge envelope, preserving all relative positions.
+/// Do not round individual centers: mixed diameters can require 1/32 offsets.
+List<double> centerBoxConduits(
+    List<double> centers, List<double> diameters, double boxWidth) {
+  if (centers.isEmpty) return [];
+  final left =
+      List.generate(centers.length, (i) => centers[i] - diameters[i] / 2)
+          .reduce(math.min);
+  final right =
+      List.generate(centers.length, (i) => centers[i] + diameters[i] / 2)
+          .reduce(math.max);
+  final shift = boxWidth / 2 - (left + right) / 2;
+  return [for (final center in centers) center + shift];
+}
+
 /// A box width entered in sixteenths can have a midpoint in thirty-seconds.
 String formatBoxRulerValue(double value) {
   final units = (value * 32).round();

@@ -1,8 +1,10 @@
+import 'help_video_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:provider/provider.dart';
 import 'rack_state.dart';
 import 'bender_fit_notice.dart';
+import 'kick_angle_preview.dart';
 import 'remembered_bender_setup.dart';
 import 'rack_change_editor.dart';
 import 'rack_branches.dart';
@@ -5672,6 +5674,46 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  Widget _buildRackKickAnglePreview() {
+    if (!_isKick90sMode || _viewingLatestResult) return const SizedBox.shrink();
+    if (!rack.canPreviewKickAngles) {
+      return const Text('This layout calculates angles from the match-bend distance. '
+        'Review that distance to change bend clearance.',
+        style: TextStyle(color: Colors.white70, fontSize: 13));
+    }
+    final snapshot = jsonEncode(rack.captureResult({}).toJson());
+    final options = rack.previewKickAngles();
+    return KickAnglePreview(
+      key: ValueKey('rack-kick-angles:$snapshot:${rack.distanceFromBox}'),
+      options: options, currentAngle: rack.kickAngle,
+      formatLength: RackState.inchFmt,
+      scopeLabel: 'Highlighted angles pass the checks for every pipe in this rack.',
+      previewText: (option) {
+        final candidate = option as RackKickAngleOption;
+        final index = rack.selectedPipeIndex;
+        final pipe = candidate.pipes[index];
+        return 'Smallest end-of-90 to start-of-kick gap: ${RackState.inchFmt(candidate.curveGap)}\n'
+          'Shortest leg length after kick: ${RackState.inchFmt(candidate.straightAfterKick)}\n'
+          'P${index + 1} preview · all ${candidate.pipes.length} pipes will update\n'
+          'A · Stub ${RackState.inchFmt(pipe.markA)}\n'
+          'B · Kick ${RackState.inchFmt(pipe.markB)}\n'
+          'C · Cut ${RackState.inchFmt(pipe.markC)}';
+      },
+      onApply: (option) {
+        // Recheck at Apply, in case any rack input changed since previewing.
+        if (jsonEncode(rack.captureResult({}).toJson()) != snapshot) return;
+        if (!rack.previewKickAngles().any((o) => o.angle == option.angle && o.enabled)) return;
+        setState(() {
+          kickAngleCtl.text = '${option.angle}°';
+          _applyKickRackInputsToState();
+          _lastResultCommitted = false;
+        });
+        // Same commit ID replaces this bend; it must not append a second stage.
+        _commitVisibleResultIfNeeded();
+      },
+    );
+  }
+
   double get _kickLongestCutLength {
     if (rack.allConduits.isEmpty) return 0.0;
     double longestLength = 0.0;
@@ -6561,19 +6603,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Rack Builder', onClose: () => Navigator.pop(context))],
       ),
     );
   }
@@ -8722,9 +8752,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final cut = RackState.inchFmt(panelCut?.markC ?? conduit.ol);
     final clearanceMessages = <String>[
       if (rack.parallel90ClearanceWarning case final warning?) warning,
-      if (rack.kickClearanceWarning case final warning?) warning,
-      if ((panelCut == null ? rack.benderFitWarning :
-          _resultWithPanelCuts?.settings['benderFitWarning']) case final warning?) warning,
+      if ((rack.calcMode == RackCalcMode.kick90 ? rack.kickFitWarningSummary :
+          (panelCut == null ? rack.benderFitWarning :
+            _resultWithPanelCuts?.settings['benderFitWarning'])) case final warning?) warning,
     ];
     final bendClearanceWarning = clearanceMessages.isEmpty ? null : clearanceMessages.join('\n');
     final measuringEndGuide = panelCut == null ? rack.parallel90MeasuringEndGuide : null;
@@ -9590,7 +9620,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                     style: const TextStyle(color: Colors.white70)),
                                 ),
                               if (bendClearanceWarning != null)
-                                BenderFitNotice(message: bendClearanceWarning),
+                                BenderFitNotice(message: bendClearanceWarning,
+                                  anglePreview: _isKick90sMode ? _buildRackKickAnglePreview() : null),
                               _MarksCard(
                                 markA: markA,
                                 markB: markB,
@@ -10465,11 +10496,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         if (saved.settings['needsReview'] case final review?)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(review, style: const TextStyle(color: Colors.amber, fontSize: 16))),
-        if (saved.settings['benderFitWarning'] case final warning?)
+        if ((rack.calcMode == RackCalcMode.kick90 ? rack.kickFitWarningSummary :
+            saved.settings['benderFitWarning']) case final warning?)
           BenderFitNotice(message: warning),
-        if (saved.settings['kickClearanceWarning'] != null)
-          Text(saved.settings['kickClearanceWarning']!, style: const TextStyle(color: Colors.amber)),
-        if (saved.settings['kickClearanceWarning'] == null && saved.settings['sourceClearanceWarning'] != null)
+        if (rack.kickFitWarningSummary == null && saved.settings['kickClearanceWarning'] == null && saved.settings['sourceClearanceWarning'] != null)
           Text('Original standalone bend: ${saved.settings['sourceClearanceWarning']}', style: const TextStyle(color: Colors.amber)),
         Wrap(spacing: 8, children: List.generate(saved.pipes.length, (i) => ChoiceChip(
           label: Text('Pipe ${i + 1}'), selected: rack.selectedPipeIndex == i,

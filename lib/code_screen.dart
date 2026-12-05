@@ -144,7 +144,7 @@ class _CodeScreenState extends State<CodeScreen> {
             ),
           ),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
             children: [
               _CategoryTile(
                 controller: _conductorsCtrl,

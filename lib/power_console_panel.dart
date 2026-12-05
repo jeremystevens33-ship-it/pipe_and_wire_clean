@@ -1,5 +1,23 @@
 import 'package:flutter/material.dart';
 
+/// Compact work action retains a full touch target without a full-width row.
+class CompactPowerWorkButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  const CompactPowerWorkButton({super.key, this.onPressed});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+      width: 66,
+      height: 48,
+      child: OutlinedButton(
+          onPressed: onPressed,
+          style: powerConsoleButtonStyle(context).copyWith(
+              padding: const WidgetStatePropertyAll(EdgeInsets.all(4))),
+          child: const Text('Show Work',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: TextStyle(fontSize: 13, height: 1.05))));
+}
+
 /// Rounded rectangle controls matching the Power Hub's tips bar.
 ButtonStyle powerConsoleButtonStyle(BuildContext context,
         {bool selected = false}) =>

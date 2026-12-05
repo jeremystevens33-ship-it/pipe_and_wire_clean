@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1750,19 +1751,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Back to Back 90', onClose: () => Navigator.pop(context))],
       ),
     );
   }

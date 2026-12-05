@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -799,19 +800,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                color: Color(0xFFFF3B30),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
+        actions: [HelpVideoActions(screen: 'Saddles', onClose: () => Navigator.pop(context))],
       ),
     );
   }

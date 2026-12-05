@@ -9,6 +9,7 @@ import 'package:pipe_and_wire_clean/box_layout_mode.dart';
 import 'package:pipe_and_wire_clean/box_layout_file.dart';
 import 'package:pipe_and_wire_clean/pw_file_button.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
+import 'box_layout_strut_test.dart' show enterBoxInches;
 
 Future<List<MethodCall>> openDrawing(
   WidgetTester t, {
@@ -90,6 +91,56 @@ RenderBox drawing(WidgetTester t) => t.renderObject<RenderBox>(
     find.byKey(const ValueKey('box-expanded-drawing')));
 
 void main() {
+  testWidgets(
+      'expanded width recenters manual positions and Undo restores them',
+      (t) async {
+    final shared = await openDrawing(t);
+    final start = painter(t).g.center(0) as Offset;
+    final pixels = painter(t).g.scale as double;
+    final drag = await t.startGesture(drawing(t).localToGlobal(start));
+    await t.pump(const Duration(milliseconds: 600));
+    await drag.moveTo(drawing(t).localToGlobal(start + Offset(pixels, 0)));
+    await t.pump();
+    await drag.up();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(painter(t).rows[0].row.customCenters, isTrue);
+    final before = List<double>.from(painter(t).rows[0].centers);
+    final ods = List<double>.from(painter(t).rows[0].ods);
+    await tapControl(t, 'box-expanded-width');
+    await enterBoxInches(t, 36);
+    final after = List<double>.from(painter(t).rows[0].centers);
+    expect(painter(t).g.width, 36);
+    expect((after.first - ods.first / 2) + (after.last + ods.last / 2),
+        closeTo(36, 1e-9));
+    for (var i = 1; i < after.length; i++) {
+      expect(after[i] - after[0], closeTo(before[i] - before[0], 1e-9));
+    }
+    t
+        .widget<PwFileButton>(find.byKey(const ValueKey('box-expanded-print')))
+        .onSelected(PwFileAction.share);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final exported = BoxLayoutFile.decode((shared
+        .singleWhere((call) => call.method == 'shareFile')
+        .arguments as Map)['text'] as String);
+    expect(exported.layout['rows'][0][7], after);
+    await tapControl(t, 'box-expanded-width');
+    await enterBoxInches(t, 12);
+    final narrower = List<double>.from(painter(t).rows[0].centers);
+    expect((narrower.first - ods.first / 2) + (narrower.last + ods.last / 2),
+        closeTo(12, 1e-9));
+    expect(narrower.last - narrower.first,
+        closeTo(before.last - before.first, 1e-9));
+    await tapControl(t, 'box-expanded-undo');
+    expect(painter(t).g.width, 36);
+    expect(painter(t).rows[0].centers, after);
+    await tapControl(t, 'box-expanded-undo');
+    expect(painter(t).g.width, 24);
+    expect(painter(t).rows[0].centers, before);
+    expect(t.takeException(), isNull);
+    await tapControl(t, 'box-expanded-close');
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets(
       'select a group, cross another pipe, preserve spacing and Undo together',
       (t) async {

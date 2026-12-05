@@ -1,11 +1,118 @@
 # Pipe & Wire — Completed
 
-Updated December 3, 2026.
+Updated December 5, 2026.
 
 [Pending](CURRENT_FINISH_LIST.md) · [Release Work](RELEASE_WORK.md)
 
 Checked items below describe implemented work or a specifically recorded phone
 confirmation. They do not claim every iPhone or physical test is complete.
+
+- [x] **Rack kick warnings simplified (December 5):** one problem/action per
+  condition replaces repeated pipe-by-pipe sentences and the duplicate generic
+  close-to-90 advisory. Short-leg warnings report the shortest remaining length
+  once and distinguish the app's 12-inch planning margin from a kick extending
+  beyond the cut piece. Stock-length and other known manufacturer failures stay
+  visible. Active results and saved review use the concise presentation; detailed
+  findings remain in saved data and every-pipe angle eligibility is unchanged.
+  Tests reproduce Jeremy's five-pipe Ideal overlap, saved review and outside-pipe
+  short-tail cases. Physical review of the new warning text remains pending.
+
+- [x] **December 5 Android review:** Jeremy accepted standalone Kick 90 button,
+  wording and graphic spacing changes. Rack Builder's angle chooser and remaining
+  leg preview were also positively reviewed; its repeated warnings prompted the
+  separate presentation fix above. This does not claim duplicate-history or
+  Match Bend phone checks were explicitly confirmed.
+
+- [x] **Kick angle chooser wording/buttons (December 5):** outlined Try another
+  angle and green Use angle buttons replace text-only actions, including in Rack
+  Builder. Preview labels identify end of 90 to start of kick and leg length
+  after kick. The 12-inch note explicitly identifies an app planning margin,
+  not a verified manufacturer grip requirement. The overlap warning presents
+  input review and the in-place angle button as alternatives. Kick's straight
+  result drawing has additional space above the measuring-end caption, with
+  allowance for larger text. Angle calculations and eligibility are unchanged.
+  Jeremy confirmed the A/Stub, B/Kick and C/Cut result labels on Android.
+
+- [x] **Rack Builder kick angle chooser (December 4):** reuses the compact Kick 90
+  chooser and eligibility rules, but calculates each candidate with the selected
+  rack layout and checks every conduit. Preview/cancel leave the rack untouched;
+  Apply changes the common angle and replaces the current saved bend stage without
+  adding another bend. The preview shows the selected pipe's marks and the rack's
+  smallest curve gap/remaining tail. Forward layouts can have a clear inside pipe
+  but a short outside tail, so inside-only acceptance is insufficient. The two
+  Match Bend layouts derive angles from distance and instead explain which input
+  to review. Automated checks cover references, reversed direction, box starts,
+  all four angle-driven layouts and the actual preview/cancel/apply flow.
+  Physical phone review remains pending.
+
+- [x] **Kick 90 clearance angle chooser (December 4):** compact dropdown within
+  the fit warning highlights selectable angles and disables failing presets.
+  Uses the existing bender/curve/stock checks plus the existing short-tail caution;
+  known stub failures cannot be bypassed by angle changes. Preview/cancel do not
+  modify results. Apply changes the angle and runs the normal calculation, keeping
+  stub/kick height, leg length and bending reference. Candidate marks use the actual
+  reference, not always centerline. Snapshot guards avoid stale result/input mixes.
+  Ideal 3/4 EMT enables 10/15/22.5 and disables 30/45/60 for the reported example.
+  Unknown shoe/grip cautions remain. Small-phone/larger-text and saved-bender checks
+  pass; the Change Bender label can wrap at narrow widths instead of overflowing.
+  Physical review awaits a device update.
+
+- [x] **Kick 90 result/input guidance (December 4):** Mark A — Stub, Mark B — Kick,
+  Mark C — Cut length. Leg length tips specify free end to back of the 90 before
+  kicking. Warning guidance points back to Results and offers a direct Review
+  measurements action that preserves entered values. An actual curve overlap
+  gets a shallower-angle suggestion instead of the redundant generic close-to-90
+  advisory. No formulas, bender specifications or automatic geometry changes.
+  One-click suggested-angle design is recorded separately in Pending.
+
+- [x] **Main-menu transition stability (December 4):** tool navigation no longer
+  starts collapsing sections/resizing the logo while the outgoing menu is visible
+  during the iPhone slide. Collapse waits for the incoming route's animation to
+  complete; native slide/swipe-back behavior is retained. Menu scaffold backing
+  is explicitly black. Tests cover an iOS transition at 390 width and Android
+  profiles, holding section/logo geometry steady at transition start. Actual iPhone
+  artifact acceptance awaits the next build.
+
+- [x] **December 4 visual/help pass:** Angle Finder's frame now clears the bottom
+  safe area, with internal scrolling and fitted display/buttons for short phones.
+  Reference Hub's framed content also clears the home indicator. Code index/topic
+  cards use 8-pixel side margins. Ohm's Law and AC Lab use a compact two-line Show
+  Work action beside the answer instead of a full extra row; Ohm's Law circles
+  grow modestly and AC tool buttons use less height. Medium-iPhone initial diagram
+  clearance, small/larger-text flows, sensors/orientation and work controls pass.
+  Physical iPhone acceptance still awaits the next build; Motor is unchanged.
+
+- [x] **YouTube help actions (December 4):** red YouTube at the lower left,
+  opposite OK, across existing bending/calculator/Rack/Reference/Power help menus
+  and expanded Box help. Shared per-screen destination map allows future watch
+  URLs. Until published videos exist, links open @pipeandwire and explicitly say
+  Walkthrough coming soon. The main-menu link remains the overall channel.
+  Browser fallback and independent OK dismissal are tested; no channel content
+  was created or published.
+
+- [x] **December 4 iPhone visual walkthrough — Jeremy confirmed:** main-menu
+  dropdowns and large logo; Kick 90 initial screen/scroll fit; Triangle + Shrink;
+  Box Layout and its tips; Feet - Inch - Fraction (display-first retained, expanded
+  tips fit); Pipe + Box Fill; Load Calculator; Radius / Arc Finder; Job Board;
+  Code's general appearance. Info/help on Triangle fits, and expanded Box help is
+  easier to understand. Create / Edit Custom Bender is available in Change Bender.
+  These are visual/access confirmations, not blanket calculations or file-transfer
+  acceptance. Specific remaining clipping/Power Hub/Code-width work is in Pending.
+
+- [x] **Box results card alignment (December 4):** measurement legend stretches
+  to the Total card's height. The two arrow explanations stay on single fitted
+  lines with a little more vertical separation. No wording or measurement change.
+  Updated iPhone appearance awaits the next build.
+
+- [x] **Portrait restore / expanded Box width (December 4):** Angle Finder no
+  longer enables landscape for the whole app when leaving the screen. It restores
+  the app's portrait-up/down policy; sensor calculations are unchanged. Expanded
+  Box width changes now recenter manually positioned/imported rows by their actual
+  outside-edge envelope, preserving spacing, sizes and custom positions relative
+  to one another. Automatic rows retain their existing centered behavior. Undo
+  restores prior width/positions and PW exports retain the resized layout.
+  Angle Finder lifecycle and Box editing regressions pass; physical review awaits
+  the next device update. No new commit/push is implied by this entry.
 
 - [x] **Expanded Box add marker / help (December 3):** pending pipes show a filled
   dark circle with an uninterrupted white ring and centered stroke-drawn plus.

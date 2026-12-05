@@ -65,7 +65,8 @@ void main() {
         final result = t.getRect(find.byKey(const ValueKey('ohms-result')));
         expect(tips.bottom, lessThan(size.height - 34 - 8));
         expect(work.bottom, lessThan(tips.top));
-        expect(result.bottom, lessThan(work.top));
+        expect(result.right, lessThan(work.left));
+        expect(result.bottom, lessThan(tips.top));
         final scroll =
             t.getRect(find.byKey(const ValueKey('ohms-workbench-scroll')));
         final ohms = t.getRect(find.byKey(const ValueKey('ohms-bubble-ohms')));

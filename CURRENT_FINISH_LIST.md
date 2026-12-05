@@ -1,6 +1,6 @@
 # Pipe & Wire — Pending
 
-Updated December 3, 2026. Organized like the main menu, plus Website / YouTube.
+Updated December 5, 2026. Organized like the main menu, plus Website / YouTube.
 
 [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md)
 
@@ -13,6 +13,60 @@ November 29: Jeremy accepted the Feet - Inch - Fraction display-above-keypad
 arrangement and chose to keep Triangle and Load Calculator layouts unchanged.
 Remaining checks and optional decisions are listed below.
 
+## December 4 iPhone review — current short list
+
+- [x] Jeremy accepted December 5 standalone Kick angle button/wording polish
+  and the extra gap between the straight result pipe and measuring-end caption.
+
+- [ ] Phone check: Rack Builder kick warning angle chooser. Verify highlighted
+  angles, preview/cancel/apply, selected-pipe marks and all-pipe recalculation;
+  saved history must replace the current bend rather than add a second stage.
+  Match Bend layouts should explain that their angles come from the distance.
+  Jeremy positively reviewed the chooser and shortest-leg preview December 5;
+  new concise overlap/short-leg warnings still need phone review. Duplicate-stage
+  and Match Bend phone checks have not been explicitly confirmed.
+
+Visual fit accepted on the installed iPhone build: Main Menu (dropdowns and large
+logo), Kick 90's initial screen/scrolling, all six calculators (Triangle + Shrink,
+Box Layout/tips, Feet - Inch - Fraction, Pipe + Box Fill, Load Calculator and
+Radius / Arc Finder), Job Board and Code's general layout. Create / Edit Custom
+Bender is visible in Change Bender. Do not restart those visual passes without a
+specific new defect. This does not close calculations, saved-state, sensor or PW
+transfer checks. Today's local Box recenter/card-height/portrait fixes still await
+a new device build.
+
+- [ ] Review other info/help menus using the simpler Box Layout wording as the
+  model: short action-first explanations, clear measurement references and quoted
+  button names. Choose screens one at a time; no blanket content rewrite.
+- [x] Add a red YouTube action opposite OK in existing tool help dialogs,
+  including expanded Box Layout. Jeremy chose the channel as the temporary
+  destination until individual videos exist. Each screen has its own mapping key;
+  the link says Walkthrough coming soon. Main-menu YouTube stays the channel link.
+- [ ] Assign each help link its published walkthrough URL when available; channel
+  organization/recording remains in Website / YouTube below.
+- [ ] Angle Finder: keep both lower frame corners above the iPhone home-indicator
+  safe area. Implemented locally with a fixed safe-area frame and internal scroll
+  fallback for short phones; awaits device review. Sensors are a separate check.
+- [ ] Digital Reference Hub: correct lower frame clipping on both sides while
+  retaining useful content scrolling. Safe-area fix implemented; awaits device review.
+- [ ] Power Hub Ohm's Law and AC Lab: compact the initial diagram/controls so the
+  main content and answer fit more comfortably on medium/small phones. Explore a
+  small two-line 'Show work' button within the diagram/load-phase panel instead
+  of the separate full-width row. Implemented as a compact two-line action beside
+  the answer; modestly larger Ohm's Law circles and tighter AC selectors preserve
+  more diagram space. Medium-iPhone full-panel checks and small/larger-text flows
+  pass; awaits physical review. Motor scrolling is unchanged.
+- [ ] Code: widen the content cards to use more of the available phone width,
+  retaining side padding. Index/topic margins reduced locally to 8; awaits phone
+  review. Content and other visual behavior remain accepted.
+- [ ] Main-menu navigation: Jeremy reported a distracting moving strip at the
+  left edge on iPhone. Deferred section collapse until the next screen covers
+  the menu, keeping the outgoing card/logo geometry steady. Native transitions
+  are retained; verify the artifact on the next iPhone build.
+
+PW/iPhone file opening and the Mac CocoaPods/project-path mismatch remain separate
+open work in Release Work. Jeremy prefers to defer returning to that setup for now.
+
 December 1 review: custom-bender access and kick-result highlighting are implemented;
 updated iPhone confirmation remains. Jeremy confirmed more leg length cleared the
 kick warning and accepted leaving Max Stub calculations unchanged. PW email/opening
@@ -22,6 +76,28 @@ and await iPhone confirmation; the optional PDF/table trial is recorded below.
 ## Pipe
 
 ### Kick 90
+
+- [ ] **December 4 phone check:** result labels now identify Mark A — Stub,
+  Mark B — Kick and Mark C — Cut length. Measurement tips define leg length as
+  free end to the back of the 90 before the kick is made. Overlap warnings offer
+  shallower-angle guidance, suppress the duplicate generic close-to-90 advisory,
+  and provide Review measurements without losing inputs. Calculations unchanged.
+- [x] **December 4 — angle preview implemented:** compact Try another angle
+  dropdown inside the fit warning. Presets 10, 15, 22.5, 30, 45 and 60 are evaluated
+  using the completed result's bender, reference and inputs. Only candidates that
+  pass modeled curve/stock/known-limit checks and the existing 12-inch tail planning
+  allowance are clickable; failing choices are gray with a reason tooltip. Preview
+  shows curve separation, remaining tail and marks. Use angle changes only angle
+  then recalculates; Cancel changes nothing. Unknown shoe/grip limits stay explicit.
+  Modified-but-not-recalculated inputs disable preview rather than mixing snapshots.
+- [ ] **Phone check:** try the warning dropdown, disabled choices, preview,
+  Cancel and Apply on the updated build. Check the selected reference's new Mark B,
+  cut length and saved/Parallel handoff after recalculation.
+  Reproduce Jeremy's 12-inch stub / 3-inch kick / 45-degree / 65-inch leg case:
+  reported A 6, B 13 9/16, C 75 1/16, overlap 3. Jeremy recalled Ideal 3/4 EMT;
+  current Ideal 74-032 catalog geometry reproduces all three rounded marks and
+  the overlap. A 30-degree kick still overlaps; 22.5 clears the modeled overlap
+  but does not verify shoe/grip clearance. Reference choice is not confirmed.
 
 - [ ] **Consider later:** combined offset + 90 on one physical stick, including
   bend order, cut length, marks and space for the selected bender.
@@ -76,11 +152,10 @@ and await iPhone confirmation; the optional PDF/table trial is recorded below.
 
 ### Shared bender questions
 
-- [ ] **December 1 — custom bender iPhone check:** after syncing the fix, confirm
-  Change Bender shows Create / Edit Custom Bender above the catalog, including
-  after reopening with a remembered bender and pipe size. Long press a saved
-  custom bender to edit it. Implementation and 14 focused tests are complete;
-  retain the remembered setup behavior.
+- [x] **December 4 — custom bender access confirmed on iPhone:** Jeremy found
+  Create / Edit Custom Bender in Change Bender. Do not repeat the missing-option
+  investigation. Remembered setup and saved-bender editing remain implemented;
+  this report specifically confirms access to the option.
 
 
 
@@ -103,6 +178,12 @@ No pending layout change. Feet - Inch - Fraction's revised arrangement was
 accepted November 29; Triangle keeps its existing layout.
 
 ### Box Layout
+
+- [ ] **December 4 phone check:** resize a manually edited expanded layout from
+  24 to 36 inches: the row recenters while preserving its existing spacing; shrink
+  it again and check Undo. Confirm portrait stays locked after visiting/leaving
+  Angle Finder and returning to Box Layout or another tool. Both fixes are local
+  and tested, pending a device update.
 
 - [ ] **December 3 — Distribute Between phone check:** select exactly two endpoint
   conduits in the expanded view. Preview Equal clear gaps / Equal center-to-center;
@@ -136,11 +217,10 @@ accepted November 29; Triangle keeps its existing layout.
   returning to the main menu. Keep the updated iPhone checks open.
 
 
-- [ ] **December 1 — tips iPhone confirmation:** check the inset bottom border,
-  short step-specific preview and expandable guide on the updated build. The
-  rotating Space hint moved out of the results legend into tips; both original
-  measurement rows/arrows and active input/readout behavior remain. Safe-area,
-  small-screen and larger-text widget checks passed.
+- [x] **December 4 — Box tips iPhone visual confirmation:** Jeremy confirmed
+  Box Layout and Show tips fit. Expanded help wording is easier to understand;
+  the result arrows remain on single lines. The newly requested equal card heights
+  are implemented locally and still await the next device build.
 
 
 - [ ] **December 1 — depth-label iPhone confirmation:** tap different-sized pipes
@@ -239,7 +319,8 @@ Details when needed: [Box Layout](BOX_LAYOUT_PLAN.md),
 
 ### Power Hub Solver
 
-Current feature/polish pass closed November 29. Basic results, Motor Show Work
+Core feature pass closed November 29; December 4 visual refinements are in the
+short list above. Basic results, Motor Show Work
 and the revised three-phase view were reviewed on Android. The final Home/menu
 and equal-button fixes are implemented and tested; current-device confirmation
 remains in [Release Work](RELEASE_WORK.md).
@@ -257,8 +338,8 @@ remains in [Release Work](RELEASE_WORK.md).
 
 ### Angle Finder & Level / Digital Reference Hub
 
-No separate unfinished feature pass is recorded. Current iPhone sensor,
-permission and layout verification is in [Release Work](RELEASE_WORK.md).
+December 4 lower-frame clipping fixes are in the short list above. Current iPhone
+sensor and permission verification remains in [Release Work](RELEASE_WORK.md).
 
 Details when needed: [Power Hub](POWER_HUB_PLAN.md).
 
@@ -281,7 +362,8 @@ Two-phone exchange and native file opening are in Release Work.
 **Closed for now:** Jeremy accepted the November 28 shared-neutral/Code pass.
 New/reset Pipe/Box Fill and Feeder work counts neutrals without a popup; verified
 CC exclusions and saved choices remain. No further Code feature work today.
-These local changes are after checkpoint 2474c4d and still need the next Mac sync.
+December 4: general iPhone appearance accepted; the narrower-than-needed content
+cards are the specific visual adjustment in the short list above.
 
 
 - [ ] **Later verification:** phone readability/navigation of revised pages, especially the
@@ -332,8 +414,11 @@ is fixed; WEB and YouTube destinations are connected. Remaining work follows.
 
 ### YouTube content
 
-- [ ] **Create:** short app walkthroughs: start with saving/sharing PW files,
-  Rack Builder, Box Layout and the main calculator workflows.
+- [ ] **Create:** approximately 9–10 screen-specific walkthrough videos, expanding
+  as needed for the actual screen list. Start with saving/sharing PW files, Rack
+  Builder, Box Layout and the main calculator workflows. Plan each video's steps,
+  record, edit and organize the channel with clear titles/playlists/thumbnails.
+  Maintain the exact per-screen video URL mapping for the help-dialog actions.
 
 
 - [ ] **Create:** real jobsite demonstrations and selected user-work videos with

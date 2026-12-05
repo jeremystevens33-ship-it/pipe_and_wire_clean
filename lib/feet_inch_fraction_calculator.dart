@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:fraction/fraction.dart';
@@ -463,19 +464,7 @@ class _FeetInchFractionCalculatorState
                       ],
                     ),
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        "Close",
-                        style: TextStyle(
-                          color: Color(0xFFE53935),
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+                  actions: [HelpVideoActions(screen: 'Feet - Inch - Fraction', onClose: () => Navigator.pop(context))],
                 ),
               );
             },

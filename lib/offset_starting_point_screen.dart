@@ -1,3 +1,4 @@
+import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1425,11 +1426,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                     child: Text(
                         'Quick mode:\nUse this when you only need offset size, bend angle, distance between bends, and shrink.\n\nFull mode:\nUse this when you need layout marks A, B, and C.\n\nStandard Offset:\nUses offset height and bend angle.\n\nRolling Offset:\nUses vertical offset + horizontal roll to calculate the true offset.',
                         style: TextStyle(color: kLight, height: 1.45))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Close', style: TextStyle(color: kRed)))
-                ]));
+                actions: [HelpVideoActions(screen: 'Offset', onClose: () => Navigator.pop(context))]));
   }
 
   String _getBendingMethodExplanation() {

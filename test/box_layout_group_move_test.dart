@@ -2,6 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pipe_and_wire_clean/box_layout_group_move.dart';
 
 void main() {
+  test('box resizing centers mixed sizes without changing internal spacing',
+      () {
+    const marks = [2.5815, 6.324, 10.0];
+    const diameters = [1.163, 2.197, 1.163];
+    final moved = centerBoxConduits(marks, diameters, 36);
+    expect(
+        (moved.first - diameters.first / 2) + (moved.last + diameters.last / 2),
+        closeTo(36, 1e-10));
+    expect(moved[1] - moved[0], closeTo(marks[1] - marks[0], 1e-12));
+    expect(moved[2] - moved[1], closeTo(marks[2] - marks[1], 1e-12));
+    final narrow = centerBoxConduits(marks, diameters, 4);
+    expect(narrow.first,
+        lessThan(0)); // Preserve geometry; fit warning handles it.
+    expect(
+        narrow.last - narrow.first, closeTo(marks.last - marks.first, 1e-12));
+  });
   test('midpoint label preserves thirty-seconds for odd sixteenth box widths',
       () {
     expect(formatBoxRulerValue(15.0625 / 2), '7 17/32');
