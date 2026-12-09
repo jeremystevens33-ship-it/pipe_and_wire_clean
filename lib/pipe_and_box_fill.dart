@@ -1196,7 +1196,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
           await AppShare.file(filename: file.filename, contents: file.encode());
         } else if (action == PwFileAction.save) {
           await PipeFillStore.save(file);
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pipe & Box Fill saved on this device.')));
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved in Pipe & Wire. Reopen with PW → Open saved file.')));
         } else {
           final bytes = await buildPwReport('Pipe & Box Fill', pipeFillReportSections(file),
             subtitle: 'Prepared ${file.created.toLocal().toString().split('.').first}', diagram: diagram);

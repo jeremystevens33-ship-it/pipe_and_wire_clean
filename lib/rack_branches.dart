@@ -59,33 +59,6 @@ class RackBranches {
     return branch;
   }
 
-  MaterialSummary get materials {
-    final counted = <Object>{};
-    int sticks = 0, couplings = 0, fittings = 0;
-    for (final branch in branches) {
-      final paths = <Object>{};
-      for (final stage in branch.rack.runSequence) {
-        final firstVisit = counted.add(stage.id);
-        if (stage.type == RunSegmentType.fitting) {
-          if (firstVisit) fittings++;
-          paths.clear();
-          continue;
-        }
-        final ids = List<Object>.generate(stage.multiplier,
-          (i) => stage.pipeIds != null && i < stage.pipeIds!.length ? stage.pipeIds![i] : i);
-        paths.removeWhere((id) => !ids.contains(id));
-        for (int i = 0; i < stage.multiplier; i++) {
-          final stock = stage.stockStickCountAt(i);
-          if (stock == 0) continue;
-          if (firstVisit) {
-            sticks += stock;
-            couplings += stock - 1 + (paths.contains(ids[i]) ? 1 : 0);
-          }
-          paths.add(ids[i]);
-        }
-      }
-    }
-    return MaterialSummary(sticks: sticks, couplings: couplings,
-        fittings: fittings, footage: sticks * 10.0);
-  }
+  MaterialSummary get materials =>
+      RackState.materialsForRacks(branches.map((branch) => branch.rack));
 }

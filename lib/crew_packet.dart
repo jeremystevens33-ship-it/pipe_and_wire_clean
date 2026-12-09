@@ -19,6 +19,7 @@ class CrewPacket {
   final String kind, sender, job, id;
   final DateTime created;
   final Map<String, dynamic> payload;
+  String get filename => kind == 'job_update' ? 'job-update.pw' : 'crew-report.pw';
   String encode() => jsonEncode({
         'format': 'pipe-and-wire',
         'version': 1,

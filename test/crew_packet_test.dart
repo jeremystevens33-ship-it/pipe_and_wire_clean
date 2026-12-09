@@ -11,6 +11,8 @@ void main() {
         job: 'Room 201',
         payload: {'message': 'Finished boxes.\nNeed 12 half-inch connectors.'});
     final received = CrewPacket.decode(sent.encode());
+    expect(sent.filename, 'crew-report.pw');
+    expect(received.filename, 'crew-report.pw');
     expect(received.id, sent.id);
     expect(received.sender, 'Priscilla Santana');
     expect(received.payload['message'], sent.payload['message']);
@@ -50,6 +52,8 @@ void main() {
       'materialButtons': [choice.toJson()],
     });
     final received = CrewPacket.decode(packet.encode());
+    expect(packet.filename, 'job-update.pw');
+    expect(received.id, packet.id);
     final restored = MaterialChoice.fromJson(Map<String, dynamic>.from(
         (received.payload['materialButtons'] as List).single));
     expect(restored.variant, 'Hole saw');

@@ -23,6 +23,18 @@ class Bender {
   final double deduct;
   final double gain;
 
+  /// Human-readable identity, separate from the stable brand/model picker keys.
+  String get displayLabel {
+    final name = displayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final number = model?.trim();
+    if (number == null || number.isEmpty) return brand;
+    String compact(String value) => value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final modelKey = compact(number);
+    if (modelKey.isEmpty || compact(brand).contains(modelKey)) return brand;
+    return '$brand $number';
+  }
+
   // Serialization for storing custom benders
   Map<String, dynamic> toJson() => {
         'brand': brand,
@@ -364,11 +376,15 @@ const Set<String> mechanicalElectricBenderBrands = {
 List<Map<String, String>> getGroupedBenderBrands({
   Iterable<Bender>? compatibleBenders,
 }) {
-  final benders = compatibleBenders ?? benderDatabase;
-  final kleinModel = compatibleBenders
-      ?.where((bender) => bender.brand == 'Klein (Aluminum)')
-      .firstOrNull
-      ?.model;
+  final benders = (compatibleBenders ?? benderDatabase).toList();
+  String? selectedModelLabel(String brand) {
+    // Only identify a model when the caller has filtered to the selected
+    // conduit and that brand resolves to one unambiguous display identity.
+    if (compatibleBenders == null) return null;
+    final labels = benders.where((b) => b.brand == brand)
+        .map((b) => b.displayLabel).toSet();
+    return labels.length == 1 ? labels.single : null;
+  }
   final handBenders = benders
       .where((b) => !mechanicalElectricBenderBrands.contains(b.brand))
       .map((b) => b.brand).toSet().toList()..sort();
@@ -391,8 +407,7 @@ List<Map<String, String>> getGroupedBenderBrands({
       {
         'type': 'bender',
         'name': name,
-        if (name == 'Klein (Aluminum)' && kleinModel != null)
-          'label': '$name $kleinModel',
+        if (selectedModelLabel(name) case final label?) 'label': label,
       },
     if (mechanical.isNotEmpty) {'type': 'header', 'name': 'MECHANICAL BENDERS'},
     ...mechanical.map((name) => {'type': 'bender', 'name': name}),

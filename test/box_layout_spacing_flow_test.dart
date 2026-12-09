@@ -45,6 +45,25 @@ Future<void> editSpace(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('fractional spacing does not shrink the calculator sideways', (t) async {
+    await results(t);
+    await editSpace(t);
+    await tapText(t, 'C');
+    await tapText(t, '2');
+    Rect calculatorRect() => t.getRect(find.descendant(
+      of: find.byKey(const ValueKey('box-fit-calculator')),
+      matching: find.byType(Container)).first);
+    final wholeNumber = calculatorRect();
+    await tapText(t, '1/16');
+    final fractional = calculatorRect();
+    expect(fractional.left, closeTo(wholeNumber.left, .1));
+    expect(fractional.width, closeTo(wholeNumber.width, .1));
+    expect(find.textContaining('Space:'), findsNothing);
+    await tapText(t, 'Box');
+    expect(find.text('Enter total box width\n(tap ✓)'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
   testWidgets(
       'reset lights only type; an undersized box after spacing stays editable',
       (t) async {

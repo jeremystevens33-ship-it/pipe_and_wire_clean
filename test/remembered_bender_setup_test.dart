@@ -16,6 +16,64 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
+  for (final (size, type, ideal, iron, aluminum) in [
+    ('0.5', b.ConduitType.emt, '74-031', '56208', '56206'),
+    ('0.75', b.ConduitType.emt, '74-032', '56209', '56207'),
+    ('0.5', b.ConduitType.rigid, '74-032', '56209', '56207'),
+  ]) {
+    testWidgets('picker shows size/type-specific hand models for $size ${type.name}', (tester) async {
+      String? chosen;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TextButton(onPressed: () => showDialog<void>(
+          context: context, builder: (_) => BenderPickerDialog(
+            allBrands: b.getBenderPickerRows(conduitSize: size, conduitType: type),
+            selectedBrand: 'Ideal', onSelected: (brand) => chosen = brand)),
+          child: const Text('Choose bender'))))));
+      await tester.tap(find.text('Choose bender'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ideal $ideal'), findsOneWidget);
+      expect(find.text('Klein (Iron) $iron'), findsOneWidget);
+      expect(find.text('Klein (Aluminum) $aluminum'), findsOneWidget);
+      final selected = b.matchingBenderModels(brand: 'Ideal', conduitSize: size,
+          conduitType: type).single;
+      await tester.tap(find.text('Ideal $ideal'));
+      await tester.pumpAndSettle();
+      expect(chosen, 'Ideal'); // Display labels must not change picker identity.
+      expect(b.matchingBenderModels(brand: chosen!, conduitSize: size,
+          conduitType: type).single, same(selected));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final (brand, expected) in [
+    ('Ideal', 'Ideal 74-032'),
+    ('Greenlee', 'Greenlee 841'),
+    ('Gardner Bender', 'Gardner Bender 961 Big Ben'),
+    ('Milwaukee', 'Milwaukee 48-22-4081'),
+    ('Klein (Iron)', 'Klein (Iron) 56209'),
+    ('Klein (Aluminum)', 'Klein (Aluminum) 56207'),
+    (b.greenlee555ClassicBrand, b.greenlee555ClassicBrand),
+    (b.greenlee555CxDxSingleBrand, b.greenlee555CxDxSingleBrand),
+  ]) {
+    testWidgets('selected $brand row shows catalog model without repeating machine identity', (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final selected = b.matchingBenderModels(brand: brand, conduitSize: '0.75',
+          conduitType: b.ConduitType.emt).single;
+      var changes = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+          CurrentBenderSetup(bender: selected, onChange: () => changes++))));
+      expect(find.text('$expected · 3/4" EMT'), findsOneWidget);
+      await tester.tap(find.text('Change Bender'));
+      expect(changes, 1);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
     conduitSize: '2.0', conduitType: b.ConduitType.rigid).single;
 
@@ -181,7 +239,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     await tap('Select Bender Brand');
-    await tap('Ideal');
+    await tap('Ideal 74-033');
     await tap('Change Bender');
     await tap('Create / Edit Custom Bender');
     expect(find.byType(BenderPickerDialog), findsNothing);

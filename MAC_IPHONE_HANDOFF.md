@@ -1,5 +1,117 @@
 # Mac / iPhone checkpoint — December 5, 2026
 
+## December 7 — Android attachment opening and Mac source sync
+
+Jeremy rejected treating Downloads as the solution and wants the previously
+working behavior back, without new features. The earlier crew-message/profile
+additions and Android launch candidate remain rolled back and backed up.
+
+Verified by direct source comparison: Android onCreate/onNewIntent/receivePwFile,
+MainActivity file intent filters and singleTop launch mode match checkpoint
+8aa81ba. Remaining Android differences concern outgoing Messages compatibility,
+which enabled the already-confirmed Android → iPhone delivery. Do not remove
+that working transport blindly. No separate older APK was found; the two debug
+APK locations both contain the latest December 7 build.
+
+The actual chooser intent observed on Motorola for the older attachment was
+text/plain through Google Messages' ProxyProvider, with a .txt URI. Separately,
+the newly saved Job Update is valid PW JSON with application/octet-stream MIME.
+Jeremy previously opened PW attachments with a single tap even when Messages
+showed Unsupported file. The .txt/text/plain handoff explains why Pipe & Wire
+was absent from the observed chooser. The reason for that handoff is still open.
+
+Keep the Mac source sync as a separate task. Its unmerged code could affect a
+new file sent from an updated iPhone, while the older Motorola attachment can
+be investigated independently. If the exact previously working message is
+available, its current tap behavior is the next useful comparison.
+
+## December 7 — Messages preview/share flow confirmed and accepted
+
+Jeremy reports that the updated Mac build now opens the received PW attachment
+with a single tap, showing the bottom share arrow and Pipe & Wire as an opening
+option. He considers that flow sufficient and wants to stop further convenience
+polish. He then completed a fresh Android export → Messages delivery → iPhone
+attachment tap → share arrow → Pipe & Wire → editable layout test and confirmed
+it worked. The phone check is closed. Do not repeat the debugging walkthrough
+or pursue additional opening-flow polish without a newly reported failure.
+
+The December 6 failure/diagnostic instructions below are historical context.
+The latest Mac code/diff/commit has not been received on Windows; preserve the
+Mac changes and obtain them before merging across machines.
+
+## December 6 — Mac sharing fix reported in photos
+
+Jeremy supplied `IMG_20261206_141403529_HDR.jpg` and
+`IMG_20261206_141410740_HDR.jpg`, showing Mac Codex's read-only report. Treat
+this as evidence of the local Mac change, not a complete patch to apply here.
+
+- Base is still `8aa81ba`; the Mac edits were not committed or pushed.
+- PW sharing changed from `UIActivityItemsConfiguration` with a custom
+  `NSItemProvider` advertising the PW type and `public.data` to a single real,
+  named file URL in `UIActivityViewController(activityItems: [item],
+  applicationActivities: nil)`. The UTF-8 data is written atomically into the
+  existing unique cache folder. Retention was already present. Which provider
+  detail caused failure was not isolated.
+- iOS PDF sharing now uses that same single-file native route. Reported affected
+  files include `ios/Runner/AppDelegate.swift`, `lib/app_share.dart`,
+  `lib/pw_pdf_preview.dart`, and `ios/RunnerTests/RunnerTests.swift` (retired
+  provider test removed). Incoming PW registration/opening were unchanged.
+- CocoaPods was a separate Mac fix: a stray character before the Pods include
+  in `ios/Flutter/Debug.xcconfig` was removed; the lockfiles already matched.
+  The local Podfile.lock difference predated that fix. The Windows include is
+  currently syntactically normal; do not invent a CocoaPods change here.
+- Signed Release installed/launched. Jeremy confirmed direct app → iPhone
+  Messages → Motorola PW delivery and one-tap import. The conversation list
+  could say Unsupported file. Direct PDF and Motorola → iPhone delivery were
+  still unconfirmed in the report.
+
+Obtain the full Mac diff/commit before the next cross-machine merge. The photos
+do not include enough PDF/native code to transplant all changes safely.
+
+Android already sends a real FileProvider URI. The connected Motorola query
+returned no SEND handler for PW/custom JSON/generic binary types, but did return
+Google Messages for `text/plain`. The Windows candidate retains ordinary PW
+sharing and adds a default-Messages initial intent for the same named UTF-8
+file, with a URI-specific text type. Both intent and provider agree; `.pw`
+filename/contents are preserved. This requires a real attachment/delivery test;
+matching an intent filter alone does not prove the app will transmit the file.
+
+Physical follow-up: Jeremy confirmed Android Messages accepts the named PW,
+delivers `box-layout.pw` to iPhone, and saving to Files enables immediate direct
+Pipe & Wire opening. Direct tapping in Messages does not open the app.
+
+Latest receiving-iPhone evidence: the Messages share sheet identifies
+`box-layout.pw` as **Pipe & Wire Project, 430 bytes**, with its document icon,
+and lists Pipe & Wire in the app row. Jeremy tapped that app entry; it appears
+to try opening but stays in Messages with no visible error. Do not ask again
+whether the icon is available or whether the app comes forward. Registration
+is recognized in this sheet; a missing association is not an established cause.
+
+### Next Mac check: trace the incoming Messages handoff
+
+Preserve the local outgoing single-file URL/PDF changes and the working Files
+opening path. Run against the existing iPhone app without uninstalling it.
+Reproduce the same received attachment's Share → Pipe & Wire action, then the
+working Files → tap action for comparison, with the app running and closed.
+
+- Break/log at `application(_:open:options:)` and `receiveDocument`. Establish
+  first whether Messages delivers a callback at all. Record source application,
+  URL scheme, actual extension, open-in-place option and return value; avoid
+  logging document contents or private full paths.
+- Current Windows source rejects non-file URLs/non-`.pw` extensions, and catches
+  coordinated-read failures with only `return false`. Inspect the actual error
+  domain/code and callback URL before changing acceptance rules. The Mac source
+  must be checked because its full current diff is not available here.
+- If the native read succeeds, trace queue insertion, `incomingFileAvailable`,
+  `takeIncomingFile`, and the Dart coordinator. If no callback arrives, inspect
+  the installed build's document/lifecycle configuration before editing imports.
+- Fix the observed failing step and verify Messages opens the editable layout;
+  recheck Files opening and outgoing iPhone sharing. Do not broaden generic text
+  ownership or change the working Android transport based on this symptom alone.
+
+No receiving-type/native patch has been applied on Windows. Windows cannot
+observe this iPhone callback or compile/verify the Mac's native changes.
+
 ## December 5 rebuild — read this first
 
 Jeremy authorized the new checkpoint and push so the iPhone can test current PW

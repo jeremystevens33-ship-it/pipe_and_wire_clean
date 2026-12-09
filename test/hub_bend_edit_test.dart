@@ -254,6 +254,7 @@ void main() {
         rack.setOffsetInputs(distanceToObstruction: 30, offsetHeightValue: 12,
           overallLengthValue: 110, bendAngleValue: 30);
       } else {
+        rack.setOffsetDirection(-1);
         rack.setRollingOffsetInputs(distanceToObstruction: 30, verticalOffset: 12,
           horizontalOffset: 8, overallLengthValue: 110, bendAngleValue: 30);
       }

@@ -195,6 +195,20 @@ void main() {
         fixture()['rows']);
     expect(fullscreenModes, [false],
         reason: 'Normal PW sharing must not enable immersive mode');
+    final menu = t.widget<PwFileButton>(find.byKey(const ValueKey('box-layout-pw')));
+    menu.onSelected(PwFileAction.save);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect((await BoxLayoutStore.load()).single.layout['rows'], fixture()['rows']);
+    menu.onSelected(PwFileAction.recall);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.textContaining('Box Layout ·'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('box-file-import-confirm')), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pump(const Duration(milliseconds: 400));
     await tap('box-expand-layout');
     fullscreenModes.clear();
     await tap('box-expanded-print');

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 /// Box layouts share the .pw envelope, but never decode as crew/board updates.
 class BoxLayoutFile {
   BoxLayoutFile._(this.id, this.created, this.layout);
@@ -168,5 +170,23 @@ class BoxLayoutFile {
     final active = rows[d['active']];
     if (jsonEncode(d['pipes']) != jsonEncode(active[1]) ||
         d['type'] != active[3]) invalid();
+  }
+}
+
+class BoxLayoutStore {
+  static const _key = 'box_layout_files_v1';
+
+  static Future<List<BoxLayoutFile>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_key) ?? []).map(BoxLayoutFile.decode).toList();
+  }
+
+  static Future<void> save(BoxLayoutFile file) async {
+    final files = await load();
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setStringList(
+        _key, [file.encode(), ...files.take(9).map((item) => item.encode())])) {
+      throw StateError('Could not save this layout.');
+    }
   }
 }

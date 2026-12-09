@@ -1,11 +1,222 @@
 # Pipe & Wire — Completed
 
-Updated December 5, 2026.
+Updated December 7, 2026.
 
 [Pending](CURRENT_FINISH_LIST.md) · [Release Work](RELEASE_WORK.md)
 
 Checked items below describe implemented work or a specifically recorded phone
 confirmation. They do not claim every iPhone or physical test is complete.
+
+- [x] **December 7 requested rollback completed in source:** removed the new
+  Message Crew/profile-phone additions and backed up their code/test under
+  `.dart_tool/rollback_dec7/`. Android launch settings are back to the earlier
+  singleTop/empty affinity. Existing PW sharing, filename/instruction refinements
+  and accepted calculator/material work remain. Ten import checks pass. Jeremy
+  wants no further new work or file-opening experiments now; the Messages
+  download/chooser issue is unresolved, not claimed fixed by rollback.
+
+- [x] **December 7 Job Board attachment filenames simplified:** new exports
+  use `job-update.pw` / `crew-report.pw` without the visible random suffix.
+  Packet IDs and duplicate checks remain intact; native unique cache folders
+  continue isolating same-named exports. 10 focused checks pass. Existing
+  attachments retain their names. Messages task-return candidate remains pending
+  a rebuilt-phone check; Unsupported file preview text is not claimed changed.
+
+- [x] **December 7 Job Board import flow audited:** Crew Reports save to Received
+  Reports without mutating the board; nonempty structured changes need explicit
+  Apply and confirmation, preserving inventory. Message-only reports have no
+  Apply action. Job Updates replace board/inventory and roster after confirmation
+  without a second Apply. Three new widget checks cover these paths; seven packet/
+  change checks also pass. Import wording now tells users where Apply lives and
+  says when no Apply is needed. Physical report-change application remains open;
+  seeing existing tasks/roster after saving is not proof they were transferred.
+  Two broader task/note UI tests failed finder lookups and are recorded separately.
+
+- [x] **December 7 complete Android → iPhone PW Messages transfer confirmed:**
+  Jeremy exported on Android, sent through Messages, tapped the received iPhone
+  attachment, used the share arrow and selected Pipe & Wire. He confirmed the
+  layout opens correctly and is editable. This accepted flow closes the prior
+  Messages-to-app failure. No further opening-flow polish requested. The Mac's
+  local native changes still need to be preserved/transferred before merging.
+
+- [x] **December 7 stock estimate offcut reuse implemented:** replaced separate
+  full-stick rounding per pipe/stage with best-fit decreasing cut packing by
+  conduit size and material. Straight stages freeze that identity in optional
+  backward-compatible project metadata; legacy stages infer it by path identity
+  where available. Shared branch stages count once and all branch cuts use one
+  pool. Cut footage is displayed separately from stock footage; physical joins
+  and coupling counts remain independent of stock reuse. Five 12-inch cuts add
+  five cut-feet and require no more than one new 10-foot stick. Existing matching
+  offcuts may supply all five. This is an estimate, not an optimal cut schedule;
+  no saw-kerf or threading allowance is added. 83 focused checks pass, including
+  whole-cut fit, mixed size/type separation, frozen and legacy file round trips,
+  branch deduplication, riser/panel cuts, edit flows and offset regressions.
+  The custom straight keypad label now retains its inch mark. Physical check of
+  the revised estimate remains pending.
+
+- [x] **December 7 completed-90 Show/Hide Measurements confirmed:** Jeremy
+  toggled measurements off and on; the drawing stayed intact and marks returned
+  correctly. This phone check is closed.
+
+- [x] **December 7 Hub edited input retention confirmed:** Jeremy reopened
+  Edit Step on the original Kick 90, confirmed the previously saved measurement
+  still looked as saved, then canceled out. Together with the earlier Cancel
+  and downstream Review checks, this closes the phone Edit Step workflow.
+
+- [x] **December 7 downstream Review resolution confirmed:** Jeremy edited
+  the flagged rolling offset, reviewed it through results and saved. The Review
+  notice cleared and both bends remained in the Hub. The downstream review
+  creation/resolution flow is confirmed on the phone.
+
+- [x] **December 7 downstream Review notice confirmed:** after editing the
+  earlier Kick 90 and saving, Jeremy sees Review on the following rolling
+  offset. Review resolution was subsequently confirmed above. Separately
+  comparing the original Kick's saved edited input was subsequently confirmed
+  above.
+
+- [x] **December 7 Hub Edit Step → Cancel confirmed:** Jeremy changed a
+  measurement on the first Kick 90, canceled, and confirmed the saved work was
+  preserved, including the later rolling offset. Save/downstream-review and
+  material-total checks remain separate.
+
+- [x] **December 7 Jeremy's Rack Builder phone checks:** bender model labels
+  work as intended. Kick 90 MAX STUB keeps the longest cut at 120 inches after
+  changing angles, with the correct pipe order. Next Bend carries the rack
+  into a rolling offset; both bends appear in order in the Hub and expanded
+  view. Jeremy saved the rack, left Rack Builder, returned and reopened the
+  saved file successfully. This confirms that save/reopen path; it does not
+  claim a separate field-by-field comparison of the reopened measurements.
+
+- [x] **December 7 rolling Left graduation and offset entry order:** both new
+  offset forms highlight Distance to Obstruction first. Jeremy confirmed Left
+  for the 70/58 reference case; rolling now subtracts graduation toward pipes
+  left of P1 for Left and adds for Right. P1 remains rightmost/top. This
+  supersedes the December 6 claim that rolling marks increase in both
+  directions. Standard offset formulas and rolling pictures are unchanged.
+  205 focused checks pass, including perpendicular spacing for unequal centers
+  across angles, mark methods and obstruction layouts, the 70/58 → 69/57 →
+  68/56 fixture, selection, card layout and keypad/input order. Jeremy reviewed
+  the updated offset behavior on the phone and accepted it December 7.
+
+- [x] **December 6 Motorola → iPhone delivery and Files opening confirmed:**
+  Jeremy confirms the received file is `box-layout.pw`. Saving the attachment
+  to Files allows almost instantaneous direct opening in Pipe & Wire. Thus
+  transport and usable Box Layout import work; direct Messages attachment
+  routing remains a separate unfinished convenience fix.
+
+- [x] **December 6 Android Messages PW attachment confirmed by Jeremy:** after
+  rebuilding, Messages appeared immediately as a share destination and accepted
+  the named Box Layout PW attachment cleanly, with no unsupported-file message.
+  This closes the missing Android Messages target/attachment handoff issue.
+  Receipt and editable Box Layout opening on the receiving iPhone remain a
+  separate check unless Jeremy explicitly confirms them.
+
+- [x] **December 6 rolling-offset follow-up:** fixed an empty image path for
+  older/default Up/Down rolling directions with a valid illustrative asset.
+  New rolling input completion requires selecting Left/Right before advancing.
+  Rolling strut selection now consistently places P1 on the right, matching
+  the top/shortest photo pipe in both directions. No mark formulas changed.
+  Offset/rolling confirmation advances only to missing required fields; a
+  completed form dismisses the keypad and scrolls Continue into view. Full
+  Stick selection does the same, and editing one completed field preserves
+  other values. The accepted card height and 28px measuring pipe are retained.
+  212 focused tests pass, including legacy rolling results, missing-direction
+  recovery, normal/tall screens, completed-form edits, and Full Stick toggles.
+  These are local fixes awaiting the updated physical-phone check.
+
+- [x] **December 6 offset results spacing and shorter tips:** removed the
+  Picture/Selected Pipe caption. Neighboring-pipe guidance stays in Show tips,
+  with the obsolete label reference removed. Result actions are pinned directly
+  above tips; marks-to-picture, picture-to-actions (at scroll end), and
+  actions-to-tips border gaps are 8 pixels. Both offset and rolling-offset cards
+  now fill remaining space above the buttons, with a minimum height for smaller
+  phones. Photos fit their full aspect ratio inside the card instead of using
+  clipping-prone fixed coordinates; the measuring-pipe region is 28 pixels high.
+  Expand guidance ends after hold/drag a strut to move it; the brief H/Hub
+  guidance remains, with detailed strut controls left to the expanded view.
+  Right-end tape view places the shortest reference A/B marks on the top photo
+  pipe for both directions; they increase toward the lower pipes. Tests also
+  confirm that distances to those same points from the opposite end reverse
+  the order (no new tape-end toggle introduced). 180 focused checks pass;
+  normal/tall phone captures were reviewed. Awaiting physical-device review.
+
+- [x] **December 6 picker model labels made consistent:** size/type-filtered
+  hand-bender rows now display the catalog model for every brand, replacing
+  the former Klein Aluminum-only special case. For 3/4 EMT this includes
+  Ideal 74-032, Klein Iron 56209 and Klein Aluminum 56207. The selected summary
+  keeps its model too. Generic/ambiguous brand lists do not guess a model;
+  selection callbacks still use stable brand identities. Picker/custom setup
+  and guidance regressions pass. Local change awaits next device rebuild.
+
+- [x] **December 6 selected-bender model numbers restored:** hand-bender model
+  numbers were still present in `bender_catalog.dart` (exported through
+  `bending_data.dart`), but the shared Current Bender row printed only brand.
+  It now shows brand/model plus conduit size/type in Rack Builder and the
+  calculators. Catalog identities and calculation data are unchanged. Machine
+  names already containing their model do not repeat it; explicit display names
+  remain supported. Selected-label and remembered-setup tests pass, including
+  Ideal, Greenlee hand, Gardner Big Ben, Milwaukee and both Klein families.
+
+- [x] **December 6 standard parallel-offset shift direction verified:** positive
+  graduation from Pipe 1 is correct for both Left and Right. The selector now
+  uses Jeremy's forward-looking orientation: Left has P1 at the right/top of
+  the photo; Right mirrors this. A "Looking forward" label identifies the view.
+  Marks remain attached to the same physical pipe, independent of viewpoint.
+  Added independent normal-projection checks
+  that confirm unchanged perpendicular spacing through the sloping run at
+  10/15/22.5/30/45/60 degrees, both obstruction layouts and all marking methods,
+  using unequal pipe centers. Both A/B move together, cuts/reference ends stay
+  unchanged, and straight Up/Down offsets have no lateral graduation. Widget
+  checks also confirm the forward-view left/right order, first/last photo
+  selections, and unchanged A/B/C values on selection. 120 focused checks pass;
+  no shift formula change was needed. This is a standard-offset verification,
+  not a new physical validation of rolling offsets or mixed-bender setups.
+
+- [x] **December 6 Rack offset selection and keypad:** fixed the last partial
+  photograph group (five pipes now show P3–P5 when selecting P4/P5), with
+  neighboring-pipe guidance in Show tips. Existing direction reversal remains
+  intact. Tests confirm displayed marks come from the selected conduit.
+  Offset and rolling entry now follow visible field order and dismiss the
+  keypad after Angle for full sticks, or after custom length. Reviewed captures
+  at 393×852 with iPhone safe-area insets; 147 focused regressions and the
+  Android debug build pass.
+  Awaiting rebuilt-phone confirmation; no commit/push performed.
+
+- [x] **December 5 evening iPhone review:** Angle Finder lower frame, AC Lab
+  fit, wider Code cards, main-menu transition, equal-height Box result cards and
+  expanded Box width recentering/preserved spacing were accepted. Rack kick
+  warning/preview is usable with scrolling; Jeremy accepted that compromise.
+  Do not reopen those broad visual passes. Reference Hub, Ohm's Law, Box entry
+  sizing and standalone Kick caption gap are the specific refinements below.
+- [x] **December 5 local follow-up:** Reference Hub border inset at both sides
+  and bottom; Ohm diagram leaves more room for its full rounded border/labels
+  while keeping the larger selector buttons and compact Show Work. Box entry
+  no longer repeats saved spacing in Total, fractional input is fitted on one
+  line, and box-width confirmation is explicitly on a second line. Kick's
+  measuring-end gap is reduced four points from the previous revision. 65
+  focused layout/workflow tests pass; these new refinements await device review.
+- [x] **Rack MAX STUB angle changes are automatic:** five Ideal 3/4 EMT Same Plane
+  pipes at 2-inch clear gaps, 3-inch kick, 50-inch leg: MAX STUB at 45 degrees,
+  then applying 15 degrees, yields the exact reported cuts 95 3/4, 101 5/8,
+  107 7/16, 113 5/16, 119 1/8 inches with the old fixed-stub behavior.
+  MAX STUB now stays active in the results angle chooser: preview and Apply
+  re-maximize the stub for each angle, keeping the longest cut at 120 inches
+  and the entered leg unchanged. Manual stub entry switches back to a fixed
+  stub. Cancel changes nothing; Apply replaces the current history stage.
+  MAX STUB intent is stored with new saved results and restored for editing.
+  Validation: 122 focused Rack tests pass; Android debug build succeeds.
+
+- [x] **December 5 cross-phone saved-file transport confirmed:** PDF received on
+  iPhone was saved and sent back through Files to Motorola successfully. A saved
+  PW sent through iPhone Files also reached Motorola and opened Box Layout with
+  one tap. Direct app-to-Messages handoff remains the separate unresolved failure;
+  automatic Drive links are not established as necessary by these results.
+
+- [x] **December 5 Box PW direct opening confirmed:** after the Mac Codex build
+  succeeded, Jeremy tapped a saved PW file on iPhone and it launched Pipe & Wire
+  and opened the new layout, including with the app closed. Android direct tapping
+  from Downloads also succeeded. Message attachment delivery is a separate check:
+  iPhone Messages-to-Motorola failed and iPhone-to-iPhone remains unconfirmed.
 
 - [x] **Rack kick warnings simplified (December 5):** one problem/action per
   condition replaces repeated pipe-by-pipe sentences and the duplicate generic

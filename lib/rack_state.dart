@@ -9,7 +9,8 @@ import 'package:pipe_and_wire_clean/box_layout_mode.dart';
 
 class RackKickAngleOption extends KickAngleOption {
   final List<SavedPipeResult> pipes;
-  RackKickAngleOption({required double angle, required this.pipes,
+  final double stubLength;
+  RackKickAngleOption({required double angle, required this.pipes, required this.stubLength,
     required double curveGap, required double straightAfterKick,
     required List<fit.BenderFitFinding> findings})
       : super(angle: angle, markA: pipes.first.markA, markB: pipes.first.markB,
@@ -46,6 +47,7 @@ typedef RackFloorElevation = ({
 
 class RunSegment {
   final List<String>? pipeIds;
+  final List<String>? stockKeys;
   final SavedBendResult? savedResult;
   final Object id;
   final RunSegmentType type;
@@ -111,6 +113,7 @@ class RunSegment {
 
   RunSegment({
     List<String>? pipeIds,
+    List<String>? stockKeys,
     bool? kick90,
     this.savedResult,
     Object? id,
@@ -128,6 +131,7 @@ class RunSegment {
     this.materials = const {},
     List<double> riserCuts = const [],
   }) : riserCuts = List.unmodifiable(riserCuts),
+       stockKeys = stockKeys == null ? null : List.unmodifiable(stockKeys),
        pipeIds = pipeIds == null ? null : List.unmodifiable(pipeIds),
        _kick90 = kick90, id = id ?? Object();
 
@@ -139,6 +143,7 @@ class RunSegment {
     'inSupport': inSupportOffset, 'outSupport': outSupportOffset,
     'boxTransition': isBoxTransition, 'multiplier': multiplier, 'kick': isKick90,
     'riserCuts': riserCuts, 'pipeIds': pipeIds,
+    if (stockKeys != null) 'stockKeys': stockKeys,
     if (savedResult != null) 'result': savedResult!.toJson(),
   };
 
@@ -146,8 +151,11 @@ class RunSegment {
     final multiplier = data['multiplier'] as int;
     final length = (data['length'] as num).toDouble();
     final ids = (data['pipeIds'] as List?)?.cast<String>();
+    final stockKeys = (data['stockKeys'] as List?)?.cast<String>();
     final cuts = (data['riserCuts'] as List).map((cut) => (cut as num).toDouble()).toList();
     if (multiplier < 1 || multiplier > 24 || length < 0 ||
+        (stockKeys != null && (stockKeys.length != multiplier ||
+            stockKeys.any((key) => key.isEmpty || key.length > 80))) ||
         (ids != null && (ids.length != multiplier || ids.toSet().length != ids.length)) ||
         cuts.any((cut) => cut <= 0 || cut > stockStickLength)) {
       throw const FormatException('Invalid rack stage.');
@@ -178,7 +186,7 @@ class RunSegment {
       inSupportOffset: (data['inSupport'] as num).toDouble(),
       outSupportOffset: (data['outSupport'] as num).toDouble(),
       isBoxTransition: data['boxTransition'] as bool, multiplier: multiplier,
-      kick90: data['kick'] as bool, riserCuts: cuts, pipeIds: ids,
+      kick90: data['kick'] as bool, riserCuts: cuts, pipeIds: ids, stockKeys: stockKeys,
       savedResult: saved,
     );
   }
@@ -204,6 +212,7 @@ class RunSegment {
     return RunSegment(
       kick90: isKick90,
       pipeIds: pipeIds,
+      stockKeys: stockKeys,
       savedResult: savedResult,
       id: id,
       type: type,
@@ -228,13 +237,55 @@ class MaterialSummary {
   final int couplings;
   final int fittings;
   final double footage;
+  final double cutFootage;
 
   MaterialSummary({
     this.sticks = 0,
     this.couplings = 0,
     this.fittings = 0,
     this.footage = 0.0,
+    this.cutFootage = 0.0,
   });
+}
+
+/// Best-fit decreasing estimate of 10-foot stock. Full sticks cannot be
+/// shared; shorter cuts can reuse stock only within the same size and material.
+class _StockCutPool {
+  final _cuts = <Object, List<double>>{};
+  int _fullSticks = 0;
+  double inches = 0;
+
+  void add(Object key, double length) {
+    if (!length.isFinite || length <= .001) return;
+    inches += length;
+    final full = (length / RunSegment.stockStickLength).floor();
+    final remainder = length - full * RunSegment.stockStickLength;
+    _fullSticks += full;
+    if (remainder > .001) {
+      (_cuts[key] ??= []).add(remainder);
+    }
+  }
+
+  int get sticks {
+    var total = _fullSticks;
+    for (final cuts in _cuts.values) {
+      final remaining = <double>[];
+      for (final cut in [...cuts]..sort((a, b) => b.compareTo(a))) {
+        var best = -1;
+        for (var i = 0; i < remaining.length; i++) {
+          if (remaining[i] + .001 >= cut &&
+              (best < 0 || remaining[i] < remaining[best])) best = i;
+        }
+        if (best < 0) {
+          remaining.add(RunSegment.stockStickLength - cut);
+        } else {
+          remaining[best] -= cut;
+        }
+      }
+      total += remaining.length;
+    }
+    return total;
+  }
 }
 
 class ConduitData {
@@ -381,7 +432,7 @@ class RackState extends ChangeNotifier {
     final old = _runSequence[index];
     if (old.type != RunSegmentType.bend || old.savedResult == null ||
         replacement.savedResult!.pipes.length != old.savedResult!.pipes.length) return false;
-    final updated = RunSegment(id: old.id, pipeIds: old.pipeIds,
+    final updated = RunSegment(id: old.id, pipeIds: old.pipeIds, stockKeys: old.stockKeys,
       type: old.type, label: old.label, savedResult: replacement.savedResult,
       length: replacement.length, degrees: replacement.degrees,
       stub: replacement.stub, leg: replacement.leg, direction: replacement.direction,
@@ -404,7 +455,7 @@ class RackState extends ChangeNotifier {
         progression: saved.progression, inputs: saved.inputs,
         panelStraightCuts: saved.panelStraightCuts,
         settings: {...saved.settings, 'needsReview': 'Step ${index + 1} changed. Review this bend and its box/panel height.'});
-      _runSequence[i] = RunSegment(id: stage.id, pipeIds: stage.pipeIds,
+      _runSequence[i] = RunSegment(id: stage.id, pipeIds: stage.pipeIds, stockKeys: stage.stockKeys,
         type: stage.type, label: stage.label, savedResult: review,
         length: stage.length, degrees: stage.degrees, stub: stage.stub, leg: stage.leg,
         direction: stage.direction, kick90: stage.isKick90,
@@ -844,6 +895,7 @@ class RackState extends ChangeNotifier {
     final segment = RunSegment(
       type: RunSegmentType.straight,
       pipeIds: _stagePipeIds(multiplier),
+      stockKeys: _stageStockKeys(multiplier),
       label:
           customLabel ?? (multiplier > 1 ? 'Straight Pipes' : 'Straight Pipe'),
       length: lengthInInches,
@@ -885,6 +937,7 @@ class RackState extends ChangeNotifier {
     final segment = RunSegment(
       id: previous?.id,
       pipeIds: _stagePipeIds(multiplier),
+      stockKeys: _stageStockKeys(multiplier),
       type: RunSegmentType.bend,
       savedResult: savedResult,
       label: previous?.label ?? name,
@@ -1480,37 +1533,75 @@ class RackState extends ChangeNotifier {
   double get totalRunLength =>
       _runSequence.fold(0.0, (sum, seg) => sum + seg.length);
 
-  /// Each stage is a separately cut piece on each conduit path. Count joins
-  /// between stages and between stock sticks; do not assume offcut reuse or
-  /// multiple saved bends on one stick. Pull boxes terminate every path.
-  MaterialSummary get projectMaterialSummary {
-    int totalSticks = 0;
-    int totalCouplings = 0;
-    int totalFittings = 0;
-    final activePaths = <Object>{};
+  /// Cuts share compatible stock, but remain separate installed pieces. Joins
+  /// follow physical paths, independently of how those pieces are cut from stock.
+  MaterialSummary get projectMaterialSummary => materialsForRacks([this]);
 
-    for (final seg in _runSequence) {
-      if (seg.type == RunSegmentType.fitting) {
-        totalFittings++; // One physical pull box serves the whole rack.
-        activePaths.clear();
-        continue;
+  static String _stockKey(String type, String size) => '$type|${parseInches(size)}';
+
+  static MaterialSummary materialsForRacks(Iterable<RackState> racks) {
+    final sources = racks.toList();
+    final knownKeys = <Object, String>{};
+    // Legacy straight stages have no frozen stock metadata. Recover their
+    // material from matching path identities, never from a different pipe index.
+    for (final rack in sources) {
+      for (final pipe in rack.allConduits) {
+        knownKeys[pipe.id] = _stockKey(pipe.conduitType.name, pipe.size);
       }
-      final paths = List<Object>.generate(seg.multiplier, seg.pipePathAt);
-      activePaths.removeWhere((id) => !paths.contains(id));
-      for (int i = 0; i < seg.multiplier; i++) {
-        final sticks = seg.stockStickCountAt(i);
-        if (sticks == 0) continue;
-        totalSticks += sticks;
-        totalCouplings += sticks - 1;
-        if (activePaths.contains(paths[i])) totalCouplings++;
-        activePaths.add(paths[i]);
+      for (final stage in rack.runSequence) {
+        for (var i = 0; i < stage.multiplier; i++) {
+          final pipes = stage.savedResult?.pipes;
+          if (stage.stockKeys != null) {
+            knownKeys[stage.pipePathAt(i)] = stage.stockKeys![i];
+          } else if (pipes != null && i < pipes.length) {
+            knownKeys[stage.pipePathAt(i)] = _stockKey(pipes[i].conduitType, pipes[i].size);
+          }
+        }
       }
     }
+    final pool = _StockCutPool();
+    final counted = <Object>{};
+    int totalCouplings = 0;
+    int totalFittings = 0;
+    for (final rack in sources) {
+      final activePaths = <Object>{};
+      for (final seg in rack.runSequence) {
+        final firstVisit = counted.add(seg.id);
+        if (seg.type == RunSegmentType.fitting) {
+          if (firstVisit) totalFittings++;
+          activePaths.clear();
+          continue;
+        }
+        final paths = List<Object>.generate(seg.multiplier, seg.pipePathAt);
+        activePaths.removeWhere((id) => !paths.contains(id));
+        for (int i = 0; i < seg.multiplier; i++) {
+          final sticks = seg.stockStickCountAt(i);
+          if (sticks == 0) continue;
+          if (firstVisit) {
+            totalCouplings += sticks - 1;
+            if (activePaths.contains(paths[i])) totalCouplings++;
+            final pipes = seg.savedResult?.pipes;
+            final savedPipe = pipes != null && i < pipes.length ? pipes[i] : null;
+            final Object key = savedPipe != null
+                ? _stockKey(savedPipe.conduitType, savedPipe.size)
+                : seg.stockKeys?[i] ?? knownKeys[paths[i]] ?? (seg.id, i);
+            pool.add(key, savedPipe?.markC ?? seg.length - seg.riserLength);
+            for (final cut in seg.riserCuts) { pool.add(key, cut); }
+            for (final cut in seg.savedResult?.panelStraightCuts ?? <double>[]) {
+              pool.add(key, cut);
+            }
+          }
+          activePaths.add(paths[i]);
+        }
+      }
+    }
+    final totalSticks = pool.sticks;
     return MaterialSummary(
       sticks: totalSticks,
       couplings: totalCouplings,
       fittings: totalFittings,
       footage: totalSticks * 10.0,
+      cutFootage: pool.inches / 12,
     );
   }
   double get totalRunDegrees {
@@ -1680,6 +1771,11 @@ class RackState extends ChangeNotifier {
 
   List<String>? _stagePipeIds(int count) => _allConduits.length >= count
       ? _allConduits.take(count).map((pipe) => pipe.id).toList() : null;
+
+  List<String> _stageStockKeys(int count) => List.generate(count, (i) {
+    final pipe = i < _allConduits.length ? _allConduits[i] : _allConduits.first;
+    return _stockKey(pipe.conduitType.name, pipe.size);
+  });
 
   /// Retain selected pipe identities and bender overrides. History stays frozen.
   void changeContinuingPipes(List<int?> sources, List<String> sizes) {
@@ -2282,14 +2378,17 @@ class RackState extends ChangeNotifier {
 
   /// Calculate on an isolated snapshot: previews never change the live rack,
   /// history, selection, progression or per-pipe bender overrides.
-  List<RackKickAngleOption> previewKickAngles() {
+  List<RackKickAngleOption> previewKickAngles({bool maximizeStub = false,
+      double? fallbackMinimum}) {
     if (!canPreviewKickAngles) return const [];
     final snapshot = captureResult({});
     return [for (final angle in const [10.0, 15.0, 22.5, 30.0, 45.0, 60.0])
-      _previewKickAngle(snapshot, angle)];
+      _previewKickAngle(snapshot, angle, maximizeStub: maximizeStub,
+          fallbackMinimum: fallbackMinimum)];
   }
 
-  RackKickAngleOption _previewKickAngle(SavedBendResult snapshot, double angle) {
+  RackKickAngleOption _previewKickAngle(SavedBendResult snapshot, double angle,
+      {required bool maximizeStub, double? fallbackMinimum}) {
     final draft = RackState.fromSavedResult(snapshot)
       .._distanceFromBox = _distanceFromBox
       ..kickCLR = kickCLR
@@ -2300,6 +2399,16 @@ class RackState extends ChangeNotifier {
       ..kickAngle = angle;
     draft._calculateKick90Rack();
     final findings = <fit.BenderFitFinding>[];
+    if (maximizeStub) {
+      final maximum = draft.maximumKickStub(fallbackMinimum: fallbackMinimum);
+      if (maximum == null) {
+        findings.add(const fit.BenderFitFinding('invalid',
+            'MAX STUB cannot fit this angle on one stick.'));
+      } else {
+        draft.kickStubLength = maximum;
+        draft._calculateKick90Rack();
+      }
+    }
     if (![kickStubLength, kickHeight, kickLegLength, kickCLR, kickPipeOD]
             .every((v) => v.isFinite && v > 0)) {
       findings.add(const fit.BenderFitFinding('invalid', 'Check the rack kick dimensions first.'));
@@ -2335,8 +2444,9 @@ class RackState extends ChangeNotifier {
       }
     }
     final pipes = draft.captureResult({}).pipes;
+    final stubLength = draft.kickStubLength;
     draft.dispose();
-    return RackKickAngleOption(angle: angle, pipes: pipes,
+    return RackKickAngleOption(angle: angle, pipes: pipes, stubLength: stubLength,
       curveGap: minimumGap, straightAfterKick: minimumTail, findings: findings);
   }
 
@@ -2804,6 +2914,9 @@ class RackState extends ChangeNotifier {
       final pCLR = pipe.benderCLR ?? kickCLR;
       final pOD = pipe.pipeOD ?? kickPipeOD;
 
+      // Progression belongs to the physical pipe identity, independent of which
+      // end the rack strip is viewed from. The mirrored Left/Right views keep
+      // P1 as the reference pipe; both marks increase together toward P2, P3...
       final markShift = (_offsetDirectionSign == 0 || _offsetDirectionSign == 2)
           ? 0.0
           : spacingOffset * _tanHalf(bendAngle);
@@ -2884,12 +2997,12 @@ class RackState extends ChangeNotifier {
       final pCLR = pipe.benderCLR ?? kickCLR;
       final pOD = pipe.pipeOD ?? kickPipeOD;
 
-      // Once the first rolling offset is solved, parallel pipes use the same
-      // half-angle progression used by a standard parallel offset. Pipe 1 has
-      // a zero spacing offset, so its standalone marks remain unchanged.
+      // Rolling keeps P1 at the right of the forward-looking strut for both
+      // directions. Moving left across that fixed rack subtracts the half-angle
+      // progression for a Left roll and adds it for a Right roll. P1 is unchanged.
       final markShift = (_offsetDirectionSign == 0 || _offsetDirectionSign == 2)
           ? 0.0
-          : spacingOffset * _tanHalf(bendAngle);
+          : _offsetDirectionSign * spacingOffset * _tanHalf(bendAngle);
 
       pipe.measureFromTail = false;
       pipe.angle = bendAngle;

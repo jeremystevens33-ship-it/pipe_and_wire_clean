@@ -1805,7 +1805,7 @@ void main() {
     }
 
     await tapText('Select Bender Brand');
-    await tapText(height == 255 ? b.greenlee555ClassicBrand : twoInch ? 'Greenlee 1818' : 'Ideal');
+    await tapText(height == 255 ? b.greenlee555ClassicBrand : twoInch ? 'Greenlee 1818' : 'Ideal 74-033');
     await tapText('Continue');
     await tapText('90 Up from Box');
     final dynamic state = tester.state(find.byType(RackBuilderScreen));
@@ -1978,8 +1978,8 @@ void main() {
     expect(find.text('Return to starting-point measurements'), findsOneWidget);
     expect(find.textContaining('Same Mark A and Mark C for all conduits.'), findsOneWidget);
     expect(find.text(
-      'Tap Expand to open the rack view, where you can hold and drag a strut dot '
-      'to move it. Open Strut → Add strut, then tap the run to add a strut.',
+      'Tap Expand to open the rack view, where you can hold and drag a strut '
+      'to move it.',
     ), findsOneWidget);
     await tapText('Hide tips');
 
@@ -2138,7 +2138,7 @@ void main() {
     }
 
     await tapText('Select Bender Brand');
-    await tapText('Ideal');
+    await tapText('Ideal 74-033');
     await tapText('Continue');
     await tapText('90 Up from Box');
     final dynamic state = tester.state(find.byType(RackBuilderScreen));
@@ -2241,7 +2241,7 @@ void main() {
     await tapText('CONTINUE');
     expect(sizeChoices, findsNothing);
     await tapText('Select Bender Brand');
-    await tapText('Ideal');
+    await tapText('Ideal 74-033');
     await tapText('Continue');
     await tapText('90 Up from Box');
 

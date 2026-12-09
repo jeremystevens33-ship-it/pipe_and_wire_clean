@@ -27,7 +27,8 @@ RackState kickRack(double firstTail, {int count = 1}) {
 }
 
 void main() {
-  testWidgets('active kick results show the short tail beside the orange Mark B', (tester) async {
+  for (final maximizeStub in [false, true]) {
+  testWidgets('active kick angle Apply preserves ${maximizeStub ? 'MAX STUB' : 'manual stub'} intent', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -49,12 +50,20 @@ void main() {
     )));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    var usedMaxStub = false;
     for (var i = 0; i < 3 && find.text('CALCULATE').evaluate().isEmpty; i++) {
+      if (maximizeStub && find.text('MAX STUB').evaluate().isNotEmpty) {
+        await tester.ensureVisible(find.text('MAX STUB').first);
+        await tester.tap(find.text('MAX STUB').first);
+        await tester.pump();
+        usedMaxStub = true;
+      }
       await tester.ensureVisible(find.text('Continue').last);
       await tester.tap(find.text('Continue').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
     }
+    expect(usedMaxStub, maximizeStub);
     await tester.ensureVisible(find.text('CALCULATE'));
     await tester.tap(find.text('CALCULATE'));
     await tester.pump();
@@ -66,6 +75,7 @@ void main() {
     expect(tail.data, '8"');
     expect(tail.style?.color, Colors.orangeAccent);
     final beforeAngle = rack.kickAngle;
+    final beforeStub = rack.kickStubLength;
     final beforeMarks = rack.current.markB;
     final beforeStages = rack.runSequence.length;
     final beforeId = rack.runSequence.last.id;
@@ -85,6 +95,7 @@ void main() {
     await tapVisible(chip);
     expect(rack.kickAngle, beforeAngle);
     expect(rack.current.markB, beforeMarks);
+    expect(rack.kickStubLength, beforeStub);
     final cancel = find.byKey(const ValueKey('kick-angle-cancel'));
     await tapVisible(cancel);
     expect(rack.current.markB, beforeMarks);
@@ -97,10 +108,19 @@ void main() {
     expect(rack.runSequence.length, beforeStages);
     expect(rack.runSequence.last.id, beforeId);
     expect(rack.runSequence.last.savedResult!.inputs['Kick angle'], candidate.angle);
+    if (maximizeStub) {
+      expect(rack.allConduits.map((p) => p.ol).reduce(math.max), closeTo(120, 1e-8));
+      expect(rack.kickStubLength, (candidate as RackKickAngleOption).stubLength);
+      expect(rack.runSequence.last.savedResult!.settings['kickMaxStub'], 'true');
+    } else {
+      expect(rack.kickStubLength, beforeStub);
+      expect(rack.runSequence.last.savedResult!.settings['kickMaxStub'], isNull);
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });
+  }
 
   for (final (tail, color) in <(double, Color)>[
     (-2, Colors.redAccent), (8, Colors.orangeAccent), (24, Colors.white),

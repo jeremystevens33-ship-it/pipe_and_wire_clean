@@ -62,7 +62,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   bool _bendingMethodCardExpanded = false;
   bool _isCalculateReady = false;
   bool get _isBenderSetupComplete => _resolvedBender != null;
-  static const double _bottomMeasurementGraphicHeight = 130.0;
+  static const double _bottomMeasurementGraphicHeight = 126.0;
   static const double _measurementGraphicLift = 20.0;
 
   late final AnimationController _infoAnimCtrl;
@@ -2447,7 +2447,7 @@ class _StarterResultGraphic extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            bottom: MediaQuery.textScalerOf(context).scale(24) + 12,
+            bottom: MediaQuery.textScalerOf(context).scale(24) + 8,
             left: 6,
             right: 6,
             child: Image.asset(

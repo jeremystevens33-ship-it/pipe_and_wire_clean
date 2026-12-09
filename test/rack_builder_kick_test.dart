@@ -39,6 +39,42 @@ double _longestCut(RackState rack) => rack.allConduits
     .fold<double>(0.0, math.max);
 
 void main() {
+  test('angle previews maximize a MAX STUB bend and preserve manual stubs', () {
+    final ideal = bending_data.matchingBenderModels(brand: 'Ideal', conduitSize: '0.75',
+        conduitType: bending_data.ConduitType.emt).single;
+    final od = bending_data.emtOD['0.75']!;
+    final rack = RackState()
+      ..setPipeProgressionOffsets(List.generate(5, (i) => i * (2 + od)),
+          sizes: List.filled(5, '3/4"'))
+      ..assignBenderToSize(ideal)
+      ..setCalcMode(RackCalcMode.kick90);
+    addTearDown(rack.dispose);
+    void calculate(double stub, double angle) => rack.setKick90Inputs(
+        stub: stub, height: 3, angle: angle, leg: 50, matchBendDistance: 24,
+        gain: ideal.gain, takeup: ideal.deduct, clr: ideal.clr, pipeOD: od,
+        method: bending_data.BendingMethod.notch,
+        style: Kick90RackStyle.sameAngleSamePlane, size: '3/4"');
+    calculate(12, 45);
+    calculate(rack.maximumKickStub()!, 45);
+    expect(_longestCut(rack), closeTo(120, 1e-8));
+    final fixedStub = rack.kickStubLength;
+    final maximized = rack.previewKickAngles(maximizeStub: true)
+        .singleWhere((o) => o.angle == 15);
+    expect(maximized.enabled, isTrue);
+    expect(maximized.pipes.map((p) => p.markC).reduce(math.max), closeTo(120, 1e-8));
+    expect(maximized.stubLength, greaterThan(fixedStub));
+    expect(rack.kickStubLength, fixedStub); // Preview and Cancel leave live inputs alone.
+    final preview = rack.previewKickAngles().singleWhere((o) => o.angle == 15);
+    expect(preview.enabled, isTrue);
+    calculate(fixedStub, 15);
+    expect(rack.allConduits.map((p) => RackState.inchFmt(p.ol)),
+        ['95 3/4"', '101 5/8"', '107 7/16"', '113 5/16"', '119 1/8"']);
+    expect(rack.kickStubLength, fixedStub);
+    calculate(maximized.stubLength, maximized.angle);
+    expect(_longestCut(rack), closeTo(120, 1e-8));
+    expect(rack.allConduits.map((p) => p.ol),
+        orderedEquals(maximized.pipes.map((p) => p.markC)));
+  });
   test('Rack bender groups follow the selected conduit size and type', () {
     List<String> names(String size, bending_data.ConduitType type) =>
         bending_data.getGroupedBenderBrands(

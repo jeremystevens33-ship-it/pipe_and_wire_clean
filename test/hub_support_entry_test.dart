@@ -46,6 +46,7 @@ void main() {
     expect(find.byType(NumericInputKeypad), findsOneWidget);
     await tester.tap(find.text('3').last);
     await tester.pump();
+    expect(find.text('Custom length  3"'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump();
     expect(find.byType(NumericInputKeypad), findsNothing);

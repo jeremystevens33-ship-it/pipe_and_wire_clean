@@ -220,7 +220,7 @@ void main() {
           original.data['connections']);
       await tester.pageBack();
       await tick();
-      await menu('Save on this device');
+      await menu('Save in app');
       final saved = (await PipeFillStore.load()).single;
       await tester.pumpWidget(const SizedBox());
       await tick();

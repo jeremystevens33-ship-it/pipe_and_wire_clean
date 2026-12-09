@@ -162,6 +162,8 @@ void main() {
     }
 
     await tapText('H');
+    expect(find.byKey(const ValueKey('rack-hub-cut-footage')), findsOneWidget);
+    expect(find.textContaining('Cut footage:'), findsOneWidget);
     final files = find.byKey(const ValueKey('rack-hub-files'));
     final expand = find.byKey(const ValueKey('rack-hub-expand'));
     expect(tester.getSize(files), tester.getSize(expand));

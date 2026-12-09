@@ -92,7 +92,7 @@ class CurrentBenderSetup extends StatelessWidget {
     decoration: BoxDecoration(color: const Color(0xFF202020),
       borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white24)),
     child: Row(children: [
-      Expanded(child: Text('${bender.brand} · ${pipeSizes[bender.conduitSize] ?? bender.conduitSize} '
+      Expanded(child: Text('${bender.displayLabel} · ${pipeSizes[bender.conduitSize] ?? bender.conduitSize} '
         '${bender.conduitType == ConduitType.rigid ? 'RMC' : bender.conduitType.name.toUpperCase()}',
         style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
       Flexible(child: TextButton(onPressed: onChange, style: TextButton.styleFrom(foregroundColor: Colors.white,

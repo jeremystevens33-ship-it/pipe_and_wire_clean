@@ -157,11 +157,6 @@ class _BoxLayoutModeScreenState extends State<BoxLayoutModeScreen> {
         actions: [
           PwFileButton(
               key: const ValueKey('box-layout-pw'),
-              actions: const {
-                PwFileAction.pdf,
-                PwFileAction.share,
-                PwFileAction.open
-              },
               onSelected: (action) =>
                   _widgetKey.currentState?.pwAction(action)),
           SwirlingHelpButton(
@@ -1409,7 +1404,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     }
     if (!isSuccess) {
       if (_step == WorkflowStep.boxWidth && _boxWidth.isEmpty) {
-        return "Enter total box width (tap ✓)";
+        return "Enter total box width\n(tap ✓)";
       }
 
       if (_boxWidth.isEmpty &&
@@ -1424,17 +1419,17 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         case WorkflowStep.strutSelect:
           return "Select strut depth and stack count";
         case WorkflowStep.boxWidth:
-          return "Enter total box width (tap ✓)";
+          return "Enter total box width\n(tap ✓)";
         case WorkflowStep.pipeCount:
           return "Enter number of pipes";
         case WorkflowStep.pipeSizes:
           return "Match size to highlighted pipe";
         case WorkflowStep.spacing:
           return _spacingEntryCenters
-              ? 'Enter center-to-center spacing'
-              : 'Enter clear space between pipes';
+              ? 'Enter center-to-center\nspacing'
+              : 'Enter clear space\nbetween pipes';
         case WorkflowStep.done:
-          return "Enter total box width (tap ✓)";
+          return "Enter total box width\n(tap ✓)";
       }
     }
     return "Top row = left edge ➜ pipe centers.\nTap Space for center-to-center.";
@@ -2586,7 +2581,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                 ),
                               ),
                             ),
-                            if (_spacingConfirmed && _space.isNotEmpty) ...[
+                            if (isSuccess && _spacingConfirmed && _space.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -2616,7 +2611,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                   child: Container(
                     key: const ValueKey('box-layout-legend'),
                     width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    padding: EdgeInsets.fromLTRB(10, isSuccess ? 8 : 6, 10, isSuccess ? 8 : 6),
                     decoration: BoxDecoration(
                       color: isSuccess
                           ? const Color(0xFF3AAE75)
@@ -2686,8 +2681,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
+                              Builder(builder: (_) {
+                                final prompt = Text(
                                 top,
+                                key: const ValueKey('box-entry-prompt'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -2695,13 +2692,18 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                   fontWeight: FontWeight.w700,
                                   height: 1.1,
                                 ),
-                              ),
+                                );
+                                return !_showErrorBanner &&
+                                    (_step == WorkflowStep.spacing || _step == WorkflowStep.boxWidth || _step == WorkflowStep.done)
+                                    ? FittedBox(fit: BoxFit.scaleDown, child: prompt)
+                                    : prompt;
+                              }),
                               if (bottom.isNotEmpty) ...[
                                 const SizedBox(height: 3),
                                 Container(
                                   key: const ValueKey('box-active-input'),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 5),
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: isEditing ? 5 : 0),
                                   decoration: isEditing
                                       ? BoxDecoration(
                                           color: const Color(0xFF173C2E),
@@ -2712,8 +2714,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                               BorderRadius.circular(4),
                                         )
                                       : null,
-                                  child: Text(
+                                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(
                                     bottom,
+                                    maxLines: 1,
+                                    softWrap: false,
                                     key: const ValueKey(
                                         'box-active-input-value'),
                                     textAlign: TextAlign.center,
@@ -2725,7 +2729,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                       fontWeight: FontWeight.w700,
                                       height: 1.1,
                                     ),
-                                  ),
+                                  )),
                                 ),
                               ]
                             ],
@@ -3694,7 +3698,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                     ? error.message.toString()
                     : error is StateError
                         ? error.message.toString()
-                        : 'Could not open or share the file. Please try again.'),
+                        : 'Could not save, open or share the file. Please try again.'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(c),
@@ -3807,8 +3811,57 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         await _shareLayoutFile(context);
       case PwFileAction.open:
         await _openLayoutFile();
-      default:
-        break;
+      case PwFileAction.save:
+        await _saveLayoutFile();
+      case PwFileAction.recall:
+        await _openSavedLayoutFile();
+    }
+  }
+
+  Future<void> _saveLayoutFile() async {
+    if (_fileBusy) return;
+    _fileBusy = true;
+    try {
+      await BoxLayoutStore.save(BoxLayoutFile.create(_captureLayout().toJson()));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Saved in Pipe & Wire. Reopen with PW → Open saved file.')));
+    } catch (error) {
+      await _layoutFileError(error);
+    } finally {
+      _fileBusy = false;
+    }
+  }
+
+  Future<void> _openSavedLayoutFile() async {
+    if (_fileBusy) return;
+    _fileBusy = true;
+    BoxLayoutFile? selected;
+    try {
+      final files = await BoxLayoutStore.load();
+      if (!mounted) return;
+      selected = await showDialog<BoxLayoutFile>(
+          context: context,
+          builder: (dialog) => SimpleDialog(
+                title: const Text('Saved Box Layouts'),
+                children: [
+                  if (files.isEmpty)
+                    const Padding(padding: EdgeInsets.all(20), child: Text('No saved layouts yet.')),
+                  for (final file in files)
+                    SimpleDialogOption(
+                      onPressed: () => Navigator.pop(dialog, file),
+                      child: Text('Box Layout · ${MaterialLocalizations.of(dialog).formatShortDate(file.created.toLocal())} '
+                          '${TimeOfDay.fromDateTime(file.created.toLocal()).format(dialog)}'),
+                    ),
+                ],
+              ));
+    } catch (error) {
+      await _layoutFileError(error);
+    } finally {
+      _fileBusy = false;
+    }
+    if (mounted && selected != null) {
+      await _openLayoutFile(contentsOverride: selected.encode());
     }
   }
 

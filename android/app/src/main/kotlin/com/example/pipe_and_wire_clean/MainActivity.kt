@@ -199,15 +199,7 @@ class MainActivity : FlutterActivity() {
                         val folder = File(cacheDir, "pipewire_share/${UUID.randomUUID()}").apply { mkdirs() }
                         val file = File(folder, filename).apply { writeBytes(bytes) }
                         val uri = FileProvider.getUriForFile(this, "$packageName.pipewire.files", file)
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = PwDocument.MIME_TYPE
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_SUBJECT, "Pipe & Wire update")
-                            putExtra(Intent.EXTRA_TITLE, filename)
-                            clipData = ClipData.newRawUri(filename, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        startActivity(Intent.createChooser(send, "Share Pipe & Wire file"))
+                        startActivity(PwShareIntent.chooser(this, uri, filename))
                         result.success(null)
                     } catch (_: Exception) { result.error("file", "Could not share this Pipe & Wire file.", null) }
                     return@setMethodCallHandler

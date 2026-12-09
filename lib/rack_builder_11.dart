@@ -234,6 +234,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     if (value) _resultBeforeRackChange = null;
   }
   void _beginNewBendResult() {
+    _maximizedKickStub = null;
     _resultCommitId = Object();
     _lastResultCommitted = false;
     _boxPanelEntryHeight = null;
@@ -295,6 +296,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   bool _showTravelField = false;
   bool _kickBendingMethodConfirmed = false;
   bool _finishingMaxKickStub = false;
+  double? _maximizedKickStub;
+  bool get _kickMaxStubActive => _maximizedKickStub != null &&
+      (kickStubCtl.inches - _maximizedKickStub!).abs() < 1e-8;
   bool _showOffsetBendingMethod = false;
   bool _showOffsetGeometryResults = false;
   bool _spacingInteracted = false;
@@ -332,6 +336,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     if (rack.offsetDirectionSign == -1) {
       return 'assets/images/rack_builder/parallel_offset_left.png';
     } else if (rack.offsetDirectionSign == 1) {
+      return 'assets/images/rack_builder/parallel_offset_right.png';
+    }
+    // Older rolling results can carry an Up/Down direction. They still need
+    // a valid illustrative photo; never pass an empty asset to Image.asset.
+    if (rack.isRollingMode) {
       return 'assets/images/rack_builder/parallel_offset_right.png';
     }
     return ''; // Placeholder for Up/Down
@@ -400,6 +409,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   final TextEditingController offsetHeightCtl = TextEditingController();
   final TextEditingController offsetOverallCtl = TextEditingController();
   final TextEditingController offsetAngleCtl = TextEditingController();
+  final _offsetContinueKey = GlobalKey();
   final TextEditingController kickHeightCtl = TextEditingController();
   final TextEditingController kickAngleCtl = TextEditingController();
   final TextEditingController kickMatchBendCtl = TextEditingController();
@@ -2285,13 +2295,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       : 'Editing: $_customBenderName')
                                   : (bender == null
                                       ? 'Select Bender Brand'
-                                      : (bender.model == null ||
-                                              bender.model!.isEmpty ||
-                                              bender.brand == bender.model ||
-                                              bender.brand.endsWith(
-                                                  ' ${bender.model}')
-                                          ? bender.brand
-                                          : '${bender.brand} ${bender.model}')),
+                                      : bender.displayLabel),
                               style: const TextStyle(
                                 color: kLight,
                                 fontSize: 18,
@@ -2682,6 +2686,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       legCtl.setInches((saved.inputs['Leg'] ?? 0) -
         (_isParallel90sMode ? saved.panelStraightCuts.fold(0.0, (sum, n) => sum + n) : 0));
       kickStubCtl.setInches(saved.inputs['Kick stub'] ?? 0);
+      _maximizedKickStub = saved.settings['kickMaxStub'] == 'true'
+          ? kickStubCtl.inches : null;
       kickLegCtl.text = RackState.inchFmt(saved.inputs['Kick leg'] ?? 0);
       kickHeightCtl.text = RackState.inchFmt(saved.inputs['Kick height'] ?? 0);
       kickAngleCtl.text = '${saved.inputs['Kick angle'] ?? 30}°';
@@ -4318,7 +4324,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                  (_selectedKickStyle == 'Parallel' &&
                       _kickVisualVariant == 'downLeft'));
             final flipRight = (_isKick90sMode && !kickInsideOnLeft) ||
-                (_isOffsetMode && rack.offsetDirectionSign == 1) ||
+                // Offsets are viewed from the approaching end, looking forward.
+                // For Left, P1 is on the right and matches the top photo pipe.
+                (_isOffsetMode && (rack.isRollingMode || rack.offsetDirectionSign == -1)) ||
                 (_isParallel90sMode && _parallel90Direction == 'right');
             final x = [
               for (final center in centers)
@@ -4412,7 +4420,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: Text('Strut ${RackState.inchFmt(strutLength)}',
+                        child: Text('Strut ${RackState.inchFmt(strutLength)}'
+                            '${_isOffsetMode ? ' · Looking forward' : ''}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white70, fontSize: 11),
                         ),
@@ -4995,7 +5004,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _showOffsetGeometryResults = false;
       _showRackResults = false;
       _viewingLatestResult = false;
-      _activeController = rolling ? rollingVerticalCtl : offsetHeightCtl;
+      _activeController = rolling ? rollingDistanceCtl : offsetDistanceCtl;
       _isKeypadVisible = false;
       _clearOnNextInput = true;
     });
@@ -5037,6 +5046,47 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       overallLengthValue: RackState.parseInches(rollingOverallCtl.text),
       bendAngleValue: RackState.parseInches(rollingAngleCtl.text),
     );
+  }
+
+  List<TextEditingController> get _pendingOffsetMeasurements {
+    final rolling = rack.isRollingMode;
+    final distance = rolling ? rollingDistanceCtl : offsetDistanceCtl;
+    final height = rolling ? rollingVerticalCtl : offsetHeightCtl;
+    final angle = rolling ? rollingAngleCtl : offsetAngleCtl;
+    final overall = rolling ? rollingOverallCtl : offsetOverallCtl;
+    bool valid(TextEditingController field, {bool positive = false}) {
+      if (field.text.trim().isEmpty) return false;
+      final value = RackState.parseInches(field.text);
+      return value.isFinite && (positive ? value > 0 : value >= 0);
+    }
+    return [
+      if (!valid(distance)) distance,
+      if (!valid(height, positive: !rolling)) height,
+      if (rolling && !valid(rollingHorizontalCtl)) rollingHorizontalCtl,
+      if (rolling && valid(height) && valid(rollingHorizontalCtl) &&
+          RackState.parseInches(height.text) == 0 &&
+          RackState.parseInches(rollingHorizontalCtl.text) == 0) height,
+      if (!valid(angle, positive: true) || RackState.parseInches(angle.text) >= 90) angle,
+      if (!rack.isFullStick && !valid(overall, positive: true)) overall,
+    ];
+  }
+
+  void _revealOffsetContinue() {
+    _hideKeypad();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final button = _offsetContinueKey.currentContext;
+      if (button != null && button.mounted) {
+        Scrollable.ensureVisible(button,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      }
+    });
+  }
+
+  void _setOffsetFullStick(bool value) {
+    if (_isKeypadVisible) _saveStateFromActiveController();
+    rack.setFullStick(value);
+    if (_pendingOffsetMeasurements.isEmpty) _revealOffsetContinue();
   }
 
   void _onRunSpacingSubmitted(String value) {
@@ -5149,6 +5199,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       legCtl.setInches(parsed);
       rack.setLegLength(parsed);
     } else if (controller == kickStubCtl) {
+      _maximizedKickStub = null;
       kickStubCtl.setInches(parsed);
       _applyKickRackInputsToState();
     } else if (controller == kickLegCtl) {
@@ -5460,42 +5511,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         return;
       }
 
-      // Sequential advance for Offset
-      if (controller == offsetHeightCtl) {
-        _showKeypad(offsetAngleCtl);
-        return;
-      }
-      if (controller == offsetAngleCtl) {
-        _showKeypad(offsetDistanceCtl);
-        return;
-      }
-      if (controller == offsetDistanceCtl) {
-        if (rack.isFullStick) {
-          _hideKeypad();
+      if ([offsetDistanceCtl, offsetHeightCtl, offsetAngleCtl, offsetOverallCtl,
+          rollingDistanceCtl, rollingVerticalCtl, rollingHorizontalCtl,
+          rollingAngleCtl, rollingOverallCtl].contains(controller)) {
+        final missing = _pendingOffsetMeasurements;
+        if (missing.isEmpty) {
+          _revealOffsetContinue();
         } else {
-          _showKeypad(offsetOverallCtl);
-        }
-        return;
-      }
-
-      // Sequential advance for Rolling Offset
-      if (controller == rollingVerticalCtl) {
-        _showKeypad(rollingHorizontalCtl);
-        return;
-      }
-      if (controller == rollingHorizontalCtl) {
-        _showKeypad(rollingAngleCtl);
-        return;
-      }
-      if (controller == rollingAngleCtl) {
-        _showKeypad(rollingDistanceCtl);
-        return;
-      }
-      if (controller == rollingDistanceCtl) {
-        if (rack.isFullStick) {
-          _hideKeypad();
-        } else {
-          _showKeypad(rollingOverallCtl);
+          _showKeypad(missing.first);
         }
         return;
       }
@@ -5682,17 +5705,22 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         style: TextStyle(color: Colors.white70, fontSize: 13));
     }
     final snapshot = jsonEncode(rack.captureResult({}).toJson());
-    final options = rack.previewKickAngles();
+    final maximizeStub = _kickMaxStubActive;
+    final minimumStub = _selectedRackBender?.deduct ?? rack.benderTakeup;
+    final options = rack.previewKickAngles(maximizeStub: maximizeStub,
+        fallbackMinimum: minimumStub);
     return KickAnglePreview(
-      key: ValueKey('rack-kick-angles:$snapshot:${rack.distanceFromBox}'),
+      key: ValueKey('rack-kick-angles:$snapshot:${rack.distanceFromBox}:$maximizeStub'),
       options: options, currentAngle: rack.kickAngle,
       formatLength: RackState.inchFmt,
-      scopeLabel: 'Highlighted angles pass the checks for every pipe in this rack.',
+      scopeLabel: 'Highlighted angles pass the checks for every pipe in this rack.'
+          '${maximizeStub ? ' MAX STUB stays active when you change angles.' : ''}',
       previewText: (option) {
         final candidate = option as RackKickAngleOption;
         final index = rack.selectedPipeIndex;
         final pipe = candidate.pipes[index];
-        return 'Smallest end-of-90 to start-of-kick gap: ${RackState.inchFmt(candidate.curveGap)}\n'
+        return '${maximizeStub ? 'MAX STUB: ${RackState.inchFmt(candidate.stubLength)} · longest cut 120\"\n' : ''}'
+          'Smallest end-of-90 to start-of-kick gap: ${RackState.inchFmt(candidate.curveGap)}\n'
           'Shortest leg length after kick: ${RackState.inchFmt(candidate.straightAfterKick)}\n'
           'P${index + 1} preview · all ${candidate.pipes.length} pipes will update\n'
           'A · Stub ${RackState.inchFmt(pipe.markA)}\n'
@@ -5702,9 +5730,18 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       onApply: (option) {
         // Recheck at Apply, in case any rack input changed since previewing.
         if (jsonEncode(rack.captureResult({}).toJson()) != snapshot) return;
-        if (!rack.previewKickAngles().any((o) => o.angle == option.angle && o.enabled)) return;
+        if (_kickMaxStubActive != maximizeStub) return;
+        final candidates = rack.previewKickAngles(maximizeStub: maximizeStub,
+            fallbackMinimum: minimumStub)
+            .where((o) => o.angle == option.angle && o.enabled);
+        if (candidates.isEmpty) return;
+        final candidate = candidates.first;
         setState(() {
           kickAngleCtl.text = '${option.angle}°';
+          if (maximizeStub) {
+            kickStubCtl.setInches(candidate.stubLength);
+            _maximizedKickStub = candidate.stubLength;
+          }
           _applyKickRackInputsToState();
           _lastResultCommitted = false;
         });
@@ -5780,6 +5817,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     // Keep exact precision for calculations; only the field display is rounded.
     setState(() {
       kickStubCtl.setInches(fittingStub);
+      _maximizedKickStub = fittingStub;
       _applyKickRackInputsToState();
     });
   }
@@ -6634,6 +6672,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
     if (_isOffsetMode) {
       return Row(
+        key: const ValueKey('rack-offset-directions'),
         children: [
           // LEFT
           Expanded(
@@ -7585,6 +7624,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                             ],
                           ]),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Text(
+                          'Cut footage: ${RackState.feetInchFmt(summary.cutFootage * 12)} · Stock estimate reuses matching offcuts',
+                          key: const ValueKey('rack-hub-cut-footage'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ),
                       Container(height: 1.5, color: const Color(0xFFC0C0C0)),
 
                       if (warning)
@@ -8769,6 +8817,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     const spacing = 2.0;
 
     // --- STICKY FOOTER LOGIC ---
+    final pinOffsetResultActions = _isOffsetMode && _showRackResults &&
+        !_showRackSetupStart;
     Widget? stickyFooter;
     if (_isProjectHubVisible) {
       stickyFooter = null;
@@ -9098,11 +9148,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         ]),
                       ),
                     Expanded(
-                      child: SingleChildScrollView(
-                        controller: _scrollCtl,
-                        padding:
-                            EdgeInsets.fromLTRB(2, spacing, 2, bottomSafe + 10),
-                        child: Column(
+                      child: _buildRackScrollArea(
+                        fillOffsetPicture: pinOffsetResultActions && !_isStraightOffset,
+                        bottomPadding: pinOffsetResultActions ? 0 : bottomSafe + 10,
+                        content: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (_showRackSetupStart && !_isOffsetMode) ...[
@@ -9136,8 +9185,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               _showKeypad(rollingAngleCtl),
                                           activeController: _activeController,
                                           isFullStick: rack.isFullStick,
-                                          onFullStickToggle: (val) =>
-                                              rack.setFullStick(val),
+                                          onFullStickToggle: _setOffsetFullStick,
                                           isExpanded:
                                               _offsetMeasurementsExpanded,
                                           onHeaderTap: () => setState(() =>
@@ -9190,8 +9238,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               _showKeypad(offsetOverallCtl),
                                           activeController: _activeController,
                                           isFullStick: rack.isFullStick,
-                                          onFullStickToggle: (val) =>
-                                              rack.setFullStick(val),
+                                          onFullStickToggle: _setOffsetFullStick,
                                           isExpanded:
                                               _offsetMeasurementsExpanded,
                                           onHeaderTap: () => setState(() =>
@@ -9232,12 +9279,24 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       _buildBottomButtons(),
                                       const SizedBox(height: 8),
                                       _BeveledButton(
+                                        key: _offsetContinueKey,
                                         active: true,
                                         onTap: () {
                           if (rack.isRollingMode) {
                                             _onRollingInputSubmitted();
                                           } else {
                                             _onOffsetInputSubmitted();
+                                          }
+                                          if (_pendingOffsetMeasurements.isNotEmpty) {
+                                            _showKeypad(_pendingOffsetMeasurements.first);
+                                            return;
+                                          }
+                                          if (rack.isRollingMode && rack.offsetDirectionSign != -1 &&
+                                              rack.offsetDirectionSign != 1) {
+                                            _revealOffsetContinue();
+                                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                              content: Text('Choose Left or Right for the rolling offset, then continue.')));
+                                            return;
                                           }
                                           if (!rack.isArrowMethod &&
                                               rack.bendingMethod != bending_data.BendingMethod.centerline &&
@@ -9637,17 +9696,24 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                               ),
                               if (boxStart?.isBoxTransition == true)
                                 _buildBoxStartPreview(boxStart!, showHubButton: true),
-                              const SizedBox(height: 6),
-                              _buildResultPicture(context),
-                              _buildBendResultActions(),
+                              SizedBox(height: _isOffsetMode ? 8 : 6),
+                              if (!(pinOffsetResultActions && !_isStraightOffset))
+                                _buildResultPicture(context),
+                              if (!pinOffsetResultActions) _buildBendResultActions(),
                             ],
                           ],
                         ),
                       ),
                     ),
+                    if (pinOffsetResultActions)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(2, 0, 2,
+                            stickyFooter != null ? 2 : bottomSafe + 8),
+                        child: _buildBendResultActions(),
+                      ),
                     if (stickyFooter != null)
                       Padding(
-                        padding: (boxStart?.isBoxTransition == true) ||
+                        padding: _isOffsetMode || (boxStart?.isBoxTransition == true) ||
                             (_isVertical90 && rack.parallel90OnWall && _parallel90ShowResults)
                             ? const EdgeInsets.fromLTRB(spacing, 2, spacing, 6)
                             : const EdgeInsets.fromLTRB(10, 2, 10, 6),
@@ -9758,7 +9824,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Custom length  ${straightRunLengthCtl.text}',
+                                      'Custom length  ${_addInchIfMissing(straightRunLengthCtl.text)}',
                                       style: const TextStyle(
                                           color: kLight,
                                           fontWeight: FontWeight.w700),
@@ -9928,7 +9994,82 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
-  Widget _buildResultPicture(BuildContext context) {
+  Widget _buildRackScrollArea({required Widget content,
+      required bool fillOffsetPicture, required double bottomPadding}) {
+    if (!fillOffsetPicture) {
+      return SingleChildScrollView(controller: _scrollCtl,
+          padding: EdgeInsets.fromLTRB(2, 2, 2, bottomPadding), child: content);
+    }
+    return CustomScrollView(controller: _scrollCtl, slivers: [
+      SliverToBoxAdapter(child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 2, 2, 0), child: content)),
+      SliverLayoutBuilder(builder: (context, constraints) {
+        final width = constraints.crossAxisExtent - 4;
+        final minimum = width / (2535 / 1065) + 150;
+        final height = math.max(minimum,
+            constraints.viewportMainAxisExtent - constraints.precedingScrollExtent);
+        return SliverToBoxAdapter(child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: _buildResultPicture(context, cardHeight: height)));
+      }),
+    ]);
+  }
+
+  Widget _buildOffsetResultPicture(BuildContext context, int selectedPhotoPipe,
+      {required double height}) {
+    final pipe = rack.current;
+    final values = [('C', pipe.ol), ('A', pipe.markA), ('B', pipe.markB)];
+    final isLeft = rack.offsetDirectionSign == -1;
+    return SizedBox(height: height, child: Container(
+      key: const ValueKey('rack-result-picture'),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      decoration: BoxDecoration(border: Border.all(color: const Color(0xFFC0C0C0), width: 1.5),
+          borderRadius: BorderRadius.circular(12)),
+      child: Column(children: [
+        Expanded(child: LayoutBuilder(builder: (context, bounds) {
+          final width = math.min(bounds.maxWidth - 14, bounds.maxHeight * (2535 / 1065));
+          final photoHeight = width / (2535 / 1065);
+          return Center(child: SizedBox(width: width + 14, height: photoHeight,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned(left: 14, right: 0, top: 0, bottom: 0,
+                child: Image.asset(_offsetAssetPath,
+                  key: const ValueKey('rack-offset-photo'), fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high)),
+              for (var slot = 0; slot < 3; slot++)
+                Positioned(left: 0,
+                  top: photoHeight * ((isLeft ? .48 : .14) + slot * .19) - 5,
+                  child: Container(key: ValueKey('rack-result-photo-dot-$slot'),
+                    width: 10, height: 10,
+                    decoration: BoxDecoration(shape: BoxShape.circle,
+                      color: selectedPhotoPipe == slot ? kRed : Colors.white38))),
+            ])));
+        })),
+        const SizedBox(height: 8),
+        Row(children: [for (final (label, value) in values)
+          Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              decoration: BoxDecoration(border: Border.all(color: Colors.white38),
+                  borderRadius: BorderRadius.circular(8)),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min,
+                children: [Text('$label: ', style: const TextStyle(color: kLight,
+                    fontSize: 18, fontWeight: FontWeight.w800)),
+                  Text(RackState.inchFmt(value), style: const TextStyle(color: kLight,
+                    fontSize: 18, fontWeight: FontWeight.w800))]))),
+            const Icon(Icons.arrow_downward, color: kLight, size: 24),
+          ])),
+        ]),
+        SizedBox(height: 28, child: Image.asset('assets/conduits/emt/pipe_5_ol.png',
+            key: const ValueKey('rack-offset-measuring-pipe'), width: double.infinity,
+            fit: BoxFit.fill, filterQuality: FilterQuality.high)),
+        const SizedBox(height: 4),
+        _InfoBar(expanded: _showInfo, onMore: () => setState(() => _showInfo = !_showInfo),
+            measureFromTail: pipe.measureFromTail),
+      ]),
+    ));
+  }
+
+  Widget _buildResultPicture(BuildContext context, {double? cardHeight}) {
     if (_isStraightOffset) {
       return const SizedBox.shrink();
     }
@@ -9944,6 +10085,20 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final cut = RackState.inchFmt(panelCut?.markC ?? conduit.ol);
     final selectedPipe = rack.selectedPipeIndex;
     var selectedPhotoPipe = selectedPipe % 3;
+    // Keep a full final group where possible: on five pipes the last photo
+    // shows P3–P5, rather than P4–P6 with a nonexistent outside pipe.
+    final offsetPhotoStart = math.min((selectedPipe ~/ 3) * 3,
+        math.max(0, rack.allConduits.length - 3));
+    final offsetPhotoCount = math.min(3, rack.allConduits.length);
+    if (_isOffsetMode) {
+      final indexInPhoto = selectedPipe - offsetPhotoStart;
+      selectedPhotoPipe = offsetPhotoCount == 1 ? 1
+          : offsetPhotoCount == 2 ? indexInPhoto * 2 : indexInPhoto;
+      // The top photo pipe is P1. Rolling keeps it at the right of the strut;
+      // its marks are longest for Left and shortest for Right.
+      return _buildOffsetResultPicture(context, selectedPhotoPipe,
+          height: cardHeight ?? (mq.size.width - 4) / (2535 / 1065) + 150);
+    }
     if (_isKick90sMode && _selectedKickStyle == 'Same Angle 2' && selectedPipe > 0) {
       // The photo represents the inside, the middle of the rack, and the outside.
       selectedPhotoPipe = selectedPipe == rack.allConduits.length - 1 ? 2 : 1;
@@ -10375,6 +10530,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       'wall90FeedDirection': turn,
     if (panelEntryHeight != null) 'panelEntryAboveFloor': '$panelEntryHeight',
     'style': _selectedKickStyle,
+    if (_isKick90sMode && _kickMaxStubActive) 'kickMaxStub': 'true',
     'kickDirection': _isKick90sMode && _usesTopViewKick
         ? _kickPlanDirection : _kickDirection,
     'kickVertical': _kickVerticalDirection,
@@ -12694,7 +12850,9 @@ class _RackInfoBar extends StatelessWidget {
             isVertical90
                 ? 'Tap a pipe in the rack strip to see its marks.'
                 : isOffsetMode
-                    ? _pipeGroupTip
+                    ? 'Tap a pipe in the rack strip to see its marks. The picture '
+                      'shows up to three neighboring pipes; the last group overlaps '
+                      'the previous group when needed to include the last pipe.'
                     : 'Start with Pipe 1 on the inside of the 90 and work '
                         'outward in rack order. $_pipeGroupTip',
             textAlign: TextAlign.center,
@@ -12983,8 +13141,8 @@ class _InfoBar extends StatelessWidget {
 }
 
 const _expandRackViewTip =
-    'Tap Expand to open the rack view, where you can hold and drag a strut dot '
-    'to move it. Open Strut → Add strut, then tap the run to add a strut.';
+    'Tap Expand to open the rack view, where you can hold and drag a strut '
+    'to move it.';
 
 class _ExpandRackButton extends StatelessWidget {
   const _ExpandRackButton({required this.onPressed});

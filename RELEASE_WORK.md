@@ -1,8 +1,301 @@
 # Pipe & Wire — Release Work
 
-Updated December 5, 2026.
+Updated December 7, 2026.
+
+## Motorola Messages direct opening parked
+
+The Motorola had the test build registered for text attachments from Google
+Messages' proxy. Jeremy retried and still got Save attachment to Downloads.
+The activity log captured no attachment launch after that install. The brief
+apparent website detour was unverified. The test handler was removed from
+source. Direct opening remains unresolved.
+
+## December 7 restoration comparison
+
+Jeremy wants the previous working PW flow restored, rather than accepting a
+Downloads workaround. Compared source to 8aa81ba: Android receive lifecycle,
+receivePwFile, file intent filters and launch mode match. The partial rollback
+did not establish restoration of the working cross-device flow. No older APK
+is retained in the checked build/backup locations. Both debug APK paths contain
+the current build. The Mac sharing changes remain absent from all remote branches
+(master still 8aa81ba) and no Mac chat is accessible here. Mac source sync is
+separate from investigating older attachments on Motorola. Jeremy previously
+opened PW files with a single tap even when the preview said Unsupported file.
+The observed text/plain chooser explains the missing PW option in that case.
+The exact previously working message is the best comparison if available.
+All current work remains backed up.
+
+## December 7 stop request and crew-feature rollback — current state
+
+Jeremy confirmed download-only behavior remained after the launch rollback.
+An old Box Layout attachment instead opens a chooser without PW. Read-only
+inspection caught its actual VIEW intent: Google Messages ProxyProvider URI
+ending in .txt, MIME text/plain. No matching new filter/reader was implemented.
+Jeremy explicitly said to revert and do nothing new. Stop further investigation.
+
+Removed the new Message Crew/profile-phone code and its active test. Copies
+remain in `.dart_tool/rollback_dec7/crew_message_feature.saved.dart` and
+`crew_message_test.saved.dart`; earlier tracked-work/manifest backups remain.
+Android uses original singleTop/empty affinity. Retained the preceding filename
+and report-instruction fixes and accepted calculator/material work. Existing
+10 import tests pass (`.dart_tool/crew_feature_rollback_dec7.log`). File-opening
+behavior is unresolved and must not be called fixed or automatically reopened.
+No phone app install, uninstall, data reset or automatic text sending was done.
+The feature/candidate entries below describe history, not the active build.
+
+## December 7 targeted Android launch rollback
+
+Jeremy confirmed Save attachment to Downloads saves a file without opening PW
+and authorized reverting if needed to preserve the earlier flow. Before changing
+source, saved the singleTask manifest, current crew files/test and full tracked
+binary diff under `.dart_tool/rollback_dec7/`. All other source work is retained.
+Restored only MainActivity's previous singleTop/empty taskAffinity. Debug build
+passed in 5s (`.dart_tool/messages_launch_rollback_dec7.log`); APK manifest was
+verified launchMode=1 and empty affinity. No phone install/uninstall was done.
+
+The saved 583-byte `job-update-c3422624.pw` has public MIME
+application/octet-stream. A PC copy passes the existing CrewPacket decoder as
+job_update with zero board tasks; it was not applied/imported to any board.
+Android package resolution still lists PW for this binary content type. This
+does not establish why Google Messages chooses download-only or prove rollback
+fixes it. Recheck after Jeremy's manual rebuild; do not broaden file handlers or
+reapply singleTask without evidence. The earlier candidate notes below are history.
+
+## December 7 plain crew messages and profile phone
+
+Foreman Message Crew now prepares plain text with job/sender context via the
+existing shareText channel on both platforms. Users choose Messages/the group
+and send themselves; there are no prefilled recipients or automatic messages.
+No new native channel/dependency was needed; Mac native file-share fixes were
+not touched. Optional My Profile phone is saved with the selected roster member,
+and switching profiles loads the correct number. 13 focused tests pass in
+`.dart_tool/crew_group_dec7.log`. No real messages were sent by tools.
+Android debug build passed in 30s (`.dart_tool/crew_group_build_dec7.log`).
+Ready for a manual Android Studio rebuild/install; no device install performed.
+
+Separately, the connected Motorola's UI was inspected read-only: the current
+Save attachment to Downloads prompt belongs to Google Messages, with no PW
+activity opened. Installed PW/custom-binary intent filters remain present.
+No new report is in public Downloads yet. Jeremy was asked to save once and
+report the result for metadata inspection. The opening regression is unresolved;
+do not change working file types or blame the launch-mode candidate without
+evidence. Mac-local source still must be obtained before cross-machine merging.
+
+## December 7 Android Messages return candidate and clean filenames
+
+Jeremy confirmed Motorola/Android for the symptom of Messages reopening Pipe &
+Wire. MainActivity used singleTop and empty taskAffinity, allowing external file
+opens in a caller task. Candidate now uses singleTask/default package affinity.
+Reference: https://developer.android.com/guide/components/activities/tasks-and-back-stack
+The live read-only snapshot showed only Messages, not the stuck state; runtime
+confirmation is pending a manual rebuild and open-file/return-to-Messages check.
+No phone installation or cleanup/instrumentation run was performed.
+
+`job-update.pw` and `crew-report.pw` replace visible ID suffixes on new exports;
+internal packet IDs and unique native cache folders remain. 10 focused Flutter
+checks pass (`.dart_tool/crew_filenames_dec7.log`); 5 local native tests and debug
+build pass (`.dart_tool/messages_task_dec7.log`, 20s). Packaged APK manifest
+verified singleTask (launchMode=2), no empty affinity. Google's Unsupported file
+preview is separate and has not been verified changed. Old attachments keep names.
+
+Remote master was checked read-only and remains at 8aa81ba; no Mac fixes were
+available there, and no merge/reset/push was performed. Obtain the Mac diff/commit
+before combining changes; do not overwrite its working incoming/outgoing fixes.
+
+## December 7 Job Board import audit
+
+Separate Job Board report check: Jeremy received/saved a Crew Report on iPhone.
+Do not infer task/roster import from the board visible afterward. Local code and
+10 focused tests confirm report Save versus explicit Apply, unchanged report
+inventory, and full Job Update replacement/roster behavior. Wording-only native-
+independent clarification is in `lib/crew_sharing_screen.dart`; include it in a
+future sync without overwriting Mac native work. Logs:
+`.dart_tool/crew_import_review_dec7.log` (focused) and
+`.dart_tool/crew_import_broader_dec7.log` (two task/note UI finder failures).
+
+## December 7 PW Messages acceptance
+
+Jeremy confirmed the full Android export → Messages → iPhone attachment tap →
+share arrow → Pipe & Wire → correct editable layout flow. This closes the
+receiving-iPhone Messages failure; the preview/share interaction is accepted.
+Preserve and obtain the Mac-local native diff/commit before cross-machine merges.
+Phone acceptance does not mean those changes have already reached Windows/Git.
+
+## December 7 stock estimate correction
+
+December 7 material follow-up: compatible offcut reuse is now included in the
+10-foot stock estimate across the whole rack/branches. It uses best-fit decreasing
+packing, not a claim of optimal purchasing. Separate actual Cut footage avoids
+confusing installed cuts with purchased stock; connection counts are preserved.
+New straight-stage size/type snapshots are optional project fields; legacy files
+remain readable and use path-identity inference where available. 83 focused tests
+passed (`.dart_tool/stock_reuse_dec7.log`), and the final UI assertions passed
+(`.dart_tool/stock_reuse_ui_dec7.log`). No phone install or instrumentation run.
+Android `:app:assembleDebug` also passed in 35s
+(`.dart_tool/stock_reuse_build_dec7.log`). Ready for the manual Android Studio
+rebuild/install and physical stock-total check.
+
+## December 7 rolling-offset correction
+
+New standard/rolling forms highlight Distance to Obstruction first. Rolling
+uses a fixed rightmost P1 for both directions; Left now subtracts progression
+toward subsequent leftward pipes and Right adds it. This supersedes the older
+December 6 top/shortest-in-both-directions claim for rolling offsets. Standard
+formulas and artwork are unchanged. 205 focused Flutter checks pass; log:
+`.dart_tool/rolling_left_dec7.log`. No device installation or cleanup test run.
+Android `:app:assembleDebug` passed (1m 13s), recorded in
+`.dart_tool/rolling_left_build_dec7.log`; APK is ready for the normal manual
+Android Studio rebuild/install workflow.
+
+## December 6 device-test cleanup incident and recovery
+
+The agent ran connectedDebugAndroidTest on Jeremy's working Motorola without
+first checking AGP cleanup behavior. The two native transport tests passed,
+but cleanup uninstalled the target application and removed its private app data.
+This was an agent error, disclosed immediately; do not describe the session as
+an uneventful update or claim that saved data was preserved.
+
+The app was reinstalled. Package-scoped Android backup restore finished with
+status 0 but did not recover private files/preferences. The surviving public
+`/sdcard/Download/box-layout.pw` was copied to
+`.dart_tool/recovery_dec6/box-layout.pw`; it contains a six-conduit Box layout.
+Jeremy subsequently declined recovery, confirmed that only the PC source/local
+changes matter to him, and chose to rebuild from Android Studio. Recovery is
+closed at his request. Source code on Windows/Mac was unaffected. No message
+was sent by tools.
+
+Prevention: android/gradle.properties now sets
+`android.injected.androidTest.leaveApksInstalledAfterRun=true` (AGP's stable
+option). Do not run device-test tasks on working phone data without a verified
+separate backup; prefer a disposable emulator or a test-only device. Do not
+rerun the cleanup task on this phone to verify the setting.
+
+Sharing candidate details: ordinary PW exports retain the custom MIME type.
+The default SMS application's compatibility initial intent uses text/plain for
+the same named UTF-8 file via a query-qualified URI; provider and intent types
+agree. No file renaming/conversion, no extra text/body/subject, and read grants
+are carried through the chooser. Motorola instrumentation verified readable
+bytes, original filename, matching MIME/ClipData and default Messages component
+(2 tests, no skips). Five native unit tests, 20 Flutter file-flow tests and build
+also pass. Attachment acceptance and real Motorola → iPhone delivery/import
+remain unverified. Do not confuse passing intent/provider tests with delivery.
+
+Later physical-phone result supersedes the attachment part of that status:
+Jeremy reports Messages now appears immediately during export and accepts the
+named Box Layout PW file cleanly, with no unsupported-file message. Android
+share-target and attachment acceptance are confirmed. Receiving-iPhone delivery
+and editable-layout opening still require explicit confirmation.
+
+Latest result: Jeremy confirms Motorola → iPhone delivery, but the received PW
+does not open on iPhone. This closes delivery and identifies receiving app
+association/import as the next investigation. Need actual received extension,
+preview behavior, and in-app Open after saving to Files to separate type metadata
+from payload damage. Do not call the Android route end-to-end complete yet.
+
+Follow-up resolves the payload/Files part: Jeremy confirms received filename
+`box-layout.pw` and immediate direct Pipe & Wire opening after saving to Files.
+Do not describe the received file as corrupt or all iPhone opening as broken.
+Direct opening from the Messages attachment view remains unresolved. Next
+observe whether Messages' Share/More offers Pipe & Wire before choosing any
+native type-registration or share-extension change. Windows iOS native files
+are still unchanged; preserve the Mac's working outgoing share modifications.
 
 ## December 5 checkpoint and rebuild
+
+December 6 local follow-up: Rack offset final photo group corrected;
+offset/rolling keypad order follows visible fields and closes
+after the final measurement. 147 focused offset geometry/Rack workflow checks
+pass; iPhone-size layout captures reviewed. Awaiting device review and the next
+authorized commit/push. Mac changes still need reconciliation before syncing.
+Later viewpoint correction: the offset strip now looks forward along the run,
+so Left puts P1 on the right and matches the top photo pipe. Right is mirrored.
+Marks and graduation are unchanged; 120 focused selection/geometry checks pass.
+Later layout polish: removed the picture caption, moved guidance solely into
+tips, shortened Expand instructions, and pinned offset actions above tips with
+8-pixel gaps. 98 Rack workflow/layout checks pass; phone review remains.
+Latest correction: offset/rolling photos use contained aspect ratio and cards
+fill available height to the action row. Measuring-pipe region is 28px tall.
+Right-hand tape view maps the top photo pipe to reference P1/shortest A/B in
+both directions; marks themselves are unchanged. 180 focused checks pass and
+normal/tall captures reviewed. Awaiting phone review; not committed/pushed.
+Rolling follow-up supersedes prior selector assumptions: rolling P1 now stays
+on the right of the strut and top of the photo for both directions. Legacy
+Up/Down rolling results get a valid picture asset; new input must select Left
+or Right before continuing. Completed-form checks, edits and Full Stick changes
+dismiss the keypad/reveal Continue. 212 tests pass; accepted card sizing kept.
+
+Local follow-up: Rack kick MAX STUB now remains active when applying a suggested
+angle. Preview uses the new maximum stub and checks every resulting pipe; Apply
+uses that same stub and replaces the current bend. Manual stub input clears
+the MAX STUB choice. Saved results record the choice for editing. Awaiting
+phone review and the next authorized commit/push.
+
+### Later December 5 device confirmation — supersedes older opening failures
+
+**Evening update:** Jeremy reports iPhone Messages PW delivery to Motorola now
+succeeds after the Mac sharing work, and tapping the attachment opens Box Layout.
+Messages may initially call the attachment unsupported; application import works.
+Do not repeat iPhone-to-Android PW delivery as a currently failing path. Obtain
+the Mac sharing/build diff or commit before the next cross-machine sync. This
+Windows checkout has no Android native sharing modification after 8aa81ba;
+Motorola's outgoing PW-to-Messages MIME limitation remains a separate check/fix.
+
+Evening visual acceptance: Angle Finder frame, AC Lab, Code width, menu transition,
+Box equal result-card heights and expanded width recentering/preserved spacing.
+Specific remaining local refinements are Reference border insets, Ohm panel fit,
+Box entry sizing/prompt wrap and Kick caption gap; see Pending/Completed.
+
+**Latest isolation result:** Jeremy saved the received PDF on iPhone and shared
+that same PDF from Files back to Motorola; it arrived. A saved PW file shared
+from iPhone Files also arrived on Motorola and one tap launched Pipe & Wire into
+Box Layout. Direct app-originated iPhone sends had failed. Cross-platform document
+delivery is therefore possible on this route. Prioritize diagnosing the direct
+app attachment handoff before building Drive-link transport or assuming a carrier
+file ban. Android's outgoing PW MIME filter is still a separate limitation.
+
+Windows source comparison: PW uses UIActivityItemsConfiguration with a custom
+NSItemProvider; PDF preview uses printing 5.15.1. That plugin's iOS share routine
+passes `[fileURL, body as Any]` even when body is nil. This is a candidate to inspect,
+not a proven root cause. Compare durable, single named file-URL attachments with
+no nil/extra items and check completion/provider logs on Mac. Preserve the now-
+working cold-start import registration and the Mac's local build fix; obtain its
+diff/commit before syncing native changes from Windows. No share implementation
+was changed by this Windows diagnosis.
+
+- [x] Jeremy reports the Mac Codex session resolved the build and the current
+  iPhone app runs. The exact Mac fix/commit is not yet recorded here; native
+  RunnerTests results were not reported.
+- [x] Box Layout PW in iPhone Files opens Pipe & Wire and the new-layout import
+  directly, including with Pipe & Wire closed. Android Downloads direct file
+  tapping also opens Pipe & Wire. This closes those reported Box document-opening
+  paths; Rack and other document kinds remain independent checks.
+- [ ] iPhone Messages offered the PW attachment, but sending to the Motorola
+  failed. The actual RCS versus MMS route and ordinary text/photo delivery still
+  need checking; a share target appearing does not establish successful transport.
+  iPhone-to-iPhone PW delivery remains to be tested. Do not classify the failure
+  as a confirmed Apple PW ban or confirmed carrier fault from this report alone.
+  Follow-up control: a PDF exported by Pipe & Wire also failed to send on this
+  iPhone-to-Motorola route, while a photo arrived. This is not isolated to PW's
+  extension. Document transport/setup remains suspect, but RCS versus MMS is still
+  unconfirmed; a PDF from an unrelated app has not yet been compared. Photo success
+  alone does not establish document support or rule out our export handoff.
+  Motorola RCS was initially disconnected; Jeremy enabled it and now sees
+  Connected, but the document retry still failed. Automatic SMS/MMS resend was
+  enabled too. The iPhone conversation's actual RCS versus MMS route remains
+  unconfirmed. Do not repeat Android activation as though it is still disconnected.
+  Later control: Jeremy confirms the iPhone conversation says RCS and a Pipe &
+  Wire Box Layout PDF sent Motorola-to-iPhone arrived. Android PW still does not
+  offer Messages. iPhone-to-Motorola document delivery remains failing. Compare
+  sending the exact received PDF back from iPhone Files to isolate document bytes
+  from the app's export handoff. Jeremy also reported seeing three files/pages;
+  whether these are PDF pages, duplicate downloads or separate attachments is
+  not established and needs a screenshot/clarification.
+- [x] Read-only inspection of the connected Motorola's Google Messages confirms
+  ACTION_SEND supports PDF/text/images but not PW's custom MIME type or generic
+  application/octet-stream. No messages were sent by the inspection. This explains
+  Android's missing PW share target, not all possible incoming transport behavior.
+- [ ] Automatic Drive-link/text sharing is discussed, not implemented. Current
+  roster numbers remain references; normal file/email sharing is unchanged.
 
 Jeremy authorized committing/pushing the December 4–5 work for a full current
 iPhone rebuild and PW sharing verification. Use the December 5 section at the

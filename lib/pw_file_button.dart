@@ -54,7 +54,7 @@ class PwFileButton extends StatelessWidget {
                                   PwFileAction.share =>
                                     shareLabel ?? 'Share editable file (.pw)',
                                   PwFileAction.save =>
-                                    saveLabel ?? 'Save on this device',
+                                    saveLabel ?? 'Save in app',
                                   PwFileAction.recall => 'Open saved file',
                                   PwFileAction.open => 'Open .pw file'
                                 },

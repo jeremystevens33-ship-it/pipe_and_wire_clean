@@ -314,6 +314,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                         child: Text(action))
                   ])) ??
       false;
+
   Future<void> _send(bool update) async {
     if (_name.isEmpty || _job.isEmpty) {
       await _profile();
@@ -359,8 +360,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     await AppShare.file(
-        filename:
-            '${update ? 'job-update' : 'crew-report'}-${packet.id.substring(0, 8)}.pw',
+        filename: packet.filename,
         contents: contents);
     if (_outgoing.isNotEmpty &&
         mounted &&
@@ -401,9 +401,13 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     final heading =
         'Job: ${packet.job}\nFrom: ${packet.sender}\nPrepared: ${packet.created.toLocal()}\n\n';
     if (packet.kind == 'report') {
+      final changes = packet.payload['changes'] as List? ?? [];
+      final instructions = changes.isEmpty
+          ? 'This report contains a message only. Saving it does not change tasks, requested materials, or inventory. No Apply Changes step is needed.'
+          : 'Saving keeps this report without changing the board. To apply its task and requested-material changes, open Job Board → Foreman → Received Reports and tap Apply Changes. Inventory counts are not changed.';
       if (!await _confirm(
               'Import Crew Report?',
-              '$heading${packet.payload['message']}\n\nSave this report, then use Apply Changes to update tasks and requested materials. Inventory counts are not changed.',
+              '$heading${packet.payload['message']}\n\n$instructions',
               'Save report') ||
           !mounted) return;
       _reports.insert(0, {

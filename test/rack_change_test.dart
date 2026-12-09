@@ -29,11 +29,11 @@ void main() {
     rack.changeContinuingPipes([2, null], ['1/2"', '1/2"']);
     rack.setPipeProgressionOffsets([0, 2], sizes: ['1/2"', '1/2"']);
     rack.addStraightSegment(60, multiplier: 2);
-    expect(rack.projectMaterialSummary.sticks, 5);
+    expect(rack.projectMaterialSummary.sticks, 3);
     expect(rack.projectMaterialSummary.couplings, 1);
     rack.addFittingSegment('Pull Box', 0);
     rack.addStraightSegment(60, multiplier: 2);
-    expect(rack.projectMaterialSummary.sticks, 7);
+    expect(rack.projectMaterialSummary.sticks, 4);
     expect(rack.projectMaterialSummary.couplings, 1);
   });
 

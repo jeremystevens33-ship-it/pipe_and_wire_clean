@@ -9,6 +9,41 @@ import 'package:pipe_and_wire_clean/power_equations_solver.dart';
 import 'package:pipe_and_wire_clean/reference_hub.dart';
 
 void main() {
+  for (final spec in [
+    (const Size(375, 812), 1.0),
+    (const Size(393, 852), 1.0),
+    (const Size(390, 844), 1.15),
+  ]) {
+    testWidgets('whole Ohm panel clears answer at ${spec.$1} text ${spec.$2}', (t) async {
+      SharedPreferences.setMockInitialValues({'job_board_tips_hidden_v1': true});
+      t.view.physicalSize = spec.$1;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.runAsync(() async {
+        final font = File('C:/Windows/Fonts/segoeui.ttf');
+        if (font.existsSync()) {
+          await (FontLoader('OhmFit')..addFont(Future.value(
+            ByteData.sublistView(await font.readAsBytes())))).load();
+        }
+      });
+      await t.pumpWidget(MaterialApp(
+        theme: ThemeData.dark().copyWith(textTheme:
+          ThemeData.dark().textTheme.apply(fontFamily: 'OhmFit')),
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(
+            padding: const EdgeInsets.only(top: 59, bottom: 34),
+            viewPadding: const EdgeInsets.only(top: 59, bottom: 34),
+            textScaler: TextScaler.linear(spec.$2)), child: child!),
+        home: const PowerEquationsSolver()));
+      await t.pump(const Duration(seconds: 1));
+      final viewport = t.getRect(find.byKey(const ValueKey('ohms-workbench-scroll')));
+      final panel = t.getRect(find.byKey(const ValueKey('ohms-console-panel')));
+      expect(panel.bottom, lessThanOrEqualTo(viewport.bottom - 6));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets(
       'iPhone reference frame and initial AC console clear pinned controls',
       (t) async {
@@ -38,13 +73,22 @@ void main() {
         home: screen);
     await t.pumpWidget(app(const ReferenceHub()));
     await t.pump();
-    expect(t.getBottomRight(find.byKey(const ValueKey('reference-frame'))).dy,
-        lessThanOrEqualTo(844 - 34));
+    final referenceBorder = find.descendant(
+        of: find.byKey(const ValueKey('reference-frame')),
+        matching: find.byType(DecoratedBox)).first;
+    expect(t.getBottomRight(referenceBorder).dy,
+        lessThanOrEqualTo(844 - 34 - 8));
+    expect(t.getTopLeft(referenceBorder).dx,
+        greaterThanOrEqualTo(8));
     expect(t.takeException(), isNull);
     final capture = GlobalKey();
     await t.pumpWidget(app(
         RepaintBoundary(key: capture, child: const PowerEquationsSolver())));
     await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    final ohmsViewport = t.getRect(find.byKey(const ValueKey('ohms-workbench-scroll')));
+    final ohmsPanel = t.getRect(find.byKey(const ValueKey('ohms-console-panel')));
+    expect(ohmsPanel.bottom, lessThanOrEqualTo(ohmsViewport.bottom - 6));
     await t.tap(find.text('AC Lab'));
     await t.pump();
     await t.pump(const Duration(seconds: 1));

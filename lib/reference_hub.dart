@@ -297,6 +297,7 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
   Widget _buildContent() {
     return Container(
       key: const ValueKey('reference-frame'),
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       width: double.infinity,
       decoration: BoxDecoration(
         color: const Color(0xFF111111),

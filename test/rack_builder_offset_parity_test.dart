@@ -208,9 +208,10 @@ void main() {
               rackDirection: rackDirection,
               arrow: arrow,
             );
+            addTearDown(rack.dispose);
             final pipes = rack.allConduits;
             final expectedStep =
-                2.0 * math.tan((_angle / 2.0) * math.pi / 180.0);
+                rackDirection * 2.0 * math.tan((_angle / 2.0) * math.pi / 180.0);
 
             expect(pipes[1].markA - pipes[0].markA,
                 closeTo(expectedStep, 0.000001));

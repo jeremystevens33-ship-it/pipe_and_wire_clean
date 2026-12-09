@@ -49,7 +49,7 @@ void main() {
       await tap(find.text('Select Pipe Size').last);
       await tap(find.text('3/4"').last);
       await tap(find.text('Select Bender Brand').last);
-      await tap(find.text('Ideal').last);
+      await tap(find.text('Ideal 74-032').last);
       final dynamic state = t.state(find.byType(Kick90Screen));
       state.stubCtrl.text = '12';
       state.kickCtrl.text = '3';
@@ -99,7 +99,7 @@ void main() {
       await tap(find.byKey(const ValueKey('kick-result-measuring-end')));
       final pipeRect = t.getRect(find.byKey(const ValueKey('kick-result-straight-pipe')));
       final labelRect = t.getRect(find.byKey(const ValueKey('kick-result-measuring-end')));
-      expect(labelRect.top - pipeRect.bottom, greaterThanOrEqualTo(8));
+      expect(labelRect.top - pipeRect.bottom, greaterThanOrEqualTo(4));
       await capture('result-spacing');
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());

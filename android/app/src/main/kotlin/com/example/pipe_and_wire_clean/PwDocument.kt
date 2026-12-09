@@ -8,7 +8,15 @@ import java.nio.charset.CodingErrorAction
 /** Bounded, strict UTF-8 transport. Flutter validates the complete PW schema. */
 internal object PwDocument {
     const val MIME_TYPE = "application/vnd.pipe-and-wire+json"
+    const val TEXT_MIME_TYPE = "text/plain"
+    const val TRANSPORT_PARAMETER = "pw_transport"
+    const val TEXT_TRANSPORT = "text"
     const val MAX_BYTES = 1024 * 1024
+
+    fun sharedMimeType(filename: String?, transport: String?): String? {
+        if (filename?.endsWith(".pw", ignoreCase = true) != true) return null
+        return if (transport == TEXT_TRANSPORT) TEXT_MIME_TYPE else MIME_TYPE
+    }
 
     fun read(filename: String, input: InputStream): String {
         require(filename.endsWith(".pw", ignoreCase = true)) { "Choose a .pw file." }

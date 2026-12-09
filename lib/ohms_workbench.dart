@@ -592,7 +592,9 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
                         LayoutBuilder(builder: (context, c) {
                           // Short phones need smaller dials as well as narrower ones.
                           // Keep labels readable and let larger text scroll naturally.
-                          final heightScale = ((viewport.maxHeight - 230) / 286)
+                          final extraLabelRoom = math.max(0.0,
+                              MediaQuery.textScalerOf(context).scale(13) - 13) * 14;
+                          final heightScale = ((viewport.maxHeight - 254 - extraLabelRoom) / 286)
                               .clamp(.72, 1.0);
                           final scale =
                               math.min(1.0, c.maxWidth / 380) * heightScale;

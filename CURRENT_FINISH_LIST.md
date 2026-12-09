@@ -1,10 +1,39 @@
 # Pipe & Wire — Pending
 
-Updated December 5, 2026. Organized like the main menu, plus Website / YouTube.
+Updated December 7, 2026. Organized like the main menu, plus Website / YouTube.
 
 [Completed](COMPLETED_WORK.md) · [Release Work](RELEASE_WORK.md)
 
 Only unfinished checks, improvements and undecided ideas belong here.
+
+## December 7 offset follow-up
+
+- New Standard/Rolling Offset entry now highlights Distance to Obstruction,
+  the first displayed field, instead of height. Regression checks exercise
+  Results → Next Bend → Offsets → each mode.
+- Jeremy confirmed Left for the reported rightmost P1 A=70, B=58 case.
+  Rolling now subtracts graduation toward subsequent leftward pipes for Left,
+  and adds for Right. P1 stays on the right and at the top of the picture.
+  205 focused geometry, parity and workflow checks pass, including the
+  70/58 → 69/57 → 68/56 Left fixture. Jeremy checked the updated behavior
+  and accepted it December 7; he is ready to move on from offsets.
+- Offset Show tips now uses the same 2px horizontal inset as the picture card
+  and action row, replacing the 10px inset in standard and rolling modes.
+- Jeremy chose to retain the current rolling picture. No new artwork requested.
+
+## December 7 PW Messages — phone check closed
+
+Jeremy completed Android export → Messages → iPhone attachment tap → share
+arrow → Pipe & Wire and confirmed the correct editable layout opens. The
+accepted preview/share flow is complete; no further opening-flow polish or
+repeat debugging is needed. Obtain the Mac-local diff/commit before future
+cross-machine merging; that source-sync task is separate from phone acceptance.
+
+Phone-data recovery is closed at Jeremy's request: he needs no data recovered
+and will rebuild from Android Studio. Source and local changes remain on PC.
+The cleanup incident and prevention setting remain recorded in Release Work;
+do not rerun cleanup-based device testing on this working phone.
+
 **Check** means verify existing work. **Consider** means decide whether to do it;
 it is not automatically required for the first release. Completed work and
 Git/Mac/file-transfer logistics live in the two separate lists above.
@@ -19,6 +48,10 @@ Remaining checks and optional decisions are listed below.
   and the extra gap between the straight result pipe and measuring-end caption.
 
 - [ ] Phone check: Rack Builder kick warning angle chooser. Verify highlighted
+  angles after MAX STUB keep the longest cut at 120 inches automatically;
+  preview must show the adjusted stub and Apply must match without returning
+  to the inputs. Manual stub lengths should stay fixed after changing angles.
+  Also verify highlighted
   angles, preview/cancel/apply, selected-pipe marks and all-pipe recalculation;
   saved history must replace the current bend rather than add a second stage.
   Match Bend layouts should explain that their angles come from the distance.
@@ -44,28 +77,34 @@ a new device build.
   the link says Walkthrough coming soon. Main-menu YouTube stays the channel link.
 - [ ] Assign each help link its published walkthrough URL when available; channel
   organization/recording remains in Website / YouTube below.
-- [ ] Angle Finder: keep both lower frame corners above the iPhone home-indicator
-  safe area. Implemented locally with a fixed safe-area frame and internal scroll
-  fallback for short phones; awaits device review. Sensors are a separate check.
+- [x] Angle Finder: Jeremy confirmed the lower frame is no longer clipped on
+  iPhone December 5. Sensor accuracy/permissions and portrait return remain
+  separate checks; do not repeat the accepted frame review.
 - [ ] Digital Reference Hub: correct lower frame clipping on both sides while
-  retaining useful content scrolling. Safe-area fix implemented; awaits device review.
+  retaining useful content scrolling. December 5 photo still shows slight clipping;
+  added side/bottom border insets locally. Review this refinement on the next build.
 - [ ] Power Hub Ohm's Law and AC Lab: compact the initial diagram/controls so the
   main content and answer fit more comfortably on medium/small phones. Explore a
   small two-line 'Show work' button within the diagram/load-phase panel instead
   of the separate full-width row. Implemented as a compact two-line action beside
   the answer; modestly larger Ohm's Law circles and tighter AC selectors preserve
   more diagram space. Medium-iPhone full-panel checks and small/larger-text flows
-  pass; awaits physical review. Motor scrolling is unchanged.
-- [ ] Code: widen the content cards to use more of the available phone width,
-  retaining side padding. Index/topic margins reduced locally to 8; awaits phone
-  review. Content and other visual behavior remain accepted.
-- [ ] Main-menu navigation: Jeremy reported a distracting moving strip at the
-  left edge on iPhone. Deferred section collapse until the next screen covers
-  the menu, keeping the outgoing card/logo geometry steady. Native transitions
-  are retained; verify the artifact on the next iPhone build.
+  pass. December 5: AC Lab accepted; Ohm's Law still clips its console border.
+  Added a small diagram height reserve, including text scaling, while retaining
+  the larger selector buttons. Review Ohm's Law only; Motor scrolling is unchanged.
+- [x] Code: Jeremy accepted the wider cards on iPhone December 5.
+- [x] Main-menu navigation: Jeremy confirmed the distracting strip is gone;
+  the screen slides naturally on iPhone December 5.
+- [ ] December 5 Box entry/Kick polish: verify fractional Space entry no longer
+  changes calculator width, box-width '(tap check)' remains on its own line,
+  and standalone Kick's measuring-end gap is reduced to the new middle ground.
 
-PW/iPhone file opening and the Mac CocoaPods/project-path mismatch remain separate
-open work in Release Work. Jeremy prefers to defer returning to that setup for now.
+December 5 follow-up: Jeremy reports the Mac Codex build succeeded and a saved
+Box Layout PW file directly opens/imports on iPhone, including with the app closed.
+Android Downloads direct opening is also confirmed. These Box opening paths are
+accepted. Messages delivery iPhone-to-Android failed; iPhone-to-iPhone and other
+document kinds remain separate transport checks in Release Work. The exact Mac
+fix and its Git status still need recording before future cross-computer syncing.
 
 December 1 review: custom-bender access and kick-result highlighting are implemented;
 updated iPhone confirmation remains. Jeremy confirmed more leg length cleared the
@@ -123,6 +162,62 @@ and await iPhone confirmation; the optional PDF/table trial is recorded below.
 
 ### Rack Builder
 
+#### December 6 — offset fixes awaiting phone review
+
+Latest rolling follow-up: confirm the photo loads for legacy/default directions,
+rightmost strut pipe matches the top picture pipe for both Left/Right,
+and the keypad closes/reveals Continue after completing or editing measurements
+or choosing Full Stick. Local fixes pass 212 focused checks. Accepted picture
+card height and measuring-pipe thickness are preserved.
+
+Standard left/right shift direction has been checked mathematically and against
+the mirrored strip order (120 focused checks pass). Positive progression is
+intentional in both directions; the calculations retain their pipe identities.
+Following Jeremy's viewpoint clarification, the strip now looks forward along
+the run: for Left, the rightmost selector matches the top photo pipe (P1);
+Right mirrors the strip, while the top photo pipe is P1 (shortest A/B) for
+the right-hand tape end in both directions. Check this orientation, the shift
+and measuring end on the phone. Standard formulas remain unchanged; rolling
+Left graduation is corrected in the December 7 follow-up above.
+
+- [ ] **Selected pipe agreement — local fix implemented:** Jeremy reported the middle pipe highlighted
+  in the offset picture while the far-right pipe is selected in the strut view.
+  The final picture group now includes the last three actual pipes (P3–P5
+  for a five-pipe rack), with the explanation in Show tips. This replaces the
+  old P4–P6 modulo selection that highlighted the middle for P5. Regression
+  checks cover last-pipe selection and matching marks for 1/2/3/5/6/7 pipes,
+  left and right directions. Confirm on iPhone after rebuilding.
+  Jeremy requested removing the caption and shortening the tips: implemented.
+  Check the restored 8-pixel card/action/tips gaps and pinned action row on phone.
+  Later correction fills the blank space above actions with a taller card for
+  both offsets and rolling offsets, fits the full strut photo, and restores a
+  thicker measuring pipe. Verify no top clipping, normal mark spacing, and
+  top-to-bottom increasing A/B when measuring from the right (180 checks pass).
+- [ ] **Keypad direction controls — local fix implemented:** after entering offset measurements,
+  the keypad remains open over the direction choices. Confirming the final
+  field should reveal the direction/next controls without requiring the user
+  to collapse the measurements card. Reproduce at iPhone sizes with 85-inch
+  distance to obstruction, 8-inch height, 30 degrees, full 120-inch stick,
+  and 2-inch clear spacing (displayed centers 2 15/16 inches).
+  Entry now follows screen order: Distance → Height → Angle → custom length
+  if needed; the final confirmation dismisses the keypad. Rolling offsets
+  similarly use Distance → Vertical → Horizontal → Angle → optional length.
+  Both workflows pass full/custom-stick checks at iPhone size; phone review remains.
+- [ ] **Parallel offsets walkthrough:** not yet tested by Jeremy. Check entry,
+  keypad dismissal, direction selection, synchronized pipe highlights and
+  corresponding marks in normal and expanded results. Keep this distinct from
+  the accepted Rack Kick 90 review.
+
+Confirmed causes: picture selection used `selectedPipe % 3`, so the fifth pipe
+lit the middle dot; displayed marks still used the actual selected conduit.
+The keypad's old order reopened Distance after Angle despite Distance being
+the first visible field. Fixed locally December 6. 147 focused offset/Rack
+regressions pass. Real iPhone review and the separate parallel-offset walkthrough
+remain open.
+
+Photo references: `IMG_20261205_212308361_HDR.jpg` (keypad) and
+`IMG_20261205_213024313_HDR.jpg` (offset result picture).
+
 - [ ] **Hub polish, revisit later:** seat Show tips against the Hub's bottom
   border without the blank gap. Spacing is already in View Results; consider
   making each stage's center-to-center / clear spacing easier to locate without
@@ -143,8 +238,24 @@ and await iPhone confirmation; the optional PDF/table trial is recorded below.
   not a standalone Kick 90 task. Do not automatically repeat the walkthrough.
 
 
-- [ ] **Check:** Hub Edit Step Cancel/Save behavior, downstream Review notices
-  and material additions/subtractions; completed-90 Show/Hide Measurements.
+- [ ] **Check:** material additions/subtractions.
+  December 7: Jeremy confirmed removing the 12-inch straight returns stock
+  footage from 300 to 250, but rejected charging five full sticks for five
+  one-foot cuts. Local fix now pools compatible cuts across stages/branches,
+  keeping sizes/materials separate and shared stages counted once. Actual Cut
+  footage is shown separately. Five one-foot cuts add five cut-feet, and use
+  existing matching offcuts or at most one extra 10-foot stick. Couplings still
+  reflect installed joins. Rebuild and check the revised estimate on the phone.
+  83 focused checks pass; custom entry also retains its inch mark while typing.
+  December 7: Jeremy confirmed completed-90 Show/Hide Measurements works,
+  preserving the drawing and restoring marks. That toggle check is closed.
+  December 7: Jeremy confirmed Edit Step → Cancel preserves the saved work
+  and later rolling offset. Cancel is closed; do not repeat that check.
+  Jeremy also confirmed saving an earlier Kick edit displays Review on the next
+  rolling offset. He then reviewed/saved the rolling offset: the notice cleared
+  and both bends remained in the Hub. Review creation and resolution are closed.
+  Jeremy also reopened the first Kick, confirmed its saved edit remained, and
+  canceled out. Hub Edit Step Cancel, Save and downstream Review are closed.
 
 
 - [ ] **Consider later:** further branch drawing refinements, multi-stick kicks,
@@ -184,6 +295,8 @@ accepted November 29; Triangle keeps its existing layout.
   it again and check Undo. Confirm portrait stays locked after visiting/leaving
   Angle Finder and returning to Box Layout or another tool. Both fixes are local
   and tested, pending a device update.
+  December 5: Jeremy confirmed recentering preserves spacing and equal-height
+  result cards look right. Keep Undo and portrait-return checks independent.
 
 - [ ] **December 3 — Distribute Between phone check:** select exactly two endpoint
   conduits in the expanded view. Preview Equal clear gaps / Equal center-to-center;
@@ -344,6 +457,76 @@ sensor and permission verification remains in [Release Work](RELEASE_WORK.md).
 Details when needed: [Power Hub](POWER_HUB_PLAN.md).
 
 ## Job Board
+
+- **Parked December 7 at Jeremy's explicit request:** no new crew-message,
+  self-phone or file-opening work. Message Crew/profile-phone additions were
+  removed from active source; their code/test are backed up under
+  `.dart_tool/rollback_dec7/`. Existing Send Update/Request Material remain.
+  Android launch settings are restored to singleTop/empty affinity. Ten existing
+  import checks pass. Retained the earlier filename/import-instruction fixes
+  and accepted calculator/material work. Do not resume experiments automatically.
+- [ ] **December 7 incoming Motorola download prompt:** user now sees Save
+  attachment to Downloads when tapping an incoming worker report. Read-only
+  UI inspection confirms this is Google Messages' dialog, before Pipe & Wire
+  opens. Jeremy tapped Save: one attachment saved, no app opening. Public
+  Downloads metadata identifies `job-update-c3422624.pw` (583 bytes) as
+  application/octet-stream. A PC copy passes CrewPacket.decode as job_update
+  (zero board tasks); it was not imported into a board. Android resolves this
+  MIME to Pipe & Wire. Cause is not established; do not broaden generic handlers.
+  Jeremy authorized a rollback to preserve the working flow. Only the unverified
+  singleTask launch candidate was reverted to the previous singleTop/empty
+  affinity; other work remains. Backup: `.dart_tool/rollback_dec7/`. Debug build
+  passed and packaged old settings were verified. No phone install performed;
+  the prompt still needs checking after the manual Android Studio rebuild.
+  Follow-up: Jeremy confirmed the download prompt persisted after that rollback.
+  An older Box Layout attachment opens Android's chooser without PW. Read-only
+  intent inspection identified Messages' proxy URI ending in .txt and text/plain
+  MIME for that chooser, outside the existing binary/PW filters. Jeremy then
+  explicitly stopped further work and requested reverting. No new text/plain
+  handler or reader fallback was added; leave this unresolved/parked.
+
+- [ ] **December 7 worker/report phone check:** select worker G, assign a task
+  to that same profile name, mark it Completed, use My Assignments → Send Update,
+  and choose the foreman in Messages. On the receiving board, save the Crew
+  Report and explicitly Apply Changes under Foreman → Received Reports. Existing
+  code supports this; a completed task is not automatically transmitted.
+- [ ] **Consider — streamline crew contact/group sharing:** Jeremy asked about
+  workers entering their own phone number and sending one current-job update to
+  the whole crew. Current profile stores name/job/selected role locally; it does
+  not identify the person by phone number. Optional numbers are editable in the
+  foreman's roster; profile self-entry and automatic recipient population are
+  not implemented. Candidate UX: My Profile phone field, current-job crew/foreman
+  contacts, and a reviewed Share with Crew flow through Messages. Group PW file
+  delivery still needs testing with a file-capable group; recipients explicitly
+  import, rather than live sync. No messages sent or new group feature built.
+
+- [ ] **December 7 Motorola Messages return check:** Jeremy reports returning
+  to Messages sometimes brings Pipe & Wire forward again after receiving Job
+  Updates/Crew Reports. He confirmed this is Android. The current read-only
+  task snapshot showed Messages alone, so the stuck state was not captured.
+  The singleTask/default-affinity candidate was subsequently rolled back at
+  Jeremy's request after the download-only report. Current source/APK restores
+  singleTop/empty affinity. Neither causation nor a fix for the task-return issue
+  is confirmed; do not reapply the candidate without further runtime evidence.
+- Job Board exports now use `job-update.pw` and `crew-report.pw`; unique packet
+  IDs remain inside for duplicate protection. Existing attachments keep their
+  old names. 10 focused Flutter import/packet/change checks pass. Google Messages'
+  Unsupported file preview label is separate and is not claimed fixed.
+
+- [ ] **December 7 two-phone Crew Report application:** Jeremy received an
+  attachment on iPhone and saw Import Crew Report, saved it, then saw a roster
+  and task list. This confirms report reception/save, not automatic task or
+  roster application. A report saves first; Foreman → Received Reports exposes
+  Apply Changes only when structured changes exist. Message-only reports have
+  no Apply action. Job Update instead replaces the board/roster after a separate
+  Replace board confirmation. Local wording now distinguishes the two report
+  cases and identifies the Apply path. Verify one known changed task on iPhone
+  before/after explicit Apply; do not reopen the accepted Box Layout transport.
+  Mac native changes still need transfer before cross-machine merging.
+- [ ] **Test follow-up:** two broader `job_board_actions_test.dart` checks fail
+  locating Edit task and daily-note controls. Neither task/note screen was changed
+  in this import investigation; no phone defect is established from those finder
+  failures. Log: `.dart_tool/crew_import_broader_dec7.log`.
 
 - [ ] **Check:** current worker assignments, dated-task reopen/calendar behavior,
   long text and dictation on the installed build. Earlier confirmed clipboard,

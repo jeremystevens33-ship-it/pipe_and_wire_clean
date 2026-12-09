@@ -7,6 +7,17 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PwDocumentTest {
+    @Test fun messagesTransportPreservesPwFilenameAndUtf8Payload() {
+        val filename = "box-layout.pw"
+        val text = "{\"format\":\"pipe-and-wire\",\"name\":\"Box ½\",\"width\":36}"
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        assertEquals("text/plain", PwDocument.sharedMimeType(filename, "text"))
+        assertEquals(text, PwDocument.read(filename, ByteArrayInputStream(bytes)))
+        assertEquals(PwDocument.MIME_TYPE, PwDocument.sharedMimeType(filename, null))
+        assertEquals(PwDocument.MIME_TYPE, PwDocument.sharedMimeType(filename, "other"))
+        assertEquals(null, PwDocument.sharedMimeType("box-layout.pdf", "text"))
+    }
+
     @Test fun readsNamedUtf8ProjectWithoutChangingItsContents() {
         val text = "{\"format\":\"pipe-and-wire\",\"name\":\"Rack ½\"}"
         assertEquals(text, PwDocument.read("box-layout.PW", ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))))
