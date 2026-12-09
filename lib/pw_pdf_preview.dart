@@ -1,7 +1,10 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+
+import 'app_share.dart';
 
 class PwPdfPreview extends StatelessWidget {
   const PwPdfPreview(
@@ -15,6 +18,18 @@ class PwPdfPreview extends StatelessWidget {
   final String filename;
   final PdfPageFormat pageFormat;
   final Key? closeKey, doneKey;
+
+  Future<void> _sharePdf(BuildContext context) async {
+    try {
+      await AppShare.pdf(filename: filename, bytes: bytes);
+    } on PlatformException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error.message ?? 'Sharing could not finish.'),
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(
@@ -38,5 +53,16 @@ class PwPdfPreview extends StatelessWidget {
           canChangeOrientation: false,
           canDebug: false,
           allowPrinting: true,
-          allowSharing: true));
+          allowSharing: defaultTargetPlatform != TargetPlatform.iOS || kIsWeb,
+          actions: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+              ? [
+                  PdfPreviewAction(
+                    icon: const Tooltip(
+                      message: 'Share PDF',
+                      child: Icon(Icons.ios_share),
+                    ),
+                    onPressed: (context, _, __) => _sharePdf(context),
+                  ),
+                ]
+              : null));
 }

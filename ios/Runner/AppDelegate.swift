@@ -3,8 +3,6 @@ import UIKit
 import AVFoundation
 import Speech
 
-/// Export an actual, named document rather than relying on each receiving app
-/// to infer an attachment from a URL or treat its JSON contents as text.
 enum PWProjectDocument {
   static let typeIdentifier = "com.pipeandwire.project"
 
@@ -37,20 +35,6 @@ enum PWProjectDocument {
     return try result.get()
   }
 
-  static func shareProvider(for url: URL) -> NSItemProvider {
-    let provider = NSItemProvider()
-    provider.suggestedName = url.lastPathComponent
-    // One attachment, with both our document type and a generic binary-file
-    // representation for mail extensions that only request public.data.
-    for identifier in [typeIdentifier, "public.data"] {
-      provider.registerFileRepresentation(forTypeIdentifier: identifier,
-        fileOptions: [], visibility: .all) { completion in
-        completion(url, false, nil)
-        return nil
-      }
-    }
-    return provider
-  }
 }
 
 @main
@@ -150,13 +134,8 @@ enum PWProjectDocument {
           controller.present(picker, animated: true)
           return
         }
-        guard call.method == "shareText" || call.method == "shareFile" else {
+        guard ["shareText", "shareFile", "sharePdf"].contains(call.method) else {
           reply(FlutterMethodNotImplemented)
-          return
-        }
-        guard let arguments = call.arguments as? [String: Any],
-              let text = arguments["text"] as? String, !text.isEmpty else {
-          reply(FlutterError(code: "empty", message: "There is no list to share.", details: nil))
           return
         }
         guard let controller = controller, controller.view.window != nil,
@@ -164,30 +143,42 @@ enum PWProjectDocument {
           reply(FlutterError(code: "busy", message: "Close the current menu and try sharing again.", details: nil))
           return
         }
-        let sheet: UIActivityViewController
-        if call.method == "shareFile" {
-          guard let filename = arguments["filename"] as? String,
-                filename.range(of: "^[A-Za-z0-9_.-]{1,100}\\.pw$", options: .regularExpression) != nil,
-                text.utf8.count <= 1024 * 1024 else {
-            reply(FlutterError(code: "file", message: "Invalid Pipe & Wire file.", details: nil))
+        let arguments = call.arguments as? [String: Any]
+        let item: Any
+        if call.method == "shareText" {
+          guard let text = arguments?["text"] as? String, !text.isEmpty else {
+            reply(FlutterError(code: "empty", message: "There is no list to share.", details: nil))
             return
           }
-          var url: URL
-          do {
-            guard let owner = self else { throw NSError(domain: "PipeWireShare", code: 1) }
-            url = try owner.shareFileURL(filename: filename)
-            try text.write(to: url, atomically: true, encoding: .utf8)
+          item = text
+        } else {
+          let isPDF = call.method == "sharePdf"
+          let suffix = isPDF ? "pdf" : "pw"
+          let data: Data?
+          if isPDF {
+            data = (arguments?["bytes"] as? FlutterStandardTypedData)?.data
+          } else if let text = arguments?["text"] as? String, text.utf8.count <= 1024 * 1024 {
+            data = Data(text.utf8)
+          } else {
+            data = nil
           }
-          catch {
+          guard let owner = self,
+                let filename = arguments?["filename"] as? String,
+                filename.range(of: "^[A-Za-z0-9_.-]{1,100}\\.\(suffix)$", options: .regularExpression) != nil,
+                let data = data, !data.isEmpty else {
+            reply(FlutterError(code: "file", message: "Invalid file attachment.", details: nil))
+            return
+          }
+          do {
+            let url = try owner.shareFileURL(filename: filename)
+            try data.write(to: url, options: .atomic)
+            item = url
+          } catch {
             reply(FlutterError(code: "file", message: "Could not prepare the file.", details: nil))
             return
           }
-          let configuration = UIActivityItemsConfiguration(
-            itemProviders: [PWProjectDocument.shareProvider(for: url)])
-          sheet = UIActivityViewController(activityItemsConfiguration: configuration)
-        } else {
-          sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         }
+        let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         if let popover = sheet.popoverPresentationController {
           popover.sourceView = controller.view
           popover.sourceRect = CGRect(x: controller.view.bounds.midX,
@@ -196,8 +187,9 @@ enum PWProjectDocument {
           popover.permittedArrowDirections = []
         }
         sheet.completionWithItemsHandler = { _, _, _, error in
-          if error != nil {
-            reply(FlutterError(code: "share", message: "Sharing could not finish. Please try again.", details: nil))
+          if let error = error as NSError? {
+            reply(FlutterError(code: "share", message: "Sharing could not finish. Please try again.",
+              details: ["domain": error.domain, "code": error.code]))
           } else {
             reply(nil)
           }

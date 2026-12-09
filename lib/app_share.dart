@@ -27,4 +27,9 @@ class AppShare {
 
   static Future<String?> openFile() =>
       _channel.invokeMethod<String>('openFile');
+
+  static Future<void> pdf(
+          {required String filename, required Uint8List bytes}) =>
+      _channel.invokeMethod<void>(
+          'sharePdf', {'filename': filename, 'bytes': bytes});
 }
