@@ -87,11 +87,15 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
       builder: (context) => StatefulBuilder(builder: (context, update) {
             final preview = byColor ? null : prepared();
             return BoxAppDialog(
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               backgroundColor: const Color(0xFF242424),
               title: Text('$title · setup',
                   style: const TextStyle(color: Colors.white)),
               content: SizedBox(
-                  width: 360,
+                  width: 480,
                   child: SingleChildScrollView(
                       child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -213,7 +217,8 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                                     fontWeight: FontWeight.bold))),
                         const Text(
                             'Circuit pairing records labels only. Shared neutrals can still count for derating; review each neutral with CC on the main dashboard.',
-                            style: TextStyle(color: Colors.white70, fontSize: 13)),
+                            style:
+                                TextStyle(color: Colors.white70, fontSize: 13)),
                         for (final n in neutrals)
                           Align(
                               alignment: Alignment.centerLeft,

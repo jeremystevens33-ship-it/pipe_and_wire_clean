@@ -279,9 +279,9 @@ void main() {
     final backMarks = List<double>.from(painter().depthMarks as List);
     final leftMarks = List<double>.from(painter().g.centers as List);
     final physicalDepths = List<double>.from(painter().g.depths as List);
-    expect(painter().depthCaption, 'BACK');
+    expect(painter().reference.toString(), endsWith('.boxBack'));
     await tap('box-expanded-reference');
-    expect(painter().depthCaption, 'FACE');
+    expect(painter().reference.toString(), endsWith('.strutFace'));
     for (var i = 0; i < 4; i++) {
       expect(painter().depthMarks[i], closeTo(painter().g.ods[i] / 2, 1e-8));
     }
@@ -289,7 +289,7 @@ void main() {
     expect(painter().g.centers, leftMarks);
     expect(painter().g.depths, physicalDepths);
     await tap('box-expanded-reference');
-    expect(painter().depthCaption, 'WALL');
+    expect(painter().reference.toString(), endsWith('.wall'));
     for (var i = 0; i < 4; i++) {
       expect(painter().depthMarks[i], closeTo(backMarks[i], 1e-8));
     }
@@ -1170,8 +1170,12 @@ void main() {
       (t) async {
     t.view.physicalSize = const Size(430, 932);
     t.view.devicePixelRatio = 1;
+    t.view.padding = const FakeViewPadding(bottom: 34);
+    t.view.viewPadding = const FakeViewPadding(bottom: 34);
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPadding);
+    addTearDown(t.view.resetViewPadding);
     await t.pumpWidget(MaterialApp(
         home: BoxLayoutModeScreen(prePopulatedConduits: [
       ConduitData(size: '0.5', conduitType: BoxLayoutConduitType.emt)
@@ -1186,6 +1190,9 @@ void main() {
     await t.tap(find.byKey(const ValueKey('box-strut-button')));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
+    expect(
+        t.getRect(find.byKey(const ValueKey('box-strut-sheet-frame'))).bottom,
+        lessThanOrEqualTo(932 - 34));
     await t.tap(find.byKey(const ValueKey('box-strut-depth-1.625')));
     await t.pump();
     await t.tap(find.byKey(const ValueKey('box-strut-plus')));
@@ -1877,12 +1884,23 @@ void main() {
     await tap('box-struts-visibility');
     await tap('box-box-view');
     expect(painter().showStruts, isFalse);
+    expect(painter().strutDimension, isNull);
     expect([for (final row in painter().rows) row.row.data], beforeHidingRows);
     expect(painter().g.depths, beforeHidingDepths);
-    await captureImage('struts_hidden_silver_box');
+    await captureImage('struts_hidden_blue_box');
     await tap('box-struts-visibility');
     await tap('box-strut-view');
     expect(painter().showStruts, isTrue);
+    final strut = painter().strutDimension
+        as ({Offset start, Offset end, String label});
+    final supportForDimension = painter().rows[painter().activeRow];
+    final geometry = painter().g;
+    expect(strut.start, Offset(geometry.box.right + 42,
+        geometry.y(supportForDimension.row.startIn)));
+    expect(strut.end,
+        Offset(geometry.box.right + 42, geometry.y(supportForDimension.face)));
+    expect(strut.label,
+        '${painter().format(supportForDimension.face - supportForDimension.row.startIn)}″');
     expect(painter().rowStartText(1), contains('Row 2 start   7'));
     expect(painter().rowStartLabelRect(1).deflate(6.0).left,
         greaterThan(painter().g.box.right));

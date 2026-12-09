@@ -844,7 +844,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     if (_isRackSetupExpanded || !_showRackSetupOutput) {
       return 'Choose your pipe count, type, and size, then enter the spacing. '
           'Tap the keypad checkmark after each entry to confirm it. '
-          'Enter the height from the finished floor to the top or bottom of the strut to continue.';
+          'Enter the height from the finished floor to the top or bottom of the strut to continue.\n\n'
+          'Use Rack Builder to plan the run. Tap H to open the Hub and review bends, supports, and material totals as you add them.';
     }
 
     if (_rackSpacingIsCenterToCenter && _isMixedSizes) {
@@ -6402,7 +6403,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final double angle = rack.bendAngle;
 
     // PULL DATA FROM THE ACTUAL SELECTED BENDER/CONDUIT DATA in RackState
-    final pipe = rack.allConduits.first;
+    final pipe = rack.current;
     final double clr = pipe.benderCLR ?? rack.kickCLR;
     final double pipeOD = pipe.pipeOD ?? rack.kickPipeOD;
     final double takeUp = pipe.benderTakeup ?? rack.benderTakeup;
@@ -6429,39 +6430,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
     final double travel = offsetVal / math.sin(angle * math.pi / 180.0);
 
-    // START WITH RAW CENTER MARK
-    final double rawCenterA = rack.offsetDistance + shrink;
-
-    // APPLY BENDER ADJUSTMENT (Mirror main result logic)
-    double firstAdjustedA = rawCenterA;
-    if (!rack.isArrowMethod && clr > 0) {
-      final double baseMarkA = rawCenterA - radAdj;
-      firstAdjustedA = bending_data.convertCenterMarkToBenderReference(
-        centerMark: baseMarkA,
-        method: rack.bendingMethod,
-        clr: clr,
-        deduct: takeUp,
-        pipeOD: pipeOD,
-        angleDeg: angle,
-        reverse: rack.isBenderDirectionReversed,
-      );
-    }
-
-    // GRADUATION CHECK: Calculate where the LAST pipe's Mark A will land
-    final double spacing = rack.centerToCenterSpacing;
-    final int count = _rackPipeCount;
-    double maxMarkA = firstAdjustedA;
-
-    if (count > 1) {
-      // For Parallel Offsets (Left/Right), the shift per pipe is spacing * tan(angle/2)
-      final double shiftPerPipe =
-          spacing * math.tan((angle * math.pi / 180.0) / 2.0);
-      maxMarkA = firstAdjustedA + (shiftPerPipe * (count - 1));
-    }
-
-    final double maxLen =
-        rack.isFullStick ? 120.0 : rack.overallLength + shrink;
-    final bool isOverLength = maxMarkA > (maxLen - 0.5); // 1/2" safety buffer
+    final maxMarkA = rack.allConduits.map((pipe) => pipe.markA).reduce(math.max);
+    final isOverLength =
+        rack.allConduits.any((pipe) => pipe.markA > pipe.ol - 0.5);
 
     Widget resRow(String label, String value, {bool isRed = false}) {
       return Padding(
@@ -7464,6 +7435,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final totalSticks = summary.sticks;
     final totalPipeFeet = summary.footage;
     final totalDeg = rack.totalRunDegrees;
+    final degreesText =
+        totalDeg.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
     final bool warning = totalDeg > 360;
 
     return Positioned.fill(
@@ -7549,8 +7522,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       'Run Dist',
                                       RackState.feetInchFmt(
                                           rack.totalRunLength)),
-                                  _materialMiniItem(
-                                      'Degrees', '${totalDeg.toInt()}°',
+                                  _materialMiniItem('Degrees', '$degreesText°',
                                       valueColor: warning ? kRed : kLight),
                                 ],
                               ),

@@ -7,10 +7,15 @@ class BoxAppDialog extends StatelessWidget {
       this.title,
       this.content,
       this.actions,
+      this.insetPadding,
+      this.contentPadding =
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       this.scrollable = false,
       this.backgroundColor});
   final Widget? title, content;
   final List<Widget>? actions;
+  final EdgeInsets? insetPadding;
+  final EdgeInsets contentPadding;
   final bool scrollable;
   final Color? backgroundColor;
   @override
@@ -32,6 +37,7 @@ class BoxAppDialog extends StatelessWidget {
               contentPadding:
                   EdgeInsets.symmetric(horizontal: 12, vertical: 12))),
       child: AlertDialog(
+          insetPadding: insetPadding,
           backgroundColor: const Color(0xFF303638),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
@@ -41,8 +47,7 @@ class BoxAppDialog extends StatelessWidget {
               color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
           contentTextStyle: const TextStyle(color: Colors.white, fontSize: 16),
           titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: contentPadding,
           actionsPadding: const EdgeInsets.all(12),
           title: title,
           content: content,

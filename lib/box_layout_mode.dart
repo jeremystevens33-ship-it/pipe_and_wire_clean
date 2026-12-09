@@ -1426,8 +1426,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           return "Match size to highlighted pipe";
         case WorkflowStep.spacing:
           return _spacingEntryCenters
-              ? 'Enter center-to-center\nspacing'
-              : 'Enter clear space\nbetween pipes';
+              ? 'Enter center-to-center spacing'
+              : 'Enter clear space between pipes';
         case WorkflowStep.done:
           return "Enter total box width\n(tap ✓)";
       }
@@ -1525,10 +1525,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width - 16,
           maxHeight: MediaQuery.sizeOf(context).height * .86),
-      backgroundColor: const Color(0xFF19191D),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
-          side: BorderSide(color: Color(0xFF9E9E9E), width: 1.4)),
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) => StatefulBuilder(builder: (context, refresh) {
         void change(VoidCallback update) {
           setState(() {
@@ -1545,7 +1542,16 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
             side: const BorderSide(color: Color(0xFF9E9E9E), width: 1.4));
         return SafeArea(
-            child: SingleChildScrollView(
+            top: false,
+            minimum: const EdgeInsets.only(bottom: 8),
+            child: Material(
+                key: const ValueKey('box-strut-sheet-frame'),
+                color: const Color(0xFF19191D),
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                    side: BorderSide(color: Color(0xFF9E9E9E), width: 1.4)),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Row(children: [
@@ -1692,7 +1698,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                           child: const Text('DONE',
                               style: TextStyle(
                                   fontSize: 18, fontWeight: FontWeight.bold)))),
-                ])));
+                ]))));
       }),
     );
   }
@@ -5940,11 +5946,8 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
       children: [
         Expanded(
             child: LayoutBuilder(
-                builder: (context, bounds) => FittedBox(
-                    key: const ValueKey('box-fit-calculator'),
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
+                builder: (context, bounds) {
+                  final calculator = SizedBox(
                         width: bounds.maxWidth,
                         child: Container(
                           margin: const EdgeInsets.symmetric(
@@ -6034,7 +6037,21 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                               const SizedBox(height: 6),
                             ],
                           ),
-                        ))))),
+                        ));
+                  const calculatorKey = ValueKey('box-fit-calculator');
+                  if (_step == WorkflowStep.spacing) {
+                    return SingleChildScrollView(
+                      key: calculatorKey,
+                      child: calculator,
+                    );
+                  }
+                  return FittedBox(
+                    key: calculatorKey,
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: calculator,
+                  );
+                })),
         _buildOutsideInfoBar(),
       ],
     );
@@ -6132,11 +6149,6 @@ class _BoxTopPainter extends CustomPainter {
       this.rowIndices,
       this.pipeIndices})
       : super(repaint: repaint);
-  String get depthCaption => switch (reference) {
-        _BoxDepthReference.boxBack => 'BACK',
-        _BoxDepthReference.strutFace => 'FACE',
-        _BoxDepthReference.wall => 'WALL',
-      };
   double datumForPipe(int i) => switch (reference) {
         _BoxDepthReference.boxBack => 0.0,
         _BoxDepthReference.strutFace => rows != null && rowIndices != null
@@ -6148,6 +6160,20 @@ class _BoxTopPainter extends CustomPainter {
         for (var i = 0; i < pipes.length; i++)
           (g.depths?[i] ?? g.projection + g.ods[i] / 2) - datumForPipe(i)
       ];
+
+  ({Offset start, Offset end, String label})? get strutDimension {
+    if (!showStruts || rows == null || rowIndices?.contains(activeRow) != true) {
+      return null;
+    }
+    final support = rows![activeRow];
+    if (support.row.useOffset || support.row.pieces.isEmpty) return null;
+    final x = g.box.right + 42;
+    return (
+      start: Offset(x, g.y(support.row.startIn)),
+      end: Offset(x, g.y(support.face)),
+      label: '${format(support.face - support.row.startIn)}″',
+    );
+  }
 
   double rulerYForRow(int index) {
     final frontY =
@@ -6333,6 +6359,7 @@ class _BoxTopPainter extends CustomPainter {
 
   void _dimension(Canvas canvas, Offset a, Offset b, String label,
       {bool vertical = false,
+      bool labelBetweenTicks = false,
       Color color = Colors.white54,
       Rect? labelBounds}) {
     final paint = Paint()
@@ -6344,9 +6371,17 @@ class _BoxTopPainter extends CustomPainter {
     canvas.drawLine(b - tick, b + tick, paint);
     var labelCenter =
         (a + b) / 2 + (vertical ? const Offset(-10, 0) : const Offset(0, 11));
+    final labelSize = _labelRect(label, Offset.zero).size;
+    if (vertical && labelBetweenTicks) {
+      final fits = (a.dy - b.dy).abs() >= labelSize.width + 12;
+      labelCenter = Offset(
+          a.dx,
+          fits
+              ? (a.dy + b.dy) / 2
+              : math.min(a.dy, b.dy) - labelSize.width / 2 - 6);
+    }
     if (labelBounds != null) {
       final bounds = labelBounds.deflate(6);
-      final labelSize = _labelRect(label, Offset.zero).size;
       final halfWidth = (vertical ? labelSize.height : labelSize.width) / 2;
       final halfHeight = (vertical ? labelSize.width : labelSize.height) / 2;
       labelCenter = Offset(
@@ -6368,22 +6403,7 @@ class _BoxTopPainter extends CustomPainter {
     final box = g.box;
     canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(5)),
-        showStruts
-            ? (Paint()..color = const Color(0xFF0E1216))
-            : (Paint()
-              ..shader = const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF778089),
-                    Color(0xFF424A53),
-                    Color(0xFF606A74)
-                  ],
-                  stops: [
-                    0,
-                    .65,
-                    1
-                  ]).createShader(box)));
+        Paint()..color = const Color(0xFF304757));
     final readable = measurementLabelIndices;
     final labelPaints = <VoidCallback>[];
     final visibleRows = rowIndices?.toSet() ?? <int>{};
@@ -6579,6 +6599,11 @@ class _BoxTopPainter extends CustomPainter {
     for (final paintLabel in labelPaints) {
       paintLabel();
     }
+    final strut = strutDimension;
+    if (strut != null) {
+      _dimension(canvas, strut.start, strut.end, strut.label,
+          vertical: true, labelBetweenTicks: true, color: Colors.white);
+    }
     if (pendingCenter != null) {
       // Paint the plus as strokes, not a text label whose background cuts
       // through the circle when the proposed pipe is small.
@@ -6615,8 +6640,9 @@ class _BoxTopPainter extends CustomPainter {
         canvas,
         Offset(box.left - 28, g.y(datum)),
         Offset(box.left - 28, c.dy),
-        'P${(pipeIndices?[selected] ?? selected) + 1} $depthCaption ${format(inches)}\u2033',
+        '${format(inches)}″',
         vertical: true,
+        labelBetweenTicks: true,
         color: Colors.greenAccent,
         labelBounds: visibleBounds?.call());
     // A distinct end tick makes the selected measurement origin visible.

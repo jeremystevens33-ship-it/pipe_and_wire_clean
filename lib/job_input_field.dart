@@ -262,7 +262,7 @@ class _JobInputFieldState extends State<JobInputField> {
 
   Future<void> _keyboard() async {
     if (_listening) return;
-    if (widget.inlineKeyboard) {
+    if (widget.inlineKeyboard && MediaQuery.sizeOf(context).height >= 450) {
       final previous = _typingOwner;
       if (previous != null && previous != this && previous.mounted) {
         previous.setState(() => previous._typing = false);
@@ -279,20 +279,23 @@ class _JobInputFieldState extends State<JobInputField> {
     }
     final inputTheme = Theme.of(context);
     final draft = TextEditingController.fromValue(widget.controller.value);
+    ModalRoute<String>? route;
     final value = await showDialog<String>(
         context: context,
-        builder: (_) => Theme(
-            data: inputTheme,
-            child: _JobTypingDialog(
-                controller: draft,
-                label: widget.decoration.labelText ?? 'Entry',
-                kind: widget.kind)));
+        builder: (context) {
+          route = ModalRoute.of<String>(context);
+          return Theme(
+              data: inputTheme,
+              child: _JobTypingDialog(
+                  controller: draft,
+                  label: widget.decoration.labelText ?? 'Entry',
+                  kind: widget.kind));
+        });
     if (mounted && value != null) {
       widget.controller.value = draft.value;
       _fieldFocus.requestFocus();
     }
-    // The dialog may still be animating out when its route future completes.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await route?.completed;
     draft.dispose();
   }
 

@@ -70,6 +70,19 @@ and Undo patterns where useful. This remains a future feature, not release work.
   fastest entry flow. Favorites, recent items and reusable lists are options to
   evaluate for speed, not finalized requirements.
 
+## Two bends on one pipe
+
+- Plan two bends on the same piece of conduit. Use a worked example to agree on
+  the bend order, measuring end, marks, and allowable spacing before building.
+
+## Bender photos and reference data
+
+- Let users submit field photos and details for older, unlisted, or custom
+  benders through the website. Collect the make, model, conduit size and type,
+  measured gain or take-up, and permission to use the photos.
+- Review submissions before publishing. Where available, include manufacturer
+  links, model history, and verified measurements in the bender reference.
+
 ## Later releases, paid add-ons and announcements
 
 - Explore optional one-time feature unlocks for major new tools, possibly a

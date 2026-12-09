@@ -86,9 +86,9 @@ void main() {
         'box-wire-zoom-in',
         'box-wire-zoom-out',
       ]) {
-        expect(find.ancestor(of: key(control), matching: frame), findsNothing);
-        expect(tester.getRect(key(control)).top,
-            greaterThanOrEqualTo(tester.getRect(frame).bottom));
+        expect(find.ancestor(of: key(control), matching: frame), findsOneWidget);
+        expect(tester.getRect(key(control)).bottom,
+            lessThanOrEqualTo(tester.getRect(frame).bottom));
       }
       for (final control in [
         'box-circuit-system',

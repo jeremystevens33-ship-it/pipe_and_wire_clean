@@ -1,4 +1,17 @@
-# Mac / iPhone checkpoint — December 5, 2026
+# Mac / iPhone checkpoint
+
+## December 8 — next device build
+
+Use `origin/codex/phone-sync` for the next iPhone build. Its base `a0ce1fb`
+combines the Windows checkpoint with the Mac iPhone sharing and Quick Look
+commit `8dd8f98`. Fetch and verify the branch in the Mac checkout before
+building. Preserve any local edits and use a clean checkout if needed.
+
+Run `flutter pub get`, then `pod install` in `ios`. Open
+`ios/Runner.xcworkspace` in Xcode and install the signed Release build over the
+existing Pipe & Wire app. Verify launch and saved projects. The main device
+checks are the Box Layout Strut sheet bottom border, width of the Space screen
+and Pipe 1 Panel keypad, and the expanded Box Layout dimension ticks.
 
 ## December 7 — Android attachment opening and Mac source sync
 

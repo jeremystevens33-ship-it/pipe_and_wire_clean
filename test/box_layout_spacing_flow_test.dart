@@ -54,6 +54,7 @@ void main() {
       of: find.byKey(const ValueKey('box-fit-calculator')),
       matching: find.byType(Container)).first);
     final wholeNumber = calculatorRect();
+    expect(wholeNumber.width, closeTo(390, 1));
     await tapText(t, '1/16');
     final fractional = calculatorRect();
     expect(fractional.left, closeTo(wholeNumber.left, .1));

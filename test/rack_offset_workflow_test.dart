@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/rack_builder_11.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
+import 'package:pipe_and_wire_clean/offset_starting_point_screen.dart' show OffsetStartingPointScreen;
+import 'package:pipe_and_wire_clean/bending_data.dart' show OffsetLayoutDirection;
 
 Widget phoneInsets(BuildContext context, Widget? child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
@@ -57,6 +59,85 @@ Future<void> mountOffset(WidgetTester tester, RackState rack,
 }
 
 void main() {
+  for (final direction in [-1, 1]) {
+    testWidgets('standalone Parallel Offset hands off direction $direction',
+        (tester) async {
+      await phone(tester);
+      await tester.pumpWidget(MaterialApp(
+          builder: phoneInsets, home: const OffsetStartingPointScreen()));
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pump();
+        await tester.tap(target);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      await tap(find.text('SKIP BENDER INFO'));
+      await tap(find.text('Full'));
+      await tap(find.text('YES'));
+      final dynamic offset = tester.state(find.byType(OffsetStartingPointScreen));
+      offset.offsetHeightCtl.text = '8';
+      offset.angleCtl.text = '30';
+      offset.distanceCtl.text = '66';
+      await tester.pump();
+      await tap(find.text('DONE'));
+      await tap(find.text('PAST OBSTRUCTION'));
+      await tap(find.text('CONTINUE'));
+      await tap(find.text('4. CALCULATE'));
+      expect(find.text('Distance Between Bends'), findsOneWidget);
+      expect(find.text('16"'), findsWidgets);
+      expect(find.text('Shrink'), findsOneWidget);
+      await tap(find.text('Parallel'));
+
+      Finder field(TextEditingController controller) => find.ancestor(
+          of: find.byWidgetPredicate((widget) =>
+              widget is TextField && widget.controller == controller),
+          matching: find.byType(GestureDetector)).first;
+      await tap(field(offset.parallelPipeCountCtl));
+      final keypad = tester.widget<NumericInputKeypad>(find.byType(NumericInputKeypad));
+      keypad.onTap('3');
+      keypad.onTap('✔');
+      keypad.onTap('2');
+      keypad.onTap('✔');
+      await tester.pump();
+      expect(find.byType(NumericInputKeypad), findsNothing);
+      expect(offset.parallelPipeCountCtl.text, '3');
+      expect(offset.parallelSpacingCtl.text, '2');
+      await tap(find.byKey(ValueKey('offset-rack-direction-$direction')));
+      await tap(find.text('SHOW RESULTS'));
+      final rack = tester.element(find.byType(RackBuilderScreen)).read<RackState>();
+      expect(rack.offsetDirectionSign, direction);
+      expect(rack.offsetLayoutDirection, OffsetLayoutDirection.pastObstruction);
+      expect(rack.allConduits, hasLength(3));
+      Finder pipe(int number) => find.byWidgetPredicate((widget) =>
+          widget is Semantics && widget.properties.label == 'Pipe $number, 1/2"');
+      expect(tester.getCenter(pipe(1)).dx, direction == -1
+          ? greaterThan(tester.getCenter(pipe(3)).dx)
+          : lessThan(tester.getCenter(pipe(3)).dx));
+      await tap(pipe(3));
+      expect(rack.selectedPipeIndex, 2);
+      final selected = rack.allConduits.last;
+      final picture = find.byKey(const ValueKey('rack-result-picture'));
+      for (final mark in [selected.markA, selected.markB]) {
+        expect(find.descendant(of: picture,
+            matching: find.text(RackState.inchFmt(mark))), findsOneWidget);
+      }
+      if (direction == 1) {
+        rack.addBendSegment('First bend', 90, 60);
+        rack.addFittingSegment('Pull point', 0);
+        rack.addBendSegment('Next bend', 22.5, 60);
+        await tester.pump();
+        await tap(find.text('H'));
+        expect(find.text('Degrees'), findsOneWidget);
+        expect(find.text('22.5°'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
   for (final rolling in [false, true]) {
     testWidgets('new offset highlights Distance first: rolling=$rolling', (tester) async {
       await phone(tester);

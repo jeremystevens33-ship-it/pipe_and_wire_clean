@@ -5,13 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/job_board_screen.dart';
 
 void main() {
-  testWidgets('Front task controls edit and complete without expanding details',
+  testWidgets('Detailed task cards edit and complete without expanding',
       (tester) async {
     final task = BoardTask(id: 'front', title: 'Lighting');
     SharedPreferences.setMockInitialValues({
       'job_board_v1': jsonEncode({
         'tasks': [task.toJson()],
-        'daily': []
+        'daily': [],
+        'compactTasks': false,
       })
     });
     tester.view.physicalSize = const Size(320, 568);
@@ -27,8 +28,10 @@ void main() {
     expect(find.text('Workers'), findsNothing);
     await tester.tap(find.byTooltip('Edit task'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byType(TextFormField).first, 'Lighting on level one');
+    tester
+        .widget<TextFormField>(find.byType(TextFormField).first)
+        .controller!
+        .text = 'Lighting on level one';
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Lighting on level one'), findsOneWidget);
@@ -83,10 +86,10 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('5. Daily notes'), 180,
+    await tester.scrollUntilVisible(find.text('6. Daily notes'), 180,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('5. Daily notes'));
+    await tester.tap(find.text('6. Daily notes'));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     List notes() =>
@@ -104,14 +107,18 @@ void main() {
     }
 
     await tap(find.byTooltip('Edit daily note').first);
-    await tester.enterText(
-        find.byType(TextFormField).first, 'Discard this edit');
+    tester
+        .widget<TextFormField>(find.byType(TextFormField).first)
+        .controller!
+        .text = 'Discard this edit';
     await tap(find.text('Cancel'));
     expect(notes().first['text'], 'Installed boxes');
     await tap(find.byTooltip('Edit daily note').first);
-    await tester.enterText(
-        find.byType(TextFormField).first, 'Installed boxes and connectors');
-    await tap(find.text('Save note'));
+    tester
+        .widget<TextFormField>(find.byType(TextFormField).first)
+        .controller!
+        .text = 'Installed boxes and connectors';
+    await tap(find.text('Save'));
     expect(notes(), hasLength(2));
     expect(notes().first['text'], 'Installed boxes and connectors');
     expect(notes().first['date'], '2026-10-09T00:00:00.000');
@@ -130,7 +137,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
-    await tap(find.text('5. Daily notes'));
+    await tap(find.text('6. Daily notes'));
     expect(find.text('Installed boxes and connectors'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -97,7 +97,6 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   final angleCtl = TextEditingController();
   final parallelSpacingCtl = TextEditingController();
   final parallelPipeCountCtl = TextEditingController();
-  final parallelPipeSizeCtl = TextEditingController();
 
   final takeUpCtl = TextEditingController();
   final gainCtl = TextEditingController();
@@ -125,6 +124,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     _loadCustomBenders();
 
     parallelSpacingCtl.addListener(_onParallelSpacingChanged);
+    parallelPipeCountCtl.addListener(_onParallelSpacingChanged);
     distanceCtl.addListener(_onInputChanged);
     offsetHeightCtl.addListener(_onInputChanged);
     rollingVerticalCtl.addListener(_onInputChanged);
@@ -256,6 +256,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       overallCtl,
       angleCtl,
       parallelSpacingCtl,
+      parallelPipeCountCtl,
       takeUpCtl,
       gainCtl,
       radiusCtl,
@@ -419,9 +420,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       }
     }
     if (_activeController == parallelPipeCountCtl) {
-      _showKeypad(parallelPipeSizeCtl);
-    } else if (_activeController == parallelPipeSizeCtl) {
-      _showKeypad(parallelSpacingCtl);
+      _showKeypad(parallelSpacingCtl, clearFirst: false);
     } else if (_activeController == parallelSpacingCtl) {
       _hideKeypad();
     }
@@ -430,17 +429,16 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   void _commitActiveFieldFormatting() {
     final c = _activeController;
     if (c == null || c.text.trim().isEmpty) return;
+    if (c == parallelPipeCountCtl) return;
     if (c == angleCtl) {
       final angle = double.tryParse(c.text.replaceAll('°', '').trim()) ?? 0;
-      if (angle > 0) c.text = angle.toString().replaceAll('.0', '');
+      if (angle > 0) c.text = angle.toString().replaceFirst(RegExp(r'\.0$'), '');
       return;
     }
     final v = parseInches(c.text);
-    c.text = v == 0
+    c.text = v == 0 && c != parallelSpacingCtl
         ? ''
-        : (c == parallelPipeCountCtl
-            ? v.toInt().toString()
-            : fmtInches(v).replaceAll('"', ''));
+        : fmtInches(v).replaceAll('"', '');
   }
 
   void _onKeypadTap(String value) {
@@ -631,8 +629,17 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     });
   }
 
+  int? get _parallelPipeCount => int.tryParse(parallelPipeCountCtl.text.trim());
+
+  bool get _canOpenRackBuilder =>
+      (_parallelPipeCount ?? 0) > 0 &&
+      parallelSpacingCtl.text.trim().isNotEmpty &&
+      (_isSpaceBetweenMode || parseInches(parallelSpacingCtl.text) > 0) &&
+      (!_isRollingOffset || _parallelDirection.abs() == 1);
+
   void _openRackBuilder() {
-    final int count = int.tryParse(parallelPipeCountCtl.text) ?? 3;
+    if (!_canOpenRackBuilder) return;
+    final int count = _parallelPipeCount!;
     final double spacing = parseInches(parallelSpacingCtl.text);
     final String sizeName = _selectedPipeSize != null
         ? bending_data.pipeSizes[_selectedPipeSize] ?? '1/2"'
@@ -750,7 +757,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     String message;
     if (_isResultsExpanded) {
       if (_isQuickMode) {
-        message = 'Quick offset complete. Travel and shrink are final.';
+        message = 'Space your bend marks by the Distance Between Bends. '
+            'Shrink is how much shorter the run will be after bending.';
       } else if (_isArrowMethod) {
         message =
             'A, B, and C are ready-to-use marks; shrink is included.\nTap Parallel to build the rack.';
@@ -1695,16 +1703,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             label: 'SHOW RESULTS',
             height: 60,
             fontSize: 20,
-            isActive: parallelSpacingCtl.text.trim().isNotEmpty &&
-                parallelPipeCountCtl.text.trim().isNotEmpty &&
-                (!_isRollingOffset ||
-                    _parallelDirection == -1 ||
-                    _parallelDirection == 1),
-            onTap: (!_isRollingOffset ||
-                    _parallelDirection == -1 ||
-                    _parallelDirection == 1)
-                ? _openRackBuilder
-                : null,
+            isActive: _canOpenRackBuilder,
+            onTap: _canOpenRackBuilder ? _openRackBuilder : null,
           ),
         ]));
   }
@@ -1712,6 +1712,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   Widget _directionArrow(int turns, int val) {
     final active = _parallelDirection == val;
     return GestureDetector(
+        key: ValueKey('offset-rack-direction-$val'),
         onTap: () => setState(() => _parallelDirection = val),
         child: Container(
             height: 50,

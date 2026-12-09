@@ -37,6 +37,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(TextFormField));
     await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(AlphaInputKeypad)).width,
+        greaterThanOrEqualTo(400));
     final label = find.byKey(const ValueKey('box-panel-label'));
     final scroll = find
         .ancestor(of: label, matching: find.byType(SingleChildScrollView))

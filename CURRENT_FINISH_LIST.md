@@ -207,6 +207,12 @@ Left graduation is corrected in the December 7 follow-up above.
   keypad dismissal, direction selection, synchronized pipe highlights and
   corresponding marks in normal and expanded results. Keep this distinct from
   the accepted Rack Kick 90 review.
+- [ ] **Phone review:** standalone Offset → Parallel → Rack Builder. Confirm Pipe
+  Count advances to Spacing and a left or right handoff highlights the same pipe
+  as its marks. In the Hub, check a non-24-inch corner support edit and the
+  running bend degrees since the last pull point.
+- [ ] **Pull-point setup:** offer a conduit or box choice and collect the box
+  dimensions when Box is selected.
 
 Confirmed causes: picture selection used `selectedPipe % 3`, so the fifth pipe
 lit the middle dot; displayed marks still used the actual selected conduit.
@@ -263,6 +269,11 @@ Photo references: `IMG_20261205_212308361_HDR.jpg` (keypad) and
 
 ### Shared bender questions
 
+- [ ] **Mixed hand and machine benders:** Rack Builder stores bender data by
+  pipe size, but the bend reference selection is shared across the rack. Check
+  per-pipe Hook and Notch calculations and instructions before relying on a
+  mixed rack's marks. User-submitted bender photos and data are in [Future](FUTURE.md).
+
 - [x] **December 4 — custom bender access confirmed on iPhone:** Jeremy found
   Create / Edit Custom Bender in Change Bender. Do not repeat the missing-option
   investigation. Remembered setup and saved-bender editing remain implemented;
@@ -289,6 +300,10 @@ No pending layout change. Feet - Inch - Fraction's revised arrangement was
 accepted November 29; Triangle keeps its existing layout.
 
 ### Box Layout
+
+- [ ] **iPhone review:** check the bottom corners of the Strut sheet, full
+  width on Space, and the numeric dimension marks beside expanded Strut View.
+  Box View uses the same blue-gray enclosure and hides the metal strut bands.
 
 - [ ] **December 4 phone check:** resize a manually edited expanded layout from
   24 to 36 inches: the row recenters while preserving its existing spacing; shrink
@@ -394,6 +409,9 @@ Recorded December 3; planning only, not part of the current release.
 
 ### Pipe + Box Fill — Derating + Voltage Drop
 
+- [ ] **iPhone review:** open Pipe 1 setup and check the wider Panel keypad.
+  In Box Design, verify the zoom, Fit, and device controls inside the frame.
+
 - [ ] **Check:** Length/Load wheel feel and concise readable hints on the phone.
   Wheel/cue implementation is complete; this is the remaining hands-on check.
 
@@ -458,6 +476,10 @@ Details when needed: [Power Hub](POWER_HUB_PLAN.md).
 
 ## Job Board
 
+- [ ] **iPhone review:** open Task list, tap Add, and tap the Task name
+  keyboard icon in landscape. Verify Done and Cancel typing remain reachable
+  with larger text. Check that both Save and Cancel close the task form.
+
 - **Parked December 7 at Jeremy's explicit request:** no new crew-message,
   self-phone or file-opening work. Message Crew/profile-phone additions were
   removed from active source; their code/test are backed up under
@@ -496,8 +518,8 @@ Details when needed: [Power Hub](POWER_HUB_PLAN.md).
   not identify the person by phone number. Optional numbers are editable in the
   foreman's roster; profile self-entry and automatic recipient population are
   not implemented. Candidate UX: My Profile phone field, current-job crew/foreman
-  contacts, and a reviewed Share with Crew flow through Messages. Group PW file
-  delivery still needs testing with a file-capable group; recipients explicitly
+  contacts, and Messages drafts addressed to the foreman or the current crew.
+  Group PW file delivery still needs testing with a file-capable group; recipients explicitly
   import, rather than live sync. No messages sent or new group feature built.
 
 - [ ] **December 7 Motorola Messages return check:** Jeremy reports returning
@@ -523,10 +545,10 @@ Details when needed: [Power Hub](POWER_HUB_PLAN.md).
   cases and identifies the Apply path. Verify one known changed task on iPhone
   before/after explicit Apply; do not reopen the accepted Box Layout transport.
   Mac native changes still need transfer before cross-machine merging.
-- [ ] **Test follow-up:** two broader `job_board_actions_test.dart` checks fail
-  locating Edit task and daily-note controls. Neither task/note screen was changed
-  in this import investigation; no phone defect is established from those finder
-  failures. Log: `.dart_tool/crew_import_broader_dec7.log`.
+- [x] **Job Board forms:** wait for dialog dismissal before releasing task and
+  daily-note text controllers. The updated `job_board_actions_test.dart`
+  checks pass for task edits, completion and reopening, and daily-note edit,
+  cancel, delete and reload.
 
 - [ ] **Check:** current worker assignments, dated-task reopen/calendar behavior,
   long text and dictation on the installed build. Earlier confirmed clipboard,

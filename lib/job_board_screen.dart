@@ -74,12 +74,22 @@ final _jobBoardTheme = ThemeData.dark().copyWith(
 
 // Dialog routes live above the screen's Theme in the navigator. Apply the
 // board theme explicitly so they cannot inherit the app's light theme.
-Future<T?> _showJobDialog<T>(
-        {required BuildContext context, required WidgetBuilder builder}) =>
-    showDialog<T>(
-        context: context,
-        builder: (dialogContext) =>
-            Theme(data: _jobBoardTheme, child: builder(dialogContext)));
+Future<T?> _showJobDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool waitForDismissal = false,
+}) async {
+  ModalRoute<T>? route;
+  final result = await showDialog<T>(
+    context: context,
+    builder: (dialogContext) {
+      if (waitForDismissal) route = ModalRoute.of<T>(dialogContext);
+      return Theme(data: _jobBoardTheme, child: builder(dialogContext));
+    },
+  );
+  await route?.completed;
+  return result;
+}
 
 class JobMaterial {
   JobMaterial(
@@ -1073,6 +1083,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
     final result = await _showJobDialog<List<String>>(
       context: context,
+      waitForDismissal: true,
       builder: (context) => Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
         clipBehavior: Clip.antiAlias,
@@ -1239,8 +1250,6 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 ]))),
       ),
     );
-    // Wait until the dialog has finished animating before releasing its fields.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
     for (final controller in controllers) {
       controller.dispose();
     }
@@ -1607,6 +1616,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     final clearSignal = ValueNotifier<int>(0);
     final result = await _showJobDialog<Map<String, String>>(
         context: context,
+        waitForDismissal: true,
         builder: (context) => StatefulBuilder(
               builder: (context, update) => AlertDialog(
                 title: Text(note == null ? 'Daily note' : 'Edit daily note'),
@@ -1699,7 +1709,6 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 ],
               ),
             ));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
     clearSignal.dispose();
     controller.dispose();
     if (result != null && mounted) {

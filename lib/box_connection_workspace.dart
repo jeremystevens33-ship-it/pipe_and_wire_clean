@@ -1400,10 +1400,8 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
             child: SizedBox(
                 height: viewportHeight,
                 child: DecoratedBox(
-                    key: const ValueKey('box-fixed-frame'),
                     decoration: BoxDecoration(
                         color: const Color(0xFF171E22),
-                        border: Border.all(color: widget.statusColor, width: 2),
                         borderRadius: BorderRadius.circular(10)),
                     child: Padding(
                         padding: const EdgeInsets.all(3),
@@ -1987,8 +1985,13 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
           null,
           active: _step == 2));
 
-  @override
-  Widget build(BuildContext context) => Column(children: [
+  Widget _buildFramedViewport() => DecoratedBox(
+      key: const ValueKey('box-fixed-frame'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+          border: Border.all(color: widget.statusColor, width: 2),
+          borderRadius: BorderRadius.circular(10)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (widget.fillAvailableSpace)
           Expanded(child: _buildViewport())
         else
@@ -2035,6 +2038,14 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
                                 style: const TextStyle(
                                     color: Colors.white, fontSize: 13))))),
             ])),
+      ]));
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        if (widget.fillAvailableSpace)
+          Expanded(child: _buildFramedViewport())
+        else
+          _buildFramedViewport(),
         if (_reviewedSplice != null)
           _junctionDetails(_reviewedSplice!)
         else
