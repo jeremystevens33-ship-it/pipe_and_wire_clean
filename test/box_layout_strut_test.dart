@@ -1187,6 +1187,8 @@ void main() {
     await t.pump();
     expect(t.widget<Text>(find.byKey(const ValueKey('box-back-depth-0'))).data,
         '3/8"');
+    final previewStrut = find.byKey(const ValueKey('box-preview-strut'));
+    expect(previewStrut, findsNothing);
     await t.tap(find.byKey(const ValueKey('box-strut-button')));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
@@ -1200,6 +1202,16 @@ void main() {
     await t.tap(find.byKey(const ValueKey('box-strut-done')));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
+    expect(previewStrut, findsOneWidget);
+    final section = t.getRect(find
+        .ancestor(of: previewStrut, matching: find.byType(Stack))
+        .first);
+    final band = t.getRect(previewStrut);
+    expect(band.bottom, closeTo(section.bottom, .01));
+    expect(band.height, closeTo((section.height - 29) * 1.625 / 4, .01));
+    final depthLabel = find.byKey(const ValueKey('box-back-depth-0'));
+    expect(t.getCenter(depthLabel).dy, closeTo(band.center.dy, .01));
+    expect(t.widget<Text>(depthLabel).style?.color, Colors.black);
     expect(t.widget<Text>(find.byKey(const ValueKey('box-back-depth-0'))).data,
         '2"');
     await t.tap(find.text('#'));
@@ -1895,10 +1907,10 @@ void main() {
         as ({Offset start, Offset end, String label});
     final supportForDimension = painter().rows[painter().activeRow];
     final geometry = painter().g;
-    expect(strut.start, Offset(geometry.box.right + 42,
+    expect(strut.start, Offset(geometry.box.right + 28,
         geometry.y(supportForDimension.row.startIn)));
     expect(strut.end,
-        Offset(geometry.box.right + 42, geometry.y(supportForDimension.face)));
+        Offset(geometry.box.right + 28, geometry.y(supportForDimension.face)));
     expect(strut.label,
         '${painter().format(supportForDimension.face - supportForDimension.row.startIn)}″');
     expect(painter().rowStartText(1), contains('Row 2 start   7'));

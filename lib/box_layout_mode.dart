@@ -19,6 +19,13 @@ import 'app_share.dart';
 import 'swirling_help_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const _boxFillColor = Color(0xFF69747D);
+const _strutMetalColors = [
+  Color(0xFFC2C4C6),
+  Color(0xFF979A9D),
+  Color(0xFFAAADB0),
+];
+
 // Leave empty-space drags to the viewport, even while choosing a group.
 class _BoxGroupPanRecognizer extends PanGestureRecognizer {
   bool Function(Offset)? canStart;
@@ -1940,9 +1947,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   // KEYPAD & OPERATORS
   // =====================================================
 
-  Widget _textBtn(String label, {double font = 15, VoidCallback? onTap}) {
+  Widget _textBtn(String label,
+      {double font = 15, double height = kButtonH, VoidCallback? onTap}) {
     return Container(
-      height: kButtonH,
+      height: height,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -2217,12 +2225,13 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     );
   }
 
-  Widget _buildFullKeypad() {
+  Widget _buildFullKeypad({bool compact = false}) {
     if (isSuccess && _step == WorkflowStep.done) {
       return const SizedBox.shrink();
     }
 
     final hideNumGrid = _step == WorkflowStep.pipeSizes;
+    final keyHeight = compact ? 42.0 : kButtonH;
 
     return Column(
       children: [
@@ -2233,18 +2242,18 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
               final gridW = (contentW - kGridSpacing) / 2;
               final numPad = <Widget>[
                 for (int i = 1; i <= 14; i++)
-                  _textBtn(i.toString(), onTap: () {
+                  _textBtn(i.toString(), height: keyHeight, onTap: () {
                     HapticFeedback.lightImpact();
                     _onKey(i.toString());
                   }),
-                _textBtn('0', onTap: () {
+                _textBtn('0', height: keyHeight, onTap: () {
                   HapticFeedback.lightImpact();
                   _onKey('0');
                 }),
               ];
               final fracPad = <Widget>[
                 for (final f in _fractions)
-                  _textBtn(f, font: 12, onTap: () {
+                  _textBtn(f, font: 12, height: keyHeight, onTap: () {
                     HapticFeedback.lightImpact();
                     _onKey(f);
                   }),
@@ -2273,217 +2282,284 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   // BOTTOM PIPE STRIP
   // =====================================================
 
-  Widget _buildBottomScrollBar() {
+  Widget _buildBottomScrollBar({bool showMeasurements = true}) {
+    final showResults = isSuccess && showMeasurements;
+    final hasStrut = !_useOffset && _strutPieces.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kOuterPad),
       child: Container(
-        height: 148, // overflow fix
-        padding: const EdgeInsets.all(kInnerPad),
+        height: 148,
+        padding: hasStrut ? null : const EdgeInsets.all(kInnerPad),
         decoration: BoxDecoration(
-          color: const Color(0xFF4E4E52),
+          color: _boxFillColor,
           borderRadius: BorderRadius.circular(kRadius),
           border: Border.all(color: const Color(0xFF9E9E9E), width: 1.5),
         ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            if (_pipes.isEmpty) {
-              return const SizedBox(width: double.infinity);
+        clipBehavior: hasStrut ? Clip.antiAlias : Clip.none,
+        child: !hasStrut
+            ? _buildPreviewPipes(showResults)
+            : LayoutBuilder(builder: (context, bounds) {
+                final labelHeight = showResults ? 29.0 : 0.0;
+                final face = _rowStartIn + _strut.projectionIn;
+                final largestOD = _pipeODs.fold(1.0, math.max);
+                final depth = math.max(4.0, face + largestOD);
+                final scale = (bounds.maxHeight - labelHeight) / depth;
+                final strutHeight = _strut.projectionIn * scale;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: _rowStartIn * scale,
+                      height: strutHeight,
+                      child: Column(
+                        key: const ValueKey('box-preview-strut'),
+                        children: [
+                          for (final piece in _strutPieces.reversed)
+                            Expanded(
+                              flex: math.max(1, (piece * 16).round()),
+                              child: const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: _strutMetalColors,
+                                  ),
+                                  border: Border.symmetric(
+                                    horizontal: BorderSide(color: Colors.white70),
+                                  ),
+                                ),
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: kInnerPad),
+                      child: _buildPreviewPipes(showResults,
+                          scale: scale, supportHeight: face * scale,
+                          strutHeight: strutHeight,
+                          maxPipeDiameter: largestOD * scale),
+                    ),
+                  ],
+                );
+              }),
+      ),
+    );
+  }
+
+  Widget _buildPreviewPipes(bool showResults,
+      {double? scale,
+      double supportHeight = 0,
+      double strutHeight = 0,
+      double maxPipeDiameter = 0}) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (_pipes.isEmpty) {
+          return const SizedBox(width: double.infinity);
+        }
+
+        final contentW = c.maxWidth;
+        final slotW = math.max(
+          math.max(68.0, maxPipeDiameter),
+          (contentW - (kVisibleSlots - 1) * kGridSpacing) / kVisibleSlots,
+        );
+
+        Widget pipeWidget(int i) {
+          final label = _pipes[i];
+
+          String topLabel = "--";
+          String bottomLabel = "--";
+
+          if (showResults) {
+            if (_centerMarksIn.isNotEmpty && i < _centerMarksIn.length) {
+              if (_centerToCenterMode) {
+                if (i == 0) {
+                  topLabel = "--";
+                } else {
+                  topLabel = _formatToSixteenth(
+                      _centerMarksIn[i] - _centerMarksIn[i - 1]);
+                }
+              } else if (_boxWidth.trim().isNotEmpty &&
+                  _parseInches(_boxWidth) > 0) {
+                topLabel = _formatToSixteenth(_centerMarksIn[i]);
+              }
             }
 
-            final contentW = c.maxWidth;
-            final slotW = math.max(
-              68.0,
-              (contentW - (kVisibleSlots - 1) * kGridSpacing) / kVisibleSlots,
-            );
+            if (i < _boxBackDepthsIn.length) {
+              bottomLabel = _formatToSixteenth(_boxBackDepthsIn[i]);
+            }
+          }
 
-            Widget pipeWidget(int i) {
-              final label = _pipes[i];
+          final isLastPipe = i == _pipes.length - 1;
+          final od = i < _pipeODs.length ? _pipeODs[i] : 0.0;
+          final diameter = scale == null ? kCircleSize : (od > 0 ? od : 1) * scale;
+          final tickHeight = scale == null ? 20.0 : 6.0;
+          final depthLabel = Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                bottomLabel == '--' ? bottomLabel : '$bottomLabel"',
+                key: ValueKey('box-back-depth-$i'),
+                maxLines: 1,
+                style: TextStyle(
+                  color: scale == null ? Colors.white : Colors.black,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          );
 
-              String topLabel = "--";
-              String bottomLabel = "--";
-
-              if (isSuccess) {
-                if (_centerMarksIn.isNotEmpty && i < _centerMarksIn.length) {
-                  if (_centerToCenterMode) {
-                    if (i == 0) {
-                      topLabel = "--";
-                    } else {
-                      topLabel = _formatToSixteenth(
-                          _centerMarksIn[i] - _centerMarksIn[i - 1]);
-                    }
-                  } else if (_boxWidth.trim().isNotEmpty &&
-                      _parseInches(_boxWidth) > 0) {
-                    topLabel = _formatToSixteenth(_centerMarksIn[i]);
+          return GestureDetector(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              setState(() {
+                if (isError && isLastPipe && _pipes.length > 1) {
+                  _pipes.removeAt(i);
+                  _recomputeLayout();
+                  if (!isError) {
+                    _step = WorkflowStep.done;
+                    _hasCompletedOnce = true;
                   }
+                  return;
                 }
 
-                if (i < _boxBackDepthsIn.length) {
-                  bottomLabel = _formatToSixteenth(_boxBackDepthsIn[i]);
+                if (_showErrorBanner) {
+                  _errorAcknowledged = true;
                 }
-              }
-
-              final isLastPipe = i == _pipes.length - 1;
-
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  setState(() {
-                    if (isError && isLastPipe && _pipes.length > 1) {
-                      _pipes.removeAt(i);
-                      _recomputeLayout();
-                      if (!isError) {
-                        _step = WorkflowStep.done;
-                        _hasCompletedOnce = true;
-                      }
-                      return;
-                    }
-
-                    if (_showErrorBanner) {
-                      _errorAcknowledged = true;
-                    }
-                    _activePipeIndex = i;
-                    _scrollToActivePipe();
-                    _step = WorkflowStep.pipeSizes;
-                    _currentInput = "";
-                  });
-                },
-                child: SizedBox(
-                  width: slotW,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (isSuccess) ...[
-                        SizedBox(
-                          height: 20,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              width: 2,
-                              height: 16,
-                              color: const Color(0xFFD0D0D0),
-                            ),
-                          ),
+                _activePipeIndex = i;
+                _scrollToActivePipe();
+                _step = WorkflowStep.pipeSizes;
+                _currentInput = "";
+              });
+            },
+            child: SizedBox(
+              width: slotW,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (showResults) ...[
+                    SizedBox(
+                      height: tickHeight,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: 2,
+                          height: tickHeight - 2,
+                          color: const Color(0xFFD0D0D0),
                         ),
-                        const SizedBox(height: 1),
-                        SizedBox(
-                          height: 18,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                topLabel == "--" ? topLabel : '$topLabel"',
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                      ],
-                      Container(
-                        width: kCircleSize,
-                        height: kCircleSize,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: (isError && isLastPipe)
-                                ? const Color(0xFFE24E47)
-                                : (_activePipeIndex == i)
-                                    ? Colors.redAccent
-                                    : Colors.grey.shade300,
-                            width: ((isError && isLastPipe) ||
-                                    _activePipeIndex == i)
-                                ? 3.0
-                                : 2.2,
-                          ),
-                          color: Colors.black,
-                        ),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4.0),
-                              child: Text(
-                                (isError && isLastPipe)
-                                    ? "-"
-                                    : (label == "--" ? label : '$label"'),
-                                textAlign: TextAlign.center,
-                                softWrap: false,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    SizedBox(
+                      height: 18,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            topLabel == "--" ? topLabel : '$topLabel"',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ),
-                      if (isSuccess) ...[
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          height: 20,
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: Container(
-                              width: 2,
-                              height: 16,
-                              color: const Color(0xFFD0D0D0),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        SizedBox(
-                          height: 18,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                bottomLabel == "--"
-                                    ? bottomLabel
-                                    : '$bottomLabel"',
-                                key: ValueKey('box-back-depth-$i'),
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            return SingleChildScrollView(
-              controller: _pipeScrollController,
-              scrollDirection: Axis.horizontal,
-              child: Container(
-                constraints: BoxConstraints(minWidth: c.maxWidth),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (int i = 0; i < _pipes.length; i++) ...[
-                      pipeWidget(i),
-                      if (i != _pipes.length - 1)
-                        const SizedBox(width: kGridSpacing),
-                    ]
+                    ),
+                    const SizedBox(height: 4),
                   ],
-                ),
+                  if (scale != null) const Spacer(),
+                  Container(
+                    width: diameter,
+                    height: diameter,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: (isError && isLastPipe)
+                            ? const Color(0xFFE24E47)
+                            : (_activePipeIndex == i)
+                                ? Colors.redAccent
+                                : Colors.grey.shade300,
+                        width: ((isError && isLastPipe) ||
+                                _activePipeIndex == i)
+                            ? 3.0
+                            : 2.2,
+                      ),
+                      color: Colors.black,
+                    ),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Padding(
+                          padding: EdgeInsets.all(scale == null ? 4 : 2),
+                          child: Text(
+                            (isError && isLastPipe)
+                                ? "-"
+                                : (label == "--" ? label : '$label"'),
+                            textAlign: TextAlign.center,
+                            softWrap: false,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (scale != null) ...[
+                    SizedBox(
+                      height: strutHeight,
+                      child: showResults ? depthLabel : null,
+                    ),
+                    SizedBox(height: supportHeight - strutHeight),
+                  ],
+                  if (showResults && scale == null) ...[
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: tickHeight,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          width: 2,
+                          height: tickHeight - 2,
+                          color: const Color(0xFFD0D0D0),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    SizedBox(height: 18, child: depthLabel),
+                  ],
+                ],
               ),
-            );
-          },
-        ),
-      ),
+            ),
+          );
+        }
+
+        return SingleChildScrollView(
+          controller: _pipeScrollController,
+          scrollDirection: Axis.horizontal,
+          child: Container(
+            constraints: BoxConstraints(minWidth: c.maxWidth),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (int i = 0; i < _pipes.length; i++) ...[
+                  pipeWidget(i),
+                  if (i != _pipes.length - 1)
+                    const SizedBox(width: kGridSpacing),
+                ]
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -5937,9 +6013,39 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   // BUILD
   // =====================================================
 
+  Widget _buildSpacingPrompt() {
+    final value = _spacingEntryValue;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFF9E9E9E)),
+        borderRadius: BorderRadius.circular(kRadius),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+          _spacingEntryCenters
+              ? 'Enter center-to-center spacing'
+              : 'Enter clear space between pipes',
+          key: const ValueKey('box-entry-prompt'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        Text(
+          value.isEmpty ? 'Tap ✓ to confirm' : '$value"  ·  Tap ✓ to confirm',
+          key: const ValueKey('box-active-input-value'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.w700),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMRActive = _mrBadge != null;
+    final enteringSpacing = _step == WorkflowStep.spacing;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -5947,23 +6053,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
         Expanded(
             child: LayoutBuilder(
                 builder: (context, bounds) {
-                  final calculator = SizedBox(
-                        width: bounds.maxWidth,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 0, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: isMRActive
-                                  ? const Color(0xFF3AAE75)
-                                  : const Color(0x88FF3B30),
-                              width: isMRActive ? 2.5 : 2.0,
-                            ),
-                          ),
-                          clipBehavior: Clip.hardEdge,
-                          child: Column(
+                  final controls = Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const SizedBox(height: 6),
@@ -5996,15 +6086,18 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                                 )),
                                         ])),
                               const SizedBox(height: 6),
-                              _buildFullKeypad(),
+                              _buildFullKeypad(compact: enteringSpacing),
                               const SizedBox(height: 6),
-                              _buildBottomScrollBar(),
-                              const SizedBox(height: 4),
-                              _buildQuickTradeSizeBar(),
-                              const SizedBox(height: 4),
-                              _buildMeasurementRuler(),
-                              const SizedBox(height: 4),
-                              _buildDisplayBar(),
+                              _buildBottomScrollBar(
+                                  showMeasurements: !enteringSpacing),
+                              if (!enteringSpacing) ...[
+                                const SizedBox(height: 4),
+                                _buildQuickTradeSizeBar(),
+                                const SizedBox(height: 4),
+                                _buildMeasurementRuler(),
+                                const SizedBox(height: 4),
+                                _buildDisplayBar(),
+                              ],
                               if (_hasCompletedOnce &&
                                   _step != WorkflowStep.spacing &&
                                   _pipes.isNotEmpty &&
@@ -6036,12 +6129,35 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                                             label: const Text('EXPAND BOX VIEW')))),
                               const SizedBox(height: 6),
                             ],
-                          ),
-                        ));
+                  );
+                  final calculator = SizedBox(
+                    width: bounds.maxWidth,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isMRActive
+                              ? const Color(0xFF3AAE75)
+                              : const Color(0x88FF3B30),
+                          width: isMRActive ? 2.5 : 2,
+                        ),
+                      ),
+                      clipBehavior: Clip.hardEdge,
+                      child: enteringSpacing
+                          ? Column(mainAxisSize: MainAxisSize.min, children: [
+                              Flexible(child: SingleChildScrollView(child: controls)),
+                              _buildSpacingPrompt(),
+                            ])
+                          : controls,
+                    ),
+                  );
                   const calculatorKey = ValueKey('box-fit-calculator');
-                  if (_step == WorkflowStep.spacing) {
-                    return SingleChildScrollView(
+                  if (enteringSpacing) {
+                    return Align(
                       key: calculatorKey,
+                      alignment: Alignment.topCenter,
                       child: calculator,
                     );
                   }
@@ -6052,7 +6168,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                     child: calculator,
                   );
                 })),
-        _buildOutsideInfoBar(),
+        if (!enteringSpacing) _buildOutsideInfoBar(),
       ],
     );
   }
@@ -6167,7 +6283,7 @@ class _BoxTopPainter extends CustomPainter {
     }
     final support = rows![activeRow];
     if (support.row.useOffset || support.row.pieces.isEmpty) return null;
-    final x = g.box.right + 42;
+    final x = g.box.right + 28;
     return (
       start: Offset(x, g.y(support.row.startIn)),
       end: Offset(x, g.y(support.face)),
@@ -6403,7 +6519,7 @@ class _BoxTopPainter extends CustomPainter {
     final box = g.box;
     canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(5)),
-        Paint()..color = const Color(0xFF304757));
+        Paint()..color = _boxFillColor);
     final readable = measurementLabelIndices;
     final labelPaints = <VoidCallback>[];
     final visibleRows = rowIndices?.toSet() ?? <int>{};
@@ -6426,11 +6542,7 @@ class _BoxTopPainter extends CustomPainter {
             Paint()
               ..shader = LinearGradient(
                       colors: r == activeRow
-                          ? const [
-                              Color(0xFFA8AFB8),
-                              Color(0xFF515B65),
-                              Color(0xFF89939D)
-                            ]
+                          ? _strutMetalColors
                           : const [
                               Color(0xFF4D555F),
                               Color(0xFF202830),

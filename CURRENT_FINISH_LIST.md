@@ -296,10 +296,27 @@ Details when needed: [Rack/bender record](RACK_BUILDER_TODO.md),
 
 ### Triangle + Shrink / Feet - Inch - Fraction
 
-No pending layout change. Feet - Inch - Fraction's revised arrangement was
-accepted November 29; Triangle keeps its existing layout.
+- [x] **December 10 Motorola review:** Jeremy accepted Triangle's opening diagram,
+  centered resizing, and the edit flow that locks a second measurement. The
+  revised Help explains the flow with an example. The iPhone walkthrough remains
+  on the release list.
+- [x] **November 29:** Feet - Inch - Fraction's revised arrangement was accepted.
 
 ### Box Layout
+
+- [x] **December 10 — Box color:** Jeremy approved the blue-gray Space preview
+  on the Motorola. The same fill now applies throughout the Box Layout workflow
+  and in expanded view.
+
+- [x] **December 10 — Results preview on Motorola:** Jeremy approved the
+  proportional pipe sizes, darker silver strut, and white top measurements
+  directly on the box. Box-back measurements sit in black on the strut.
+
+- [ ] **Next phone pass:** from a fresh EMT layout, add a strut and three pipes
+  (1 1/4″, 1 1/4″, 1″). Check that Space stays full width and the entry prompt is
+  visible in both modes. Confirm spacing, finish the layout, and open Expanded
+  View. Check the left depth dimension and right strut thickness ticks, then
+  switch to Box View. These changes are on the December 10 Motorola build.
 
 - [ ] **iPhone review:** check the bottom corners of the Strut sheet, full
   width on Space, and the numeric dimension marks beside expanded Strut View.
@@ -313,10 +330,13 @@ accepted November 29; Triangle keeps its existing layout.
   December 5: Jeremy confirmed recentering preserves spacing and equal-height
   result cards look right. Keep Undo and portrait-return checks independent.
 
-- [ ] **December 3 — Distribute Between phone check:** select exactly two endpoint
+- [x] **December 10 — Distribute Between → Undo:** Jeremy confirmed that Undo
+  restored the previous pipe positions on the Motorola.
+
+- [ ] **December 3 — other Distribute Between phone checks:** select exactly two endpoint
   conduits in the expanded view. Preview Equal clear gaps / Equal center-to-center;
   check the endpoint positions and pipes outside the range stay unchanged. Cancel
-  changes nothing; Apply moves only the middle conduits; one Undo restores them.
+  changes nothing; Apply moves only the middle conduits.
   Overlapping arrangements and adjacent endpoints must explain why Apply is disabled.
   PW exports should retain the new positions. Implementation, small-screen preview
   and 53 combined checks pass; Android build succeeds. Physical phone check pending.
@@ -353,8 +373,8 @@ accepted November 29; Triangle keeps its existing layout.
 
 - [ ] **December 1 — depth-label iPhone confirmation:** tap different-sized pipes
   in expanded Box View. The selected readout now identifies row, pipe and trade
-  size plus reference → center distance; the side dimension includes the pipe
-  number. Check From BOX BACK / STRUT FACE / WALL. Each green bottom depth mark
+  size plus reference → center distance; the side dimension shows the number
+  between its ticks where it fits. Check From BOX BACK / STRUT FACE / WALL. Each green bottom depth mark
   still belongs to its own pipe; tips explain the OD-radius difference. Geometry,
   multi-row editing, file and PDF regressions passed.
 

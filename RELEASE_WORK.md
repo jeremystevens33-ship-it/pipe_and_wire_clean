@@ -1,6 +1,67 @@
 # Pipe & Wire — Release Work
 
-Updated December 7, 2026.
+Updated December 10, 2026.
+
+## December 10 phone checkpoint
+
+- 51 focused Box Layout, Triangle Calculator, and Angle Finder orientation tests passed. The Motorola walkthrough confirmed the Triangle edits and the Box Layout results preview, and the latest Box Layout build installed and launched.
+- 54 focused Rack Builder tests passed across stage order, fit, offsets, saved rack files, and sharing. The joint device walkthrough still needs to cover Hub and expanded view, then saving, reopening, and continuing a sample rack.
+- On iPhone, check the Strut sheet bottom corners, both Space prompts, and the measurements in expanded Strut and Box views. The December 8 full-suite findings below remain open for release triage.
+
+## December 8 release walkthrough · `e8bb62e`
+
+**Checkpoint results:** the full Flutter test suite passed 1,111 tests and
+failed 34. The Android debug APK built and contains `com.example.pipe_and_wire_clean`
+version `1.0.0+1`. The Motorola was unavailable for installation, and the
+iPhone run remains with the Mac. Public release readiness is still open.
+
+- Some failures are outdated test expectations, including the Flutter starter
+  counter and tests looking for old Job Board button labels. Keep the affected
+  workflows in the device walkthrough.
+- Two Box Design failures reproduce on the previous checkpoint `a0ce1fb`.
+  Verify the device circuit indicator and the box-fill preview and saved result
+  when joining two conductors as a pull-through.
+- Eight Greenlee 881 catalog tests expect shoe model numbers in warnings that
+  now report piece-fit limits. Verify the warning expectations independently of
+  the catalog measurements.
+- Both 245″ Rack Builder rise tests found five supports where they expected six
+  on `e8bb62e` and `a0ce1fb`. Verify the intended support layout. Also check the
+  saved-circuit workflow where the test could not find its open control.
+- Local logs are `.dart_tool/release_e8bb62e_full.log` and
+  `.dart_tool/release_e8bb62e_android_build.log`.
+
+Use the same Git checkpoint on both phones. Record the build, phone, OS and
+result for each workflow. Run the main path in portrait, then check larger text
+or landscape where applicable. For each screen, start from Home, complete a
+realistic sample, check the result, change one input, and confirm the result
+updates. Where the feature saves work, close the app and reopen the saved item.
+Use sample projects for edits and imports.
+
+| Screen | Walkthrough and expected result | Android | iPhone |
+| --- | --- | --- | --- |
+| Home | Open every section and return Home. Check back navigation, Help, and visible buttons. | Pending | Pending |
+| Kick 90 | Select the actual bender, enter stub and kick dimensions, calculate and review marks, cut length and measuring end. Change the angle and recalculate. | Pending | Pending |
+| Back to Back 90 | Enter two stubs and the back-to-back dimension. Match both marks and the cut to a known layout from the same tape end. | Pending | Pending |
+| Offset | For Quick, use an 8″ offset at 30° and expect 16″ between bends. In Full, finish measurements with the check mark, then run both left and right Parallel handoffs and match the selected pipe to its marks. Run one Rolling Offset too. | Pending | Pending |
+| Saddles | Run a three-point and four-point saddle. Follow the measuring-end arrow and confirm that label positions agree with the numbers. For the three-point saddle, A is farthest, B is middle and C is closest. | Pending | Pending |
+| Segmented 90 + Radius | Enter a known radius and segment count. Check the bend list and recalculate after changing the count. | Pending | Pending |
+| Rack Builder | Plan a bend, straight section and second bend. Confirm stage order, support edits, degrees and stock totals in Hub and expanded view. Save, leave, reopen and continue. Use one bender family for this pass. | Pending | Pending |
+| Triangle + Shrink | Solve a 3–4–5 triangle and change one leg. Check the updated triangle and shrink results. | Pending | Pending |
+| Box Layout | Add mixed-size pipes, enter a clear gap, and verify centers in expanded view. Check the Strut sheet border and right-side thickness ticks. Change spacing, save in MR, reopen, and export an editable layout. | Pending | Pending |
+| Feet - Inch - Fraction | Add 1′ 6″ and 6″ and expect 2′. Test a fractional edit and Clear. | Pending | Pending |
+| Pipe + Box Fill / Derate + V Drop | Enter a known conduit and wire set. Review fill, derating and voltage drop. Open Pipe 1 setup and check the Panel keypad, then verify the zoom and device controls inside Box Design. Save and reopen. | Pending | Pending |
+| Load Calculator | Enter a sample panel, review totals, edit a load, and reopen the saved panel. | Pending | Pending |
+| Radius / Arc Finder | Use a known radius and angle. Check the reported arc and verify that it updates when an input changes. | Pending | Pending |
+| Angle Finder & Level | Compare a flat surface with a known tilt. Check updates, zero/reset and orientation behavior. | Pending | Pending |
+| Digital Reference Hub | Open a chart, find a known conduit OD, open phase colors, and return without losing navigation. | Pending | Pending |
+| Power Hub Solver | In the DC equation, enter 120 V and 5 A and expect 600 W. Switch to an AC configuration and check the mode-specific inputs. | Pending | Pending |
+| Job Board | Add a sample worker and task, assign it, complete it, add a daily note and reopen after relaunch. Check the keyboard and Save/Cancel in portrait. | Pending | Pending |
+| Code | Find a known reference, open it and return. Check that longer content scrolls and headings stay readable. | Pending | Pending |
+
+For the shared-file pass, send one sample editable Box Layout between the two
+phones, reopen it and verify the geometry. Record delivery and opening as
+separate results. During release review, a confirmed wrong calculation, crash,
+lost project, or blocked core workflow takes priority over cosmetics and new features.
 
 ## Motorola Messages direct opening parked
 
@@ -561,9 +622,9 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
 
 ## 5. Invited beta → public release
 
-- [ ] Triage the November 28 whole-suite result: 816 passed, 36 failed, as
-  recorded in MAC_IPHONE_HANDOFF.md. Separate outdated UI expectations from
-  actual calculation/workflow defects; focused passing tests do not close this.
+- [ ] Finish triaging the December 8 whole-suite result recorded above. Separate
+  outdated UI expectations from actual calculation and workflow defects, and
+  verify the remaining cases during the device walkthrough.
 
 
 - [ ] Review outstanding tool decisions and calculation/reference checks;

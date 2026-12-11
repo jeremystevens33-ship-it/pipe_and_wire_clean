@@ -19,9 +19,7 @@ class TriangleCalculatorScreen extends StatelessWidget {
 // ===========================================================================
 //
 //  Purpose:
-//  This section defines the static visual representation of the right
-//  triangle diagram. It is a self-contained, stateless visual component
-//  responsible only for drawing the triangle and its labels.
+//  The drawing and hit targets share the animated triangle geometry.
 //
 //  Scope:
 //  - TriangleDiagram Widget: The public-facing widget that can be placed in
@@ -32,8 +30,6 @@ class TriangleCalculatorScreen extends StatelessWidget {
 //
 //  Out of Scope:
 //  - User interaction or state changes (handled by the main calculator).
-//  - Highlighting based on selected fields.
-//  - Displaying calculated values.
 //
 // ===========================================================================
 
@@ -46,6 +42,8 @@ class TriangleDiagram extends StatelessWidget {
     this.oppValue,
     this.hypValue,
     this.angleValue,
+    this.riseOverRun,
+    this.drawingScale = 1,
     this.onFieldTap,
   });
 
@@ -54,10 +52,26 @@ class TriangleDiagram extends StatelessWidget {
   final String? oppValue;
   final String? hypValue;
   final String? angleValue;
+  final double? riseOverRun;
+  final double drawingScale;
   final ValueChanged<TriangleField>? onFieldTap;
 
   final double height;
-  static const double _labelOffset = 6; // 🔧 ONLY tuning knob
+  static ({Offset adj, Offset opp, Offset hyp, Offset angle}) _labels(
+      Rect bounds, double? insideOppositeWidth) => (
+        adj: Offset(bounds.center.dx, bounds.bottom + 8),
+        opp: insideOppositeWidth == null
+            ? Offset(bounds.right + 12, bounds.center.dy - 8)
+            : Offset(
+                bounds.right - 10,
+                bounds.center.dy +
+                    (insideOppositeWidth + 10) * bounds.height / bounds.width / 2 - 7.5,
+              ),
+        // Both HYP lines end at the midpoint x of the slope. The slope
+        // descends to their left, keeping even a wide fraction clear of it.
+        hyp: Offset(bounds.center.dx, bounds.center.dy - 34),
+        angle: Offset(math.max(34, bounds.left - 20), bounds.bottom - 19),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -66,45 +80,74 @@ class TriangleDiagram extends StatelessWidget {
       width: double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final double width = constraints.maxWidth;
-          final double height = constraints.maxHeight;
-
-          const double scale = 0.94;
-          final double triangleWidth = width * scale;
-          final double triangleHeight = math.min(triangleWidth * 0.48, math.max(75.0, height - 12));
-
-          final double hStart = (width - triangleWidth) / 2;
-          final double vStart = (height - triangleHeight) / 2;
-
-          final A = Offset(hStart + triangleWidth, vStart + triangleHeight);
-          final B = Offset(hStart, vStart + triangleHeight);
-          final C = Offset(hStart + triangleWidth, vStart);
-
-          // Calculate base positions for hit areas (same as painter)
-          final adjBasePos = (A + B) / 2 + const Offset(40, -7 - _labelOffset);
-          final oppBasePos = (A + C) / 2 + const Offset(-8 - _labelOffset, 5);
-          final hypBasePos = (B + C) / 2 + const Offset(15, -25 - _labelOffset);
-          final angleBasePos = Offset(B.dx + 70, adjBasePos.dy);
-
-          return Stack(
-            children: [
-              CustomPaint(
-                size: Size(width, height),
-                painter: _TriangleDiagramPainter(
-                  selectedField: selectedField,
-                  labelOffset: _labelOffset,
-                  adjValue: adjValue,
-                  oppValue: oppValue,
-                  hypValue: hypValue,
-                  angleValue: angleValue,
+          final size = constraints.biggest;
+          double labelWidth(String text) => TextPainter.computeWidth(
+                text: TextSpan(text: text, style: _TriangleDiagramPainter.labelStyle),
+                textDirection: TextDirection.ltr,
+              );
+          final oppositeWidth = math.max(labelWidth('OPP'), labelWidth(oppValue ?? ''));
+          final preview = riseOverRun == null &&
+              adjValue == null && oppValue == null && hypValue == null && angleValue == null;
+          final thirtyDegreeSlope = math.tan(math.pi / 6);
+          return TweenAnimationBuilder<Offset>(
+            tween: Tween(end: Offset(riseOverRun ?? thirtyDegreeSlope, drawingScale)),
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+            builder: (context, dimensions, _) {
+              final ratio = dimensions.dx;
+              final scale = dimensions.dy;
+              const innerInset = 14.0;
+              final oppositeGutter = (oppositeWidth + 24).clamp(55.0, 104.0).toDouble();
+              final drawingWidth = math.max(1.0, size.width - oppositeGutter * 2);
+              final insideWidth = scale * math.min(math.max(1.0, size.width - innerInset * 2),
+                  math.max(1.0, size.height - (preview ? 38 : 50)) / ratio);
+              // Check the height at the left edge of the two-line label,
+              // where it is closest to the sloped side.
+              final oppositeInside = ratio <= thirtyDegreeSlope + 1e-9 &&
+                  (insideWidth - oppositeWidth - 10) * ratio >= 42;
+              final insideOppositeWidth = oppositeInside ? oppositeWidth : null;
+              final width = oppositeInside ? insideWidth : scale * math.min(drawingWidth,
+                  math.max(1.0, size.height - 68) / ratio);
+              final bounds = Rect.fromCenter(
+                  center: Offset(size.width / 2,
+                      size.height / 2 - (oppositeInside ? (preview ? 7 : 11) : 0)),
+                  width: width, height: width * ratio);
+              final labels = _labels(bounds, insideOppositeWidth);
+              return Stack(children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    key: const ValueKey('triangle-diagram-frame'),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF341310), Color(0xFF171417)],
+                      ),
+                      border: Border.all(color: const Color(0xFF52484A)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
-              ),
-              // Hit Areas
-              _buildHitArea(adjBasePos, TriangleField.adj),
-              _buildHitArea(oppBasePos, TriangleField.opp),
-              _buildHitArea(hypBasePos, TriangleField.hyp),
-              _buildHitArea(angleBasePos, TriangleField.angle),
-            ],
+                CustomPaint(
+                  size: size,
+                  painter: _TriangleDiagramPainter(
+                    selectedField: selectedField,
+                    bounds: bounds,
+                    insideOppositeWidth: insideOppositeWidth,
+                    adjValue: adjValue,
+                    oppValue: oppValue,
+                    hypValue: hypValue,
+                    angleValue: angleValue,
+                  ),
+                ),
+                _buildHitArea(labels.adj + const Offset(0, 9), TriangleField.adj),
+                _buildHitArea(
+                    labels.opp + Offset(oppositeInside ? -oppositeWidth / 2 : 24, 7),
+                    TriangleField.opp),
+                _buildHitArea(labels.hyp + const Offset(-18, 7), TriangleField.hyp),
+                _buildHitArea(labels.angle, TriangleField.angle),
+              ]);
+            },
           );
         },
       ),
@@ -133,9 +176,13 @@ class TriangleDiagram extends StatelessWidget {
 }
 
 class _TriangleDiagramPainter extends CustomPainter {
+  static const labelStyle = TextStyle(
+    color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700,
+  );
   _TriangleDiagramPainter({
     required this.selectedField,
-    required this.labelOffset,
+    required this.bounds,
+    this.insideOppositeWidth,
     this.adjValue,
     this.oppValue,
     this.hypValue,
@@ -143,11 +190,14 @@ class _TriangleDiagramPainter extends CustomPainter {
   });
 
   final TriangleField? selectedField;
-  final double labelOffset;
+  final Rect bounds;
+  final double? insideOppositeWidth;
   final String? adjValue;
   final String? oppValue;
   final String? hypValue;
   final String? angleValue;
+  ({Offset adj, Offset opp, Offset hyp, Offset angle}) get labels =>
+      TriangleDiagram._labels(bounds, insideOppositeWidth);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,17 +216,9 @@ class _TriangleDiagramPainter extends CustomPainter {
       ..strokeWidth = 1.5
       ..color = Colors.white;
 
-    const double scale = 0.94;
-    final double triangleWidth = size.width * scale;
-    final double triangleHeight = math.min(triangleWidth * 0.48, math.max(75.0, size.height - 12));
-
-    final double hStart = (size.width - triangleWidth) / 2;
-    // Vertically center the triangle in the available height
-    final double vStart = (size.height - triangleHeight) / 2; 
-
-    final A = Offset(hStart + triangleWidth, vStart + triangleHeight);
-    final B = Offset(hStart, vStart + triangleHeight);
-    final C = Offset(hStart + triangleWidth, vStart);
+    final A = bounds.bottomRight;
+    final B = bounds.bottomLeft;
+    final C = bounds.topRight;
 
     final path = Path()
       ..moveTo(A.dx, A.dy)
@@ -222,30 +264,31 @@ class _TriangleDiagramPainter extends CustomPainter {
     // --- Labels & Values (linked for easy adjustment) ---
     // Note: Adjust the 'basePosition' line for each group to move them together.
 
-    // --- ADJ (Inside/Above Line) ---
-    final adjBasePos = (A + B) / 2 + Offset(40, -7 - labelOffset);
+    final adjBasePos = labels.adj;
     _drawLabel(canvas, 'ADJ', adjBasePos); // The Label
     if (adjValue != null && adjValue!.isNotEmpty) {
       _drawLabel(canvas, adjValue!,
-          adjBasePos - const Offset(0, 15)); // The Value
+          adjBasePos + const Offset(0, 15)); // The Value
     }
 
-    // --- OPP (Inside Triangle, Digit under P, Inch mark extends past P) ---
-    final oppBasePos = (A + C) / 2 + Offset(-8 - labelOffset, 5);
-    _drawLabelRightAligned(canvas, 'OPP', oppBasePos);
+    final oppBasePos = labels.opp;
+    final oppWidth = insideOppositeWidth ?? math.max(1.0, size.width - oppBasePos.dx - 8);
+    final oppAlignment = insideOppositeWidth == null ? 0.0 : 1.0;
+    _drawLabel(canvas, 'OPP', oppBasePos, alignment: oppAlignment, maxWidth: oppWidth);
     if (oppValue != null && oppValue!.isNotEmpty) {
-      _drawLabelRightAligned(canvas, oppValue!, oppBasePos + const Offset(6, 15));
+      _drawLabel(canvas, oppValue!, oppBasePos + const Offset(0, 15),
+          alignment: oppAlignment, maxWidth: oppWidth);
     }
 
-    // --- HYP (Above Slope, Digit under P, Inch mark extends past P) ---
-    final hypBasePos = (B + C) / 2 + Offset(15, -25 - labelOffset);
-    _drawLabelRightAligned(canvas, 'HYP', hypBasePos);
+    final hypBasePos = labels.hyp;
+    final hypWidth = math.max(1.0, hypBasePos.dx - 8);
+    _drawLabel(canvas, 'HYP', hypBasePos, alignment: 1, maxWidth: hypWidth);
     if (hypValue != null && hypValue!.isNotEmpty) {
-      _drawLabelRightAligned(canvas, hypValue!, hypBasePos + const Offset(6, 15));
+      _drawLabel(canvas, hypValue!, hypBasePos + const Offset(0, 15),
+          alignment: 1, maxWidth: hypWidth);
     }
 
-    // --- Angle (Positioned cleanly inside left corner B) ---
-    final angleBasePos = Offset(B.dx + 65, adjBasePos.dy + 1);
+    final angleBasePos = labels.angle;
     if (angleValue != null && angleValue!.isNotEmpty) {
       _drawLabel(canvas, angleValue!, angleBasePos);
     } else {
@@ -253,38 +296,19 @@ class _TriangleDiagramPainter extends CustomPainter {
     }
   }
 
-  // Draws text centered on the position
-  void _drawLabel(Canvas canvas, String text, Offset pos) {
+  void _drawLabel(Canvas canvas, String text, Offset pos,
+      {double alignment = .5, double maxWidth = double.infinity}) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-        ),
+        style: labelStyle,
       ),
       textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
     )
-      ..layout();
-    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
-  }
-
-  // Draws text with its right edge at the position
-  void _drawLabelRightAligned(Canvas canvas, String text, Offset pos) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )
-      ..layout();
-    tp.paint(canvas, pos - Offset(tp.width, tp.height / 2));
+      ..layout(maxWidth: maxWidth);
+    tp.paint(canvas, pos - Offset(tp.width * alignment, tp.height / 2));
   }
 
 
@@ -298,11 +322,15 @@ class _TriangleDiagramPainter extends CustomPainter {
 
 class _TriangleHistoryItem {
   final Map<TriangleField, double> values;
+  final List<TriangleField> inputs;
+  final double? referenceHypotenuse;
   final String? triAngleStr, triOppStr, triAdjStr, triHypStr, triShrinkStr;
   final String? adjDiagram, oppDiagram, hypDiagram, angleDiagram;
 
   _TriangleHistoryItem({
     required this.values,
+    required this.inputs,
+    required this.referenceHypotenuse,
     this.triAngleStr,
     this.triOppStr,
     this.triAdjStr,
@@ -339,7 +367,10 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
   String _triCurrentInput = '';
   TriangleField? _selectedField;
   final Map<TriangleField, double> _triValues = {};
+  double? _referenceHypotenuse;
   final List<TriangleField> _inputHistory = [];
+  TriangleField? _heldField;
+  bool _isEditingResult = false;
   String? _triAngleStr, _triOppStr, _triAdjStr, _triHypStr, _triShrinkStr;
 
   // New state variables for diagram display
@@ -349,8 +380,6 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
   final List<_TriangleHistoryItem> _calcHistory = [];
   int _historyIndex = -1;
   String? _mrBadge;
-
-  bool _isEditingExistingValue = false; // Flag for "what-if" edit logic
 
   int _gcd(int a, int b) {
     while (b != 0) {
@@ -383,12 +412,14 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
     super.dispose();
   }
 
-    String _formatAngleValue(double angle) {
-    if ((angle - angle.floor()).abs() > 1e-9) {
-      final whole = angle.floor();
-      return '$whole ½°';
+  String _angleInput(double angle) =>
+      angle.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  String _formatAngleValue(double angle) {
+    if ((angle - angle.floor() - .5).abs() < 1e-9) {
+      return '${angle.floor()} ½°';
     }
-    return '${angle.round()}°';
+    return '${_angleInput(angle)}°';
   }
 
   String _formatTriangleResultValue(double value) {
@@ -451,7 +482,10 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       _triCurrentInput = '';
       _selectedField = null;
       _triValues.clear();
+      _referenceHypotenuse = null;
       _inputHistory.clear();
+      _heldField = null;
+      _isEditingResult = false;
       _highlightedKeys = [];
       _padKey.currentState?.clearSelection();
       _triAngleStr = null;
@@ -465,7 +499,6 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       _angleForDiagram = null;
       _isCheckmarkGreen = false;
       _isShowingAnswer = false;
-      _isEditingExistingValue = false;
       _historyIndex = -1;
       _mrBadge = null;
     });
@@ -486,6 +519,12 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       _mrBadge = 'MR ${_historyIndex + 1}';
       _triValues.clear();
       _triValues.addAll(item.values);
+      _referenceHypotenuse = item.referenceHypotenuse;
+      _inputHistory
+        ..clear()
+        ..addAll(item.inputs);
+      _heldField = null;
+      _isEditingResult = false;
 
       _triAngleStr = item.triAngleStr;
       _triOppStr = item.triOppStr;
@@ -513,7 +552,8 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
   }
 
   bool _commitCurrentFieldInput() {
-    if (_selectedField != null && _triCurrentInput.trim().isNotEmpty) {
+    final field = _selectedField;
+    if (field != null && _triCurrentInput.trim().isNotEmpty) {
       double val;
       if (_triCurrentInput == '22 1/2') {
         val = 22.5;
@@ -522,12 +562,16 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       }
 
       if (val > 0) {
-        _triValues[_selectedField!] = val;
-        _inputHistory.remove(_selectedField);
-        _inputHistory.add(_selectedField!);
-        if (_inputHistory.length > 2) {
-          final fieldToRemove = _inputHistory.removeAt(0);
-          _triValues.remove(fieldToRemove);
+        _triValues[field] = val;
+        final held = _heldField;
+        if (held != null) {
+          _inputHistory
+            ..clear()
+            ..addAll([held, field]);
+        } else {
+          _inputHistory.remove(field);
+          _inputHistory.add(field);
+          if (_inputHistory.length > 2) _inputHistory.removeAt(0);
         }
         final formattedValue = _selectedField == TriangleField.angle
             ? _formatAngleValue(val)
@@ -540,65 +584,53 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
   }
 
   void _onTriangleFieldSelect(TriangleField field) {
+    if (_selectedField == field) return;
     setState(() {
-      // Auto-commit active input when switching fields without hitting checkmark
-      if (_selectedField != null && _selectedField != field && _triCurrentInput.trim().isNotEmpty) {
-        final committed = _commitCurrentFieldInput();
-        if (committed && _triValues.length >= 2) {
-          _calculateTriangle();
-        }
+      // The initial entry still supports tapping the next field to confirm.
+      if (!_isEditingResult && _selectedField != null &&
+          _commitCurrentFieldInput() && _inputHistory.length == 2) {
+        _calculateTriangle();
       }
 
-      if (_isShowingAnswer) {
+      if (_isShowingAnswer && _triHypStr?.isNotEmpty == true) {
         _isShowingAnswer = false;
-        _isEditingExistingValue = true; // Set flag to handle auto-clear on next keypress
+        _isEditingResult = true;
       }
-      _selectedField = field;
 
-      // When selecting a field to edit, pre-fill the input with its current value
-      if (_triValues.containsKey(field)) {
-        final value = _triValues[field]!;
-        if (field == TriangleField.angle) {
-          if ((value - value.floor()).abs() > 1e-9) {
-            _triCurrentInput = '${value.floor()} 1/2';
-          } else {
-            _triCurrentInput = value.round().toString();
-          }
-        } else {
-          // Re-create the fractional string for sides, but WITHOUT the inches quote
-          if ((value - value.round()).abs() < 1e-9) {
-            _triCurrentInput = '${value.round()}';
-          } else {
-            final whole = value.floor();
-            final decimal = value - whole;
-            int sixteenths = (decimal * 16).round();
-
-            if (sixteenths == 0) {
-              _triCurrentInput = '$whole';
-            } else if (sixteenths == 16) {
-              _triCurrentInput = '${whole + 1}';
-            } else {
-              int num = sixteenths;
-              int den = 16;
-              final common = _gcd(num, den);
-              num ~/= common;
-              den ~/= common;
-              if (whole == 0) {
-                _triCurrentInput = '$num/$den';
-              } else {
-                _triCurrentInput = '$whole $num/$den';
-              }
-            }
-          }
+      if (_isEditingResult && _selectedField != null && _heldField == null) {
+        if (_triValues.containsKey(field)) {
+          _heldField = field;
+          _triDisplay = 'Enter value for ${_selectedField!.name.toUpperCase()}';
         }
-      } else {
-        _triCurrentInput = '';
+        return;
       }
 
-      _triDisplay = 'Enter value for ${field.name.toUpperCase()}: $_triCurrentInput';
-      _highlightedKeys = _triCurrentInput.split(' ');
-      _padKey.currentState?.setSelection(_highlightedKeys);
-      _isCheckmarkGreen = _triCurrentInput.isNotEmpty;
+      // Tapping the lock again lets you choose a different fixed measurement.
+      if (_isEditingResult && field == _heldField) {
+        if (_triCurrentInput.isNotEmpty) return;
+        _heldField = null;
+        _triDisplay = 'Lock another value to continue';
+        return;
+      }
+
+      if (_selectedField case final previous?) {
+        final value = _triValues[previous];
+        if (value != null) {
+          _updateDiagramWithFinalValue(previous, previous == TriangleField.angle
+              ? _formatAngleValue(value) : _formatTriangleResultValue(value));
+        }
+      }
+      _selectedField = null;
+      _triCurrentInput = '';
+      _highlightedKeys.clear();
+      _padKey.currentState?.clearSelection();
+      _isCheckmarkGreen = false;
+      _isShowingAnswer = false;
+
+      _selectedField = field;
+      _triDisplay = _isEditingResult && _heldField == null
+          ? 'Lock another value to continue'
+          : 'Enter value for ${field.name.toUpperCase()}';
     });
   }
 
@@ -628,6 +660,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       _handleMRPress();
       return;
     }
+    if (_isEditingResult && (_selectedField == null || _heldField == null)) return;
     if (_selectedField == TriangleField.angle) {
       if (label == '22 ½') {
         _triCurrentInput = '22 1/2';
@@ -653,22 +686,21 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       return;
     }
 
-    final isNumericOrFraction = int.tryParse(label) != null || label.contains('/');
-    if (_isEditingExistingValue && isNumericOrFraction) {
-      _triCurrentInput = '';
-      _highlightedKeys.clear();
-      _isEditingExistingValue = false; // Reset flag after first press
-    }
-
     setState(() {
       if (label == '✓' || label == '=') {
-        _commitCurrentFieldInput();
+        if (_isEditingResult && _triCurrentInput.trim().isEmpty) return;
+        final committed = _commitCurrentFieldInput();
+        if (!committed && _triCurrentInput.trim().isNotEmpty) {
+          _triDisplay = 'Enter a measurement greater than zero';
+          _isCheckmarkGreen = false;
+          return;
+        }
         _triCurrentInput = '';
         _selectedField = null;
         _highlightedKeys.clear();
         _padKey.currentState?.clearSelection();
 
-        if (_triValues.length >= 2) {
+        if (committed && _inputHistory.length >= 2) {
           _calculateTriangle();
         } else {
           _triDisplay = 'Select next field';
@@ -797,7 +829,19 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                   '1. Tap a field in the table or touch a part of the Triangle diagram directly.\n'
                   '2. Enter the measurement using the keypad.\n'
                   '3. Tap the checkmark (✔) to confirm.\n'
-                  '4. After confirming two values, the remaining sides and angle will be solved automatically.',
+                  '4. After confirming two values, the calculator solves the remaining sides and angle.',
+                  style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                ),
+                SizedBox(height: 16),
+                Text(
+                  'Try a different measurement',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 19),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'After you get a result, tap the field you want to change. The other three fields turn orange. Tap the one whose measurement should stay the same. A lock icon marks that field.\n\n'
+                  'Enter the new measurement and tap ✓. The calculator uses your new entry and the locked measurement to update the other two values.\n\n'
+                  'For example, to try a 30° angle without changing a 12″ adjacent side, tap Angle, tap Adj to lock 12″, then enter 30° and tap ✓.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -809,7 +853,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                 const Text(
                   'The calculator automatically saves your last 5 solved triangles.\n'
                   '• Tap MR to cycle through your saved calculations (MR 1, MR 2, etc.).\n'
-                  '• Tap C to return to standard mode.',
+                  '• Tap C to clear the current measurements and start a new triangle.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -942,8 +986,11 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       shrinkStr = 'Shrink = ${_formatTriangleResultValue(shrink)}';
     }
 
+    _referenceHypotenuse ??= hyp;
     final historyItem = _TriangleHistoryItem(
       values: Map.from(_triValues),
+      inputs: List.of(_inputHistory),
+      referenceHypotenuse: _referenceHypotenuse,
       triAngleStr: angle != null ? 'ANG = ${_formatAngleValue(angle)}' : '',
       triOppStr: opp != null ? 'OPP = ${_formatTriangleResultValue(opp)}' : '',
       triAdjStr: adj != null ? 'ADJ = ${_formatTriangleResultValue(adj)}' : '',
@@ -969,6 +1016,8 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       _triShrinkStr = shrinkStr;
       _triDisplay = '';
       _isShowingAnswer = true;
+      _isEditingResult = false;
+      _heldField = null;
       _isCheckmarkGreen = false;
 
       _calcHistory.insert(0, historyItem);
@@ -985,6 +1034,16 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
   @override
   Widget build(BuildContext context) {
     final bool isTriangleResult = _isShowingAnswer;
+    final ratio = _triHypStr?.isNotEmpty == true
+        ? _triValues[TriangleField.opp]! / _triValues[TriangleField.adj]!
+        : null;
+    final hypotenuse = _triValues[TriangleField.hyp];
+    final reference = _referenceHypotenuse;
+    // Use the first solve as the size reference. Leave room to grow while
+    // keeping much smaller triangles large enough to inspect.
+    final drawingScale = ratio == null || hypotenuse == null || reference == null
+        ? 1.0
+        : .5 + .5 / (1 + .25 * reference / hypotenuse);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -1060,7 +1119,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
         child: LayoutBuilder(builder: (context, viewport) {
           // Reserve full results, including Shrink, to avoid jumping after solve.
           // 44px keys, 6px gaps/padding, 1.5px inner and 2px outer borders.
-          const calculatorHeight = 532.0;
+          const calculatorHeight = 550.0;
           const surroundingSpace = 6.0 + 8.0 + 8.0;
           final diagramHeight = (viewport.maxHeight - calculatorHeight - surroundingSpace)
               .clamp(145.0, 240.0).toDouble();
@@ -1076,6 +1135,8 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                   oppValue: _oppForDiagram,
                   hypValue: _hypForDiagram,
                   angleValue: _angleForDiagram,
+                  riseOverRun: ratio,
+                  drawingScale: drawingScale,
                   onFieldTap: _onTriangleFieldSelect,
                 ),
 
@@ -1099,6 +1160,8 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                     _TriangleTopBar(
                       onFieldSelected: _onTriangleFieldSelect,
                       selectedField: _selectedField,
+                      heldField: _heldField,
+                      choosingHeldField: _isEditingResult && _heldField == null,
                     ),
                     const SizedBox(height: 6),
                     RulerPad(key: _padKey, onKey: _handleKeyPress),
@@ -1111,6 +1174,11 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                     const SizedBox(height: 6),
                     _BottomDisplayBar(
                       value: _triDisplay,
+                      editStatus: _isEditingResult
+                          ? (_heldField == null
+                              ? 'Edit mode'
+                              : 'Edit mode · ${_heldField!.name.toUpperCase()} locked')
+                          : null,
                       isTriangleResult: isTriangleResult,
                       triAngle: _triAngleStr,
                       triOpp: _triOppStr,
@@ -1134,17 +1202,23 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
 }
 
 class _TriangleTopBar extends StatelessWidget {
-  const _TriangleTopBar({this.onFieldSelected, this.selectedField});
+  const _TriangleTopBar({super.key, this.onFieldSelected, this.selectedField,
+    this.heldField, this.choosingHeldField = false});
 
   final ValueChanged<TriangleField>? onFieldSelected;
   final TriangleField? selectedField;
+  final TriangleField? heldField;
+  final bool choosingHeldField;
 
-  Widget _buildButton(String label,
-      {VoidCallback? onTap, bool active = false}) {
+  Widget _buildButton(String label, TriangleField field) {
+    final held = heldField == field;
+    final active = selectedField == field;
+    final lockOption = choosingHeldField && !active;
     const style = TextStyle(
         color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700);
     return Expanded(
       child: Container(
+        key: ValueKey('triangle-field-${field.name}'),
         height: 44,
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -1152,17 +1226,39 @@ class _TriangleTopBar extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: active
                 ? [const Color(0xFFE24E47), const Color(0xFFD43D37)]
-                : [const Color(0xFF4E4E52), const Color(0xFF2C2C30)],
+                : held
+                    ? [const Color(0xFF74531B), const Color(0xFF4D3410)]
+                    : lockOption
+                        ? [const Color(0xFF7D3809), const Color(0xFF5A2607)]
+                        : [const Color(0xFF4E4E52), const Color(0xFF2C2C30)],
           ),
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF9E9E9E), width: 1.1),
+          border: Border.all(
+              color: held ? Colors.amberAccent
+                  : lockOption ? Colors.orangeAccent : const Color(0xFF9E9E9E),
+              width: 1.1),
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onTap,
+            onTap: () => onFieldSelected?.call(field),
             borderRadius: BorderRadius.circular(6),
-            child: Center(child: Text(label, style: style)),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (held) ...[
+                      const Icon(Icons.lock_outline, size: 14, color: Colors.amberAccent,
+                          semanticLabel: 'Fixed'),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(label, style: style),
+                  ]),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1177,18 +1273,10 @@ class _TriangleTopBar extends StatelessWidget {
     const double kRadius = 6;
 
     final buttons = [
-      _buildButton('Angle',
-          active: selectedField == TriangleField.angle,
-          onTap: () => onFieldSelected?.call(TriangleField.angle)),
-      _buildButton('Opp',
-          active: selectedField == TriangleField.opp,
-          onTap: () => onFieldSelected?.call(TriangleField.opp)),
-      _buildButton('Adj',
-          active: selectedField == TriangleField.adj,
-          onTap: () => onFieldSelected?.call(TriangleField.adj)),
-      _buildButton('Hyp',
-          active: selectedField == TriangleField.hyp,
-          onTap: () => onFieldSelected?.call(TriangleField.hyp)),
+      _buildButton('Angle', TriangleField.angle),
+      _buildButton('Opp', TriangleField.opp),
+      _buildButton('Adj', TriangleField.adj),
+      _buildButton('Hyp', TriangleField.hyp),
     ];
 
     return Padding(
@@ -1335,6 +1423,7 @@ class _OperatorBar extends StatelessWidget {
 class _BottomDisplayBar extends StatelessWidget {
   const _BottomDisplayBar({
     this.value,
+    this.editStatus,
     this.isTriangleResult = false,
     this.triAngle,
     this.triOpp,
@@ -1344,6 +1433,8 @@ class _BottomDisplayBar extends StatelessWidget {
     this.mrBadge,
     this.flashResult = false,
   });
+
+  final String? editStatus;
 
   final String? value;
   final bool isTriangleResult;
@@ -1512,7 +1603,21 @@ class _BottomDisplayBar extends StatelessWidget {
     final bool hasTriangleData = (triAngle?.isNotEmpty == true) ||
         (triOpp?.isNotEmpty == true);
 
-    if (isTriangleResult && hasTriangleData) {
+    if (editStatus case final status?) {
+      child = SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(status, style: const TextStyle(
+                color: Colors.amberAccent, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(value ?? '', textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 15)),
+          ]),
+        ),
+      );
+    } else if (isTriangleResult && hasTriangleData) {
       child = Column(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -173,6 +173,12 @@ void main() {
   testWidgets('first layout can enter center-to-center spacing before results',
       (t) async {
     SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(390, 720);
+    t.view.devicePixelRatio = 1;
+    t.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPadding);
     await t.pumpWidget(const MaterialApp(home: BoxLayoutModeScreen()));
     await t.pump();
     await tapText(t, '#');
@@ -183,7 +189,9 @@ void main() {
     await tapText(t, '✓');
     expect(
         find.byKey(const ValueKey('box-spacing-center-pitch')), findsOneWidget);
-    expect(find.text('Choose Clear gap or Center-to-center.'), findsOneWidget);
+    expect(find.text('Enter clear space between pipes').hitTestable(), findsOneWidget);
+    expect(find.text('✓').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('box-pinned-tips')), findsNothing);
     double calculatorWidth() => t
         .getRect(find
             .descendant(
@@ -193,6 +201,7 @@ void main() {
         .width;
     await t.tap(find.byKey(const ValueKey('box-spacing-center-pitch')));
     await t.pump();
+    expect(find.text('Enter center-to-center spacing').hitTestable(), findsOneWidget);
     await tapText(t, '4');
     final firstEntryWidth = calculatorWidth();
     await tapText(t, '✓');
