@@ -87,7 +87,7 @@ void main() {
     await text('✓');
     expect(diagram().oppValue, rise);
     expect(diagram().adjValue, rise);
-    await text('C');
+    await text('Clear');
     expect(lock('opp'), findsNothing);
     await text('MR');
     expect(find.byIcon(Icons.lock_outline), findsNothing);
@@ -114,11 +114,12 @@ void main() {
       Offset angle
     });
     expect(labels.hyp.dx, shallowBounds.center.dx);
+    expect(labels.adj.dy, greaterThan(shallowBounds.bottom));
     expect(labels.hyp.dy + 15 + 8, lessThan(shallowBounds.center.dy - 8));
     expect(shallowBounds.height / shallowBounds.width,
         closeTo(math.tan(math.pi / 18), 1e-9));
 
-    await text('C');
+    await text('Clear');
     await tap(fieldButton('angle'));
     await text('10°');
     await text('✓');
@@ -212,6 +213,44 @@ void main() {
     expect(bounds.height / bounds.width, closeTo(math.tan(math.pi / 6), 1e-9));
     expect(painter.insideOppositeWidth, isNotNull);
     expect(t.widget<TriangleDiagram>(diagram).angleValue, isNull);
+    expect(bounds.contains(painter.labels.adj as Offset), isTrue);
+
+    await t.tap(find.text('Angle'));
+    await t.pump();
+    await t.tap(find.text('30°'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    final dynamic afterAngle = t.widget<CustomPaint>(
+        find.descendant(of: diagram, matching: find.byType(CustomPaint))).painter;
+    expect(afterAngle.bounds as Rect, bounds);
+    expect(bounds.contains(afterAngle.labels.adj as Offset), isTrue);
+
+    for (final label in ['✓', 'Hyp', '1', '2', '✓']) {
+      final target = find.text(label);
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pump();
+    }
+    await t.pump(const Duration(milliseconds: 300));
+    final dynamic afterSolve = t.widget<CustomPaint>(
+        find.descendant(of: diagram, matching: find.byType(CustomPaint))).painter;
+    expect(t.widget<TriangleDiagram>(diagram).hypValue, '12"');
+    final solvedBounds = afterSolve.bounds as Rect;
+    expect(solvedBounds.width, closeTo(bounds.width, .01));
+    expect(solvedBounds.height, closeTo(bounds.height, .01));
+    expect(solvedBounds.contains(afterSolve.labels.adj as Offset), isTrue);
+    expect(find.byType(RulerPad), findsNothing);
+
+    await t.tap(find.text('Clear'));
+    await t.pump();
+    await t.tap(find.text('Angle'));
+    await t.pump();
+    await t.tap(find.text('22 ½°'));
+    await t.pump();
+    expect(t.widget<TriangleDiagram>(diagram).angleValue, '22 ½°');
+    await t.tap(find.text('✓'));
+    await t.pump();
+    expect(t.widget<TriangleDiagram>(diagram).angleValue, '22 ½°');
 
     await t.tap(find.byIcon(Icons.info_outline));
     await t.pump();
@@ -221,7 +260,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('Short screens use compact results on Android and iOS',
+  testWidgets('Diagram adapts to screen height and results hide the keypad',
       (t) async {
     t.view.physicalSize = const Size(432, 960);
     t.view.devicePixelRatio = 1;
@@ -303,6 +342,18 @@ void main() {
     expect(bounds.contains(painter.labels.opp as Offset), isTrue);
     expect((painter.labels.angle as Offset).dy, bounds.bottom - 27);
 
+    t.view.physicalSize = const Size(432, 960);
+    await t.pumpWidget(app(TargetPlatform.android));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(t.widget<TriangleDiagram>(diagram).fitSideLabelsInside, isFalse);
+    expect(find.byType(RulerPad), findsNothing);
+    expect(recall.hitTestable(), findsOneWidget);
+    expect(clear.hitTestable(), findsOneWidget);
+    expect(t.widget<AnimatedContainer>(shrinkTile).decoration,
+        t.widget<AnimatedContainer>(angleTile).decoration);
+
+    t.view.physicalSize = const Size(402, 874);
+    await t.pumpWidget(app(TargetPlatform.iOS));
     await t.tap(find.byKey(const ValueKey('triangle-field-angle')));
     await t.pump();
     expect(find.byType(RulerPad), findsOneWidget);

@@ -64,7 +64,7 @@ void main() {
       expect(t.getTopLeft(border).dx, greaterThanOrEqualTo(6));
       expect(t.getBottomRight(border).dx, lessThanOrEqualTo(spec.$1.width - 6));
       expect(find.byKey(const ValueKey('box-main-tips-preview')), findsOneWidget);
-      expect(find.text('Tap EMT / RMC to choose the conduit type.'), findsOneWidget);
+      expect(find.text('Start with conduit type or a known box width.'), findsOneWidget);
       await t.tap(toggle);
       await t.pump();
       expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);

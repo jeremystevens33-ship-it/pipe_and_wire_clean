@@ -89,8 +89,6 @@ class TriangleDiagram extends StatelessWidget {
               );
           final oppositeWidth = math.max(labelWidth('OPP'), labelWidth(oppValue ?? ''));
           final adjacentWidth = math.max(labelWidth('ADJ'), labelWidth(adjValue ?? ''));
-          final preview = riseOverRun == null &&
-              adjValue == null && oppValue == null && hypValue == null && angleValue == null;
           final thirtyDegreeSlope = math.tan(math.pi / 6);
           return TweenAnimationBuilder<Offset>(
             tween: Tween(end: Offset(riseOverRun ?? thirtyDegreeSlope, drawingScale)),
@@ -102,9 +100,8 @@ class TriangleDiagram extends StatelessWidget {
               const innerInset = 14.0;
               final oppositeGutter = (oppositeWidth + 24).clamp(55.0, 104.0).toDouble();
               final drawingWidth = math.max(1.0, size.width - oppositeGutter * 2);
-              // Typing a label alone should not change the compact drawing's
-              // fit. Its inside labels get the same allowance before and after entry.
-              final insideClearance = fitSideLabelsInside || preview ? 38.0 : 50.0;
+              // Keep the same drawing clearance before and during entry.
+              const insideClearance = 38.0;
               final insideWidth = scale * math.min(math.max(1.0, size.width - innerInset * 2),
                   math.max(1.0, size.height - insideClearance) / ratio);
               // Check the height at the left edge of the two-line label,
@@ -114,35 +111,32 @@ class TriangleDiagram extends StatelessWidget {
               double? insideOppositeWidth = oppositeInside ? oppositeWidth : null;
               final width = oppositeInside ? insideWidth : scale * math.min(drawingWidth,
                   math.max(1.0, size.height - 68) / ratio);
-              final insideOffset = fitSideLabelsInside ? 12.0 : (preview ? 7.0 : 11.0);
+              final insideOffset = fitSideLabelsInside ? 12.0 : 11.0;
               var bounds = Rect.fromCenter(
                   center: Offset(size.width / 2,
                       size.height / 2 - (oppositeInside ? insideOffset : 0)),
                   width: width, height: width * ratio);
-              var labels = _labels(bounds, insideOppositeWidth);
+              const inset = 8.0;
+              const lineHeight = 16.0;
+              double slopeY(double x) =>
+                  bounds.bottom - (x - bounds.left) * ratio;
+              final adjLeft = bounds.center.dx - adjacentWidth / 2;
+              final adjRight = bounds.center.dx + adjacentWidth / 2;
+              final adjacentInside = adjRight <= bounds.right - inset &&
+                  bounds.bottom - inset - lineHeight * 2 >= slopeY(adjLeft) + inset;
+              if (adjacentInside) {
+                bounds = bounds.shift(Offset(
+                    0, math.min(12.0, size.height - bounds.bottom - inset)));
+              }
+              final adjTop = bounds.bottom - inset - lineHeight * 2;
+              Offset? compactOpposite;
               if (fitSideLabelsInside) {
-                const inset = 8.0;
-                const lineHeight = 16.0;
-                double slopeY(double x) =>
-                    bounds.bottom - (x - bounds.left) * ratio;
-                final adjLeft = bounds.center.dx - adjacentWidth / 2;
-                final adjRight = bounds.center.dx + adjacentWidth / 2;
-                final adjHeight = adjValue?.isNotEmpty == true
-                    ? lineHeight * 2
-                    : lineHeight;
-                final adjacentInside = adjRight <= bounds.right - inset &&
-                    bounds.bottom - inset - adjHeight >= slopeY(adjLeft) + inset;
-                if (adjacentInside) {
-                  bounds = bounds.shift(Offset(
-                      0, math.min(12.0, size.height - bounds.bottom - inset)));
-                }
 
                 final oppRight = bounds.right - inset;
                 final oppLeft = oppRight - oppositeWidth;
                 final oppHeight = oppValue?.isNotEmpty == true
                     ? lineHeight * 2
                     : lineHeight;
-                final adjTop = bounds.bottom - inset - adjHeight;
                 final oppBottom = adjacentInside && oppLeft < adjRight + inset
                     ? adjTop - inset
                     : bounds.bottom - inset;
@@ -150,19 +144,22 @@ class TriangleDiagram extends StatelessWidget {
                 final canFitOpposite = oppBottom - oppTop >= oppHeight;
                 insideOppositeWidth = canFitOpposite ? oppositeWidth : null;
 
-                final outside = _labels(bounds, null);
-                labels = (
-                  adj: adjacentInside
-                      ? Offset(bounds.center.dx, adjTop + lineHeight / 2)
-                      : outside.adj,
-                  opp: canFitOpposite
-                      ? Offset(oppRight,
-                          (oppTop + oppBottom - oppHeight + lineHeight) / 2)
-                      : outside.opp,
-                  hyp: outside.hyp,
-                  angle: outside.angle - const Offset(0, 8),
-                );
+                if (canFitOpposite) {
+                  compactOpposite = Offset(oppRight,
+                      (oppTop + oppBottom - oppHeight + lineHeight) / 2);
+                }
               }
+              final baseLabels = _labels(bounds, insideOppositeWidth);
+              final labels = (
+                adj: adjacentInside
+                    ? Offset(bounds.center.dx, adjTop + lineHeight / 2)
+                    : baseLabels.adj,
+                opp: compactOpposite ?? baseLabels.opp,
+                hyp: baseLabels.hyp,
+                angle: fitSideLabelsInside
+                    ? baseLabels.angle - const Offset(0, 8)
+                    : baseLabels.angle,
+              );
               return Stack(children: [
                 Positioned.fill(
                   child: DecoratedBox(
@@ -715,12 +712,13 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
     if (_isEditingResult && (_selectedField == null || _heldField == null)) return;
     if (_selectedField == TriangleField.angle) {
       if (label == '22 ½') {
+        final formattedAngle = _formatAngleValue(22.5);
         _triCurrentInput = '22 1/2';
         _highlightedKeys = ['22 1/2'];
         _isCheckmarkGreen = true;
         _padKey.currentState?.setSelection(_highlightedKeys);
-        _updateDiagramWithInputValue(_triCurrentInput);
-        _triDisplay = 'ANGLE = 22 ½°  (tap ✓)';
+        _updateDiagramWithFinalValue(TriangleField.angle, formattedAngle);
+        _triDisplay = 'ANGLE = $formattedAngle  (tap ✓)';
         return;
       }
       if (label == '30' || label == '45' || label == '60') {
@@ -1091,11 +1089,11 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
         : null;
     final hypotenuse = _triValues[TriangleField.hyp];
     final reference = _referenceHypotenuse;
-    // Use the first solve as the size reference. Leave room to grow while
-    // keeping much smaller triangles large enough to inspect.
+    // The first solve fills the same space as the input preview. Later edits
+    // use that hypotenuse as the size reference within the available space.
     final drawingScale = ratio == null || hypotenuse == null || reference == null
         ? 1.0
-        : .5 + .5 / (1 + .25 * reference / hypotenuse);
+        : math.min(1.0, (.5 + .5 / (1 + .25 * reference / hypotenuse)) / .9);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -1178,7 +1176,6 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
           final regularDiagramHeight =
               viewport.maxHeight - regularControlsHeight - regularSpacing;
           final compactLayout = regularDiagramHeight < 200.0;
-          final showCompactResult = compactLayout && isTriangleResult;
           final diagramHeight = (compactLayout
                   ? viewport.maxHeight - compactControlsHeight - compactSpacing
                   : regularDiagramHeight)
@@ -1198,9 +1195,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                   angleValue: _angleForDiagram,
                   riseOverRun: ratio,
                   fitSideLabelsInside: compactLayout,
-                  drawingScale: compactLayout
-                      ? math.min(1.0, drawingScale / .9)
-                      : drawingScale,
+                  drawingScale: drawingScale,
                   onFieldTap: _onTriangleFieldSelect,
                 ),
 
@@ -1228,7 +1223,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                       choosingHeldField: _isEditingResult && _heldField == null,
                     ),
                     const SizedBox(height: 6),
-                    if (!showCompactResult) ...[
+                    if (!isTriangleResult) ...[
                       RulerPad(key: _padKey, onKey: _handleKeyPress),
                       const SizedBox(height: 6),
                       _OperatorBar(
@@ -1240,7 +1235,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                     ],
                     _BottomDisplayBar(
                       value: _triDisplay,
-                      compactPrompt: compactLayout,
+                      compactPrompt: compactLayout || isTriangleResult,
                       editStatus: _isEditingResult
                           ? (_heldField == null
                               ? 'Edit mode'
@@ -1255,7 +1250,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                       mrBadge: _mrBadge,
                       flashResult: _flashTriangleResult,
                     ),
-                    if (showCompactResult) ...[
+                    if (isTriangleResult) ...[
                       const SizedBox(height: 6),
                       _OperatorBar(
                         onKey: _handleKeyPress,
@@ -1625,35 +1620,30 @@ class _BottomDisplayBar extends StatelessWidget {
       );
     }
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final totalWidth = constraints.maxWidth;
-      const double kGridSpacing = 6;
-      final halfWidth = (totalWidth - kGridSpacing) / 2;
-
-      final decoration = _resultTileDecoration();
-
-      return Row(
-        children: [
-          AnimatedContainer(
+    final decoration = _resultTileDecoration();
+    return Row(
+      children: [
+        Expanded(
+          child: AnimatedContainer(
             duration: const Duration(milliseconds: 400),
-            width: halfWidth,
             height: 62,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: decoration,
             child: buildResultColumn(triAngle, triOpp),
           ),
-          const SizedBox(width: kGridSpacing),
-          AnimatedContainer(
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: AnimatedContainer(
             duration: const Duration(milliseconds: 400),
-            width: halfWidth,
             height: 62,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: decoration,
             child: buildResultColumn(triAdj, triHyp),
           ),
-        ],
-      );
-    });
+        ),
+      ],
+    );
   }
 
   Widget _buildShrinkResult() {

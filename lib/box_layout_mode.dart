@@ -1422,7 +1422,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
 
       switch (_step) {
         case WorkflowStep.typeSelect:
-          return "Select pipe type or tap Box to start";
+          return _isBoxFirstWorkflow
+              ? 'Box width set. Choose your conduit type.'
+              : 'Choose your conduit type, or tap Box first if you know the width.';
         case WorkflowStep.strutSelect:
           return "Select strut depth and stack count";
         case WorkflowStep.boxWidth:
@@ -5907,7 +5909,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
   bool _mainTipsExpanded = false;
   WorkflowStep? _tipsTopic;
   String get _mainTipSummary => switch (_tipsTopic ?? _step) {
-        WorkflowStep.typeSelect => 'Tap EMT / RMC to choose the conduit type.',
+        WorkflowStep.typeSelect => _isBoxFirstWorkflow
+            ? 'Box width set. Choose your conduit type.'
+            : 'Start with conduit type or a known box width.',
         WorkflowStep.strutSelect => _useOffset
             ? 'Offset sets clearance to the pipe outside.'
             : 'Add each strut piece; Done keeps the stack.',
@@ -5919,8 +5923,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           'Tap Space for center-to-center; press and hold Space to edit.',
       };
   String get _mainTipText => switch (_tipsTopic ?? _step) {
-        WorkflowStep.typeSelect =>
-          'Tap EMT / RMC to choose conduit type. Dimensions use the actual outside diameter for that type. Next, choose Strut or Offset.',
+        WorkflowStep.typeSelect => _isBoxFirstWorkflow
+            ? 'Your box width is set. Choose the conduit type, then set the support, pipe count, trade sizes, and spacing. Dimensions use the actual outside diameter for the selected conduit type.'
+            : 'If you know the inside width of your box, tap Box first, enter the width, and tap ✓. Then choose your conduit type and lay out the pipes within that width. If you’re sizing the box around the pipes, start with the conduit type and enter the box width after spacing. Dimensions use the actual outside diameter for the selected conduit type.',
         WorkflowStep.strutSelect => _useOffset
             ? 'Enter the offset height. Measure from the back of the box. The app calculates the pipe centers automatically.'
             : 'Strut: highlight 7/8 or 1 5/8, then press + for each piece. Minus removes only the highlighted size. Done keeps the stack; choose Offset for a measured stand-off without strut.',

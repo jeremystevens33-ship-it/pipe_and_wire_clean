@@ -297,9 +297,14 @@ Details when needed: [Rack/bender record](RACK_BUILDER_TODO.md),
 ### Triangle + Shrink / Feet - Inch - Fraction
 
 - [x] **December 10 Motorola review:** Jeremy accepted Triangle's opening diagram,
-  centered resizing, and the edit flow that locks a second measurement. The
-  revised Help explains the flow with an example. The iPhone walkthrough remains
-  on the release list.
+  centered resizing, and the edit flow that locks a second measurement.
+- [x] **December 10 Mac handoff:** Jeremy approved the iPhone results layout.
+  Imported `2cd5fd7` and extended the keypad-free results, matching green
+  Shrink styling, Memory Recall, and Clear to larger screens. Widget tests
+  cover the height-based layout and resizing on Android and iOS profiles.
+- [x] **December 10 Motorola follow-up:** Jeremy confirmed the diagram keeps
+  its size through the first result. The 22½° preset now uses the same diagram
+  text before and after confirmation, covered by the Triangle tests.
 - [x] **November 29:** Feet - Inch - Fraction's revised arrangement was accepted.
 
 ### Box Layout
@@ -318,9 +323,11 @@ Details when needed: [Rack/bender record](RACK_BUILDER_TODO.md),
   View. Check the left depth dimension and right strut thickness ticks, then
   switch to Box View. These changes are on the December 10 Motorola build.
 
-- [ ] **iPhone review:** check the bottom corners of the Strut sheet, full
-  width on Space, and the numeric dimension marks beside expanded Strut View.
-  Box View uses the same blue-gray enclosure and hides the metal strut bands.
+- [x] **iPhone Strut sheet and preview:** Jeremy confirmed the sheet's bottom
+  corners, blue-gray box, and strut drawing on the December 10 phone checkpoint.
+- [x] **iPhone Space and expanded views:** Jeremy confirmed Clear Gap and
+  Center-to-center stay full width, depth and strut thickness appear on their
+  respective sides in expanded Strut View, and Box View hides the strut.
 
 - [ ] **December 4 phone check:** resize a manually edited expanded layout from
   24 to 36 inches: the row recenters while preserving its existing spacing; shrink
