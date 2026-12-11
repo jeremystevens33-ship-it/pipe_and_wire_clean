@@ -221,6 +221,121 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('Short screens use compact results on Android and iOS',
+      (t) async {
+    t.view.physicalSize = const Size(432, 960);
+    t.view.devicePixelRatio = 1;
+    t.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPadding);
+
+    Widget app(TargetPlatform platform) => MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: const TriangleCalculator(),
+        );
+    final diagram = find.byType(TriangleDiagram);
+    await t.pumpWidget(app(TargetPlatform.android));
+    expect(t.widget<TriangleDiagram>(diagram).fitSideLabelsInside, isFalse);
+
+    t.view.physicalSize = const Size(402, 874);
+    await t.pump();
+    final openingHeight = t.getSize(diagram).height;
+    expect(openingHeight, greaterThan(200));
+    expect(t.widget<TriangleDiagram>(diagram).fitSideLabelsInside, isTrue);
+
+    await t.pumpWidget(app(TargetPlatform.iOS));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.getSize(diagram).height, openingHeight);
+    expect(t.widget<TriangleDiagram>(diagram).fitSideLabelsInside, isTrue);
+
+    Rect drawnBounds() {
+      final dynamic painter = t.widget<CustomPaint>(find.descendant(
+          of: diagram, matching: find.byType(CustomPaint))).painter;
+      return painter.bounds as Rect;
+    }
+
+    final openingBounds = drawnBounds();
+    await t.tap(find.text('Angle'));
+    await t.pump();
+    await t.tap(find.text('30°'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.widget<TriangleDiagram>(diagram).angleValue, '30°');
+    expect(drawnBounds(), openingBounds);
+    await t.tap(find.text('C'));
+    await t.pump();
+
+    for (final label in ['Angle', '45°', '✓', 'Opp', '8', '✓']) {
+      final target = find.text(label);
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    final result = t.widget<TriangleDiagram>(diagram);
+    expect(result.angleValue, '45°');
+    expect(result.riseOverRun, closeTo(1, 1e-9));
+    expect(result.drawingScale, 1);
+    expect(t.getSize(diagram).height, openingHeight);
+    expect(find.byType(RulerPad), findsNothing);
+    expect(find.text('Tap a field to edit'), findsOneWidget);
+    final recall = find.widgetWithText(InkWell, 'Memory Recall');
+    final clear = find.widgetWithText(InkWell, 'Clear');
+    expect(t.getSize(recall), t.getSize(clear));
+    expect(t.getSize(clear).height, greaterThanOrEqualTo(40));
+    expect(t.getTopLeft(find.text('Tap a field to edit')).dy,
+        greaterThan(t.getBottomLeft(clear).dy));
+    final shrinkText = find.text('Shrink = 3 5/16"');
+    expect(shrinkText, findsOneWidget);
+    final shrinkTile = find.ancestor(
+        of: shrinkText, matching: find.byType(AnimatedContainer)).first;
+    final angleTile = find.ancestor(
+        of: find.text('ANG'),
+        matching: find.byType(AnimatedContainer)).first;
+    expect(t.widget<AnimatedContainer>(shrinkTile).decoration,
+        t.widget<AnimatedContainer>(angleTile).decoration);
+    expect(t.getSize(shrinkTile).width, greaterThan(t.getSize(angleTile).width));
+    final dynamic painter = t.widget<CustomPaint>(find.descendant(
+        of: diagram, matching: find.byType(CustomPaint))).painter;
+    final bounds = painter.bounds as Rect;
+    expect(bounds.contains(painter.labels.adj as Offset), isTrue);
+    expect(bounds.contains(painter.labels.opp as Offset), isTrue);
+    expect((painter.labels.angle as Offset).dy, bounds.bottom - 27);
+
+    await t.tap(find.byKey(const ValueKey('triangle-field-angle')));
+    await t.pump();
+    expect(find.byType(RulerPad), findsOneWidget);
+    expect(find.text('Lock another value to continue'), findsOneWidget);
+    expect(t.getSize(diagram).height, openingHeight);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('The adjacent label stays below a shallow compact triangle',
+      (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 386,
+          child: TriangleDiagram(
+            height: 244,
+            riseOverRun: .17632698,
+            angleValue: '10°',
+            adjValue: '17"',
+            oppValue: '3"',
+            hypValue: '17 1/4"',
+            fitSideLabelsInside: true,
+          ),
+        ),
+      ),
+    ));
+    final dynamic painter = t.widget<CustomPaint>(find.descendant(
+        of: find.byType(TriangleDiagram),
+        matching: find.byType(CustomPaint))).painter;
+    expect((painter.labels.adj as Offset).dy, greaterThan(painter.bounds.bottom as double));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Triangle resizes when lengths change at a fixed angle',
       (t) async {
     t.view.physicalSize = const Size(390, 844);

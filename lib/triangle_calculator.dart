@@ -44,6 +44,7 @@ class TriangleDiagram extends StatelessWidget {
     this.angleValue,
     this.riseOverRun,
     this.drawingScale = 1,
+    this.fitSideLabelsInside = false,
     this.onFieldTap,
   });
 
@@ -54,6 +55,7 @@ class TriangleDiagram extends StatelessWidget {
   final String? angleValue;
   final double? riseOverRun;
   final double drawingScale;
+  final bool fitSideLabelsInside;
   final ValueChanged<TriangleField>? onFieldTap;
 
   final double height;
@@ -86,6 +88,7 @@ class TriangleDiagram extends StatelessWidget {
                 textDirection: TextDirection.ltr,
               );
           final oppositeWidth = math.max(labelWidth('OPP'), labelWidth(oppValue ?? ''));
+          final adjacentWidth = math.max(labelWidth('ADJ'), labelWidth(adjValue ?? ''));
           final preview = riseOverRun == null &&
               adjValue == null && oppValue == null && hypValue == null && angleValue == null;
           final thirtyDegreeSlope = math.tan(math.pi / 6);
@@ -99,20 +102,67 @@ class TriangleDiagram extends StatelessWidget {
               const innerInset = 14.0;
               final oppositeGutter = (oppositeWidth + 24).clamp(55.0, 104.0).toDouble();
               final drawingWidth = math.max(1.0, size.width - oppositeGutter * 2);
+              // Typing a label alone should not change the compact drawing's
+              // fit. Its inside labels get the same allowance before and after entry.
+              final insideClearance = fitSideLabelsInside || preview ? 38.0 : 50.0;
               final insideWidth = scale * math.min(math.max(1.0, size.width - innerInset * 2),
-                  math.max(1.0, size.height - (preview ? 38 : 50)) / ratio);
+                  math.max(1.0, size.height - insideClearance) / ratio);
               // Check the height at the left edge of the two-line label,
               // where it is closest to the sloped side.
               final oppositeInside = ratio <= thirtyDegreeSlope + 1e-9 &&
                   (insideWidth - oppositeWidth - 10) * ratio >= 42;
-              final insideOppositeWidth = oppositeInside ? oppositeWidth : null;
+              double? insideOppositeWidth = oppositeInside ? oppositeWidth : null;
               final width = oppositeInside ? insideWidth : scale * math.min(drawingWidth,
                   math.max(1.0, size.height - 68) / ratio);
-              final bounds = Rect.fromCenter(
+              final insideOffset = fitSideLabelsInside ? 12.0 : (preview ? 7.0 : 11.0);
+              var bounds = Rect.fromCenter(
                   center: Offset(size.width / 2,
-                      size.height / 2 - (oppositeInside ? (preview ? 7 : 11) : 0)),
+                      size.height / 2 - (oppositeInside ? insideOffset : 0)),
                   width: width, height: width * ratio);
-              final labels = _labels(bounds, insideOppositeWidth);
+              var labels = _labels(bounds, insideOppositeWidth);
+              if (fitSideLabelsInside) {
+                const inset = 8.0;
+                const lineHeight = 16.0;
+                double slopeY(double x) =>
+                    bounds.bottom - (x - bounds.left) * ratio;
+                final adjLeft = bounds.center.dx - adjacentWidth / 2;
+                final adjRight = bounds.center.dx + adjacentWidth / 2;
+                final adjHeight = adjValue?.isNotEmpty == true
+                    ? lineHeight * 2
+                    : lineHeight;
+                final adjacentInside = adjRight <= bounds.right - inset &&
+                    bounds.bottom - inset - adjHeight >= slopeY(adjLeft) + inset;
+                if (adjacentInside) {
+                  bounds = bounds.shift(Offset(
+                      0, math.min(12.0, size.height - bounds.bottom - inset)));
+                }
+
+                final oppRight = bounds.right - inset;
+                final oppLeft = oppRight - oppositeWidth;
+                final oppHeight = oppValue?.isNotEmpty == true
+                    ? lineHeight * 2
+                    : lineHeight;
+                final adjTop = bounds.bottom - inset - adjHeight;
+                final oppBottom = adjacentInside && oppLeft < adjRight + inset
+                    ? adjTop - inset
+                    : bounds.bottom - inset;
+                final oppTop = slopeY(oppLeft) + inset;
+                final canFitOpposite = oppBottom - oppTop >= oppHeight;
+                insideOppositeWidth = canFitOpposite ? oppositeWidth : null;
+
+                final outside = _labels(bounds, null);
+                labels = (
+                  adj: adjacentInside
+                      ? Offset(bounds.center.dx, adjTop + lineHeight / 2)
+                      : outside.adj,
+                  opp: canFitOpposite
+                      ? Offset(oppRight,
+                          (oppTop + oppBottom - oppHeight + lineHeight) / 2)
+                      : outside.opp,
+                  hyp: outside.hyp,
+                  angle: outside.angle - const Offset(0, 8),
+                );
+              }
               return Stack(children: [
                 Positioned.fill(
                   child: DecoratedBox(
@@ -134,6 +184,7 @@ class TriangleDiagram extends StatelessWidget {
                     selectedField: selectedField,
                     bounds: bounds,
                     insideOppositeWidth: insideOppositeWidth,
+                    labelPositions: labels,
                     adjValue: adjValue,
                     oppValue: oppValue,
                     hypValue: hypValue,
@@ -142,7 +193,7 @@ class TriangleDiagram extends StatelessWidget {
                 ),
                 _buildHitArea(labels.adj + const Offset(0, 9), TriangleField.adj),
                 _buildHitArea(
-                    labels.opp + Offset(oppositeInside ? -oppositeWidth / 2 : 24, 7),
+                    labels.opp + Offset(insideOppositeWidth != null ? -oppositeWidth / 2 : 24, 7),
                     TriangleField.opp),
                 _buildHitArea(labels.hyp + const Offset(-18, 7), TriangleField.hyp),
                 _buildHitArea(labels.angle, TriangleField.angle),
@@ -183,6 +234,7 @@ class _TriangleDiagramPainter extends CustomPainter {
     required this.selectedField,
     required this.bounds,
     this.insideOppositeWidth,
+    required this.labelPositions,
     this.adjValue,
     this.oppValue,
     this.hypValue,
@@ -196,8 +248,8 @@ class _TriangleDiagramPainter extends CustomPainter {
   final String? oppValue;
   final String? hypValue;
   final String? angleValue;
-  ({Offset adj, Offset opp, Offset hyp, Offset angle}) get labels =>
-      TriangleDiagram._labels(bounds, insideOppositeWidth);
+  final ({Offset adj, Offset opp, Offset hyp, Offset angle}) labelPositions;
+  ({Offset adj, Offset opp, Offset hyp, Offset angle}) get labels => labelPositions;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1117,12 +1169,21 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       ),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, viewport) {
-          // Reserve full results, including Shrink, to avoid jumping after solve.
-          // 44px keys, 6px gaps/padding, 1.5px inner and 2px outer borders.
-          const calculatorHeight = 550.0;
-          const surroundingSpace = 6.0 + 8.0 + 8.0;
-          final diagramHeight = (viewport.maxHeight - calculatorHeight - surroundingSpace)
-              .clamp(145.0, 240.0).toDouble();
+          const regularControlsHeight = 550.0;
+          const regularSpacing = 22.0;
+          const compactControlsHeight = 458.0;
+          const compactSpacing = 20.0;
+          // Keep the taller layout when the full controls leave room for a
+          // 200-point diagram. Otherwise keep a stable diagram and slim display.
+          final regularDiagramHeight =
+              viewport.maxHeight - regularControlsHeight - regularSpacing;
+          final compactLayout = regularDiagramHeight < 200.0;
+          final showCompactResult = compactLayout && isTriangleResult;
+          final diagramHeight = (compactLayout
+                  ? viewport.maxHeight - compactControlsHeight - compactSpacing
+                  : regularDiagramHeight)
+              .clamp(145.0, compactLayout ? 320.0 : 240.0)
+              .toDouble();
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
             child: Column(
@@ -1136,7 +1197,10 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                   hypValue: _hypForDiagram,
                   angleValue: _angleForDiagram,
                   riseOverRun: ratio,
-                  drawingScale: drawingScale,
+                  fitSideLabelsInside: compactLayout,
+                  drawingScale: compactLayout
+                      ? math.min(1.0, drawingScale / .9)
+                      : drawingScale,
                   onFieldTap: _onTriangleFieldSelect,
                 ),
 
@@ -1164,16 +1228,19 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                       choosingHeldField: _isEditingResult && _heldField == null,
                     ),
                     const SizedBox(height: 6),
-                    RulerPad(key: _padKey, onKey: _handleKeyPress),
-                    const SizedBox(height: 6),
-                    _OperatorBar(
-                      onKey: _handleKeyPress,
-                      onClear: _clearTriangleState,
-                      isCheckmarkGreen: _isCheckmarkGreen,
-                    ),
-                    const SizedBox(height: 6),
+                    if (!showCompactResult) ...[
+                      RulerPad(key: _padKey, onKey: _handleKeyPress),
+                      const SizedBox(height: 6),
+                      _OperatorBar(
+                        onKey: _handleKeyPress,
+                        onClear: _clearTriangleState,
+                        isCheckmarkGreen: _isCheckmarkGreen,
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                     _BottomDisplayBar(
                       value: _triDisplay,
+                      compactPrompt: compactLayout,
                       editStatus: _isEditingResult
                           ? (_heldField == null
                               ? 'Edit mode'
@@ -1188,6 +1255,19 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                       mrBadge: _mrBadge,
                       flashResult: _flashTriangleResult,
                     ),
+                    if (showCompactResult) ...[
+                      const SizedBox(height: 6),
+                      _OperatorBar(
+                        onKey: _handleKeyPress,
+                        onClear: _clearTriangleState,
+                        resultsOnly: true,
+                      ),
+                      const SizedBox(height: 6),
+                      const _BottomDisplayBar(
+                        value: 'Tap a field to edit',
+                        compactPrompt: true,
+                      ),
+                    ],
                     const SizedBox(height: 6),
                   ],
                 ),
@@ -1306,11 +1386,13 @@ class _OperatorBar extends StatelessWidget {
     this.onKey,
     this.onClear,
     this.isCheckmarkGreen = false,
+    this.resultsOnly = false,
   });
 
   final ValueChanged<String>? onKey;
   final VoidCallback? onClear;
   final bool isCheckmarkGreen;
+  final bool resultsOnly;
 
   Widget _opBtn({
     required Widget child,
@@ -1375,6 +1457,31 @@ class _OperatorBar extends StatelessWidget {
       );
     }
 
+    if (resultsOnly) {
+      const labelStyle = TextStyle(
+          color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: kOuterPad),
+        child: Row(
+          children: [
+            Expanded(
+              child: _opBtn(
+                child: const Text('Memory Recall', style: labelStyle),
+                onTap: () => onKey?.call('MR'),
+              ),
+            ),
+            const SizedBox(width: kGridSpacing),
+            Expanded(
+              child: _opBtn(
+                child: const Text('Clear', style: labelStyle),
+                onTap: onClear,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     const textStyle =
         TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700);
 
@@ -1432,6 +1539,7 @@ class _BottomDisplayBar extends StatelessWidget {
     this.triShrink,
     this.mrBadge,
     this.flashResult = false,
+    this.compactPrompt = false,
   });
 
   final String? editStatus;
@@ -1445,6 +1553,21 @@ class _BottomDisplayBar extends StatelessWidget {
   final String? triShrink;
   final String? mrBadge;
   final bool flashResult;
+  final bool compactPrompt;
+
+  BoxDecoration _resultTileDecoration() {
+    final hasBadge = mrBadge?.isNotEmpty == true;
+    return BoxDecoration(
+      color: flashResult
+          ? const Color(0xFF3DDC84)
+          : (hasBadge ? const Color(0xFF1A1A1A) : const Color(0xFF1E8E5A)),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(
+        color: hasBadge ? const Color(0xFF3DDC84) : const Color(0xFF444444),
+        width: hasBadge ? 1.8 : 1.2,
+      ),
+    );
+  }
 
   Widget _buildTriangleResult(BuildContext context) {
     Widget buildResultRow(String text) {
@@ -1507,17 +1630,7 @@ class _BottomDisplayBar extends StatelessWidget {
       const double kGridSpacing = 6;
       final halfWidth = (totalWidth - kGridSpacing) / 2;
 
-      final hasBadge = mrBadge != null && mrBadge!.isNotEmpty;
-      final decoration = BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: hasBadge ? const Color(0xFF3DDC84) : const Color(0xFF444444),
-          width: hasBadge ? 1.8 : 1.2,
-        ),
-      );
-
-      const brightGreen = Color(0xFF3DDC84);
-      const darkGreen = Color(0xFF1E8E5A);
+      final decoration = _resultTileDecoration();
 
       return Row(
         children: [
@@ -1526,11 +1639,7 @@ class _BottomDisplayBar extends StatelessWidget {
             width: halfWidth,
             height: 62,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: decoration.copyWith(
-              color: flashResult
-                  ? brightGreen
-                  : (hasBadge ? const Color(0xFF1A1A1A) : darkGreen),
-            ),
+            decoration: decoration,
             child: buildResultColumn(triAngle, triOpp),
           ),
           const SizedBox(width: kGridSpacing),
@@ -1539,11 +1648,7 @@ class _BottomDisplayBar extends StatelessWidget {
             width: halfWidth,
             height: 62,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: decoration.copyWith(
-              color: flashResult
-                  ? brightGreen
-                  : (hasBadge ? const Color(0xFF1A1A1A) : darkGreen),
-            ),
+            decoration: decoration,
             child: buildResultColumn(triAdj, triHyp),
           ),
         ],
@@ -1565,18 +1670,21 @@ class _BottomDisplayBar extends StatelessWidget {
       displayText = triShrink!;
     }
 
-    return Container(
+    return AnimatedContainer(
+      duration: compactPrompt ? const Duration(milliseconds: 400) : Duration.zero,
       height: 38,
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: hasBadge ? const Color(0xFF3DDC84) : const Color(0xFF9E9E9E),
-          width: 1.5,
-        ),
-      ),
+      decoration: compactPrompt && hasShrink
+          ? _resultTileDecoration()
+          : BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: hasBadge ? const Color(0xFF3DDC84) : const Color(0xFF9E9E9E),
+                width: 1.5,
+              ),
+            ),
       child: Center(
         child: Text(
           displayText,
@@ -1603,7 +1711,8 @@ class _BottomDisplayBar extends StatelessWidget {
     final bool hasTriangleData = (triAngle?.isNotEmpty == true) ||
         (triOpp?.isNotEmpty == true);
 
-    if (editStatus case final status?) {
+    if (!compactPrompt && editStatus != null) {
+      final status = editStatus!;
       child = SizedBox(
         width: double.infinity,
         child: Padding(
@@ -1627,19 +1736,19 @@ class _BottomDisplayBar extends StatelessWidget {
       );
     } else {
       child = Container(
-        height: 54,
+        height: compactPrompt ? 32 : 54,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.centerRight,
+        alignment: compactPrompt ? Alignment.center : Alignment.centerRight,
         child: Text(
           value ?? '​',
           maxLines: 1,
           overflow: TextOverflow.fade,
           softWrap: false,
-          style: const TextStyle(
+          style: TextStyle(
             color: Colors.white,
-            fontSize: 20.9,
+            fontSize: compactPrompt ? 16 : 20.9,
             fontWeight: FontWeight.w700,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       );
