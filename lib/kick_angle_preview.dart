@@ -50,13 +50,14 @@ class _KickAnglePreviewState extends State<KickAnglePreview> {
           if (widget.scopeLabel case final label?)
             Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
           Text(
-              'Current: ${angle(widget.currentAngle)} · choose a highlighted angle',
+              'Current angle: ${angle(widget.currentAngle)}',
               style: const TextStyle(color: Colors.white70, fontSize: 13)),
           const SizedBox(height: 4),
           Wrap(spacing: 6, runSpacing: 2, children: [
             for (final option in widget.options)
               Tooltip(
-                  message: option.reason ?? 'Preview ${angle(option.angle)}',
+                  message: option.reason ?? option.clearanceAdvisory ??
+                      'Preview ${angle(option.angle)}',
                   child: ChoiceChip(
                       key: ValueKey('kick-angle-${option.angle}'),
                       label: Text(angle(option.angle)),
@@ -64,16 +65,20 @@ class _KickAnglePreviewState extends State<KickAnglePreview> {
                       onSelected: option.enabled
                           ? (_) => setState(() => _selected = option)
                           : null,
-                      selectedColor: const Color(0xFF20533F),
-                      backgroundColor: const Color(0xFF182B23),
+                      selectedColor: option.clearanceAdvisory == null
+                          ? const Color(0xFF20533F) : const Color(0xFF54401E),
+                      backgroundColor: option.clearanceAdvisory == null
+                          ? const Color(0xFF182B23) : const Color(0xFF342A18),
                       disabledColor: const Color(0xFF333333),
                       labelStyle: TextStyle(
                           color: option.enabled
-                              ? Colors.greenAccent
+                              ? (option.clearanceAdvisory == null
+                                  ? Colors.greenAccent : Colors.amber)
                               : Colors.white38),
                       side: BorderSide(
                           color: option.enabled
-                              ? Colors.greenAccent
+                              ? (option.clearanceAdvisory == null
+                                  ? Colors.greenAccent : Colors.amber)
                               : Colors.white24))),
           ]),
           if (!widget.options.any((o) => o.enabled))
@@ -82,6 +87,8 @@ class _KickAnglePreviewState extends State<KickAnglePreview> {
                 style: TextStyle(color: Colors.amber, fontSize: 13)),
           if (_selected case final option?) ...[
             const SizedBox(height: 6),
+            if (option.clearanceAdvisory case final advisory?)
+              Text(advisory, style: const TextStyle(color: Colors.amber, fontSize: 13)),
             Text(
                 widget.previewText?.call(option) ??
                 'End of 90 to start of kick: ${widget.formatLength(option.curveGap)}\n'

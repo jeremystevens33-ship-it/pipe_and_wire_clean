@@ -6,6 +6,11 @@ const kBlack = Colors.black;
 const kLight = Colors.white;
 const kGreen = Color(0xFF4CAF50);
 
+const bendAngleKeyRows = [
+  ['10', '0', '15'],
+  ['22.5', '30', '45'],
+];
+
 class NumericInputKeypad extends StatelessWidget {
   final Function(String) onTap;
   final double padHeight;
@@ -54,8 +59,13 @@ class NumericInputKeypad extends StatelessWidget {
                   _buildRow(['1', '2', '3']),
                   _buildRow(['4', '5', '6']),
                   _buildRow(['7', '8', '9']),
-                  _buildRow(lengthOnly ? ['IN', 'FT', '0'] : ['10', '11', '0']),
-                  _buildRow(['12', '13', '14']),
+                  for (var i = 0; i < bendAngleKeyRows.length; i++)
+                    _buildRow(lengthOnly && i == 0
+                        ? ['FT', 'IN', '0']
+                        : [
+                            for (final key in bendAngleKeyRows[i])
+                              key == '0' ? key : '$key°',
+                          ]),
                 ],
               ),
             ),
@@ -131,17 +141,6 @@ class NumericInputKeypad extends StatelessWidget {
   Widget _buildButton(String value) {
     final bool isIcon = value == '⌫' || value == '✔';
 
-    final Map<String, String> anglePresetLabels = {
-      '10': '10°',
-      '11': '15°',
-      '12': '22.5°',
-      '13': '30°',
-      '14': '45°',
-    };
-
-    final String displayValue = anglePresetLabels[value] ?? value;
-    final String outputValue = displayValue; // sends with °
-
     final Color buttonColor =
     (value == '✔') ? kGreen : const Color(0xFF4E4E52);
 
@@ -164,8 +163,8 @@ class NumericInputKeypad extends StatelessWidget {
         child: InkWell(
           splashColor: splashColor,
           borderRadius: BorderRadius.circular(6.0),
-          onTap: lengthOnly && outputValue.endsWith('°')
-              ? null : () => onTap(outputValue),
+          onTap: lengthOnly && value.endsWith('°')
+              ? null : () => onTap(value),
           child: Center(
             child: isIcon
                 ? Icon(
@@ -176,7 +175,7 @@ class NumericInputKeypad extends StatelessWidget {
               size: 20,
             )
                 : Text(
-              displayValue,
+              value,
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,

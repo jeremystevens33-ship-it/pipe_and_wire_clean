@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.ClipData
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -86,6 +87,7 @@ class MainActivity : FlutterActivity() {
 
     private var boxFullscreen = false
     private var boxVisibleBars = WindowInsetsCompat.Type.systemBars()
+    private var boxCutoutMode = 0
 
     private fun setBoxFullscreen(enabled: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -95,6 +97,17 @@ class MainActivity : FlutterActivity() {
             for (type in intArrayOf(WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars())) {
                 if (insets == null || insets.isVisible(type)) boxVisibleBars = boxVisibleBars or type
             }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && enabled != boxFullscreen) {
+            val attributes = window.attributes
+            if (enabled) {
+                boxCutoutMode = attributes.layoutInDisplayCutoutMode
+                attributes.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            } else {
+                attributes.layoutInDisplayCutoutMode = boxCutoutMode
+            }
+            window.attributes = attributes
         }
         boxFullscreen = enabled
         if (enabled) {
@@ -179,7 +192,7 @@ class MainActivity : FlutterActivity() {
                     if (fileImport != null) { result.error("busy", "Finish choosing the current file first.", null); return@setMethodCallHandler }
                     fileImport = result
                     // File picking must expose Android's Back/navigation controls.
-                    boxFullscreen = false
+                    if (boxFullscreen) setBoxFullscreen(false)
                     WindowCompat.getInsetsController(window, window.decorView)
                         .show(WindowInsetsCompat.Type.systemBars())
                     try {

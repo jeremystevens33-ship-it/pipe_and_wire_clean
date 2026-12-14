@@ -2093,7 +2093,7 @@ class _Segmented90PlusRadiusScreenState
             else
               for (final entry in builtIn.entries)
                 if (entry.value.brand == group['name'])
-                  {'type': 'bender', 'name': entry.key},
+                  {...group, 'name': entry.key, 'label': entry.key},
           if (custom.isNotEmpty) {'type': 'header', 'name': 'SAVED BENDERS'},
           for (final name in custom.keys) {'type': 'custom_bender', 'name': name},
           if (builtIn.isEmpty && custom.isEmpty)

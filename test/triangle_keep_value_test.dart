@@ -245,6 +245,21 @@ void main() {
     await t.pump();
     await t.tap(find.text('Angle'));
     await t.pump();
+    final pad = find.byType(RulerPad);
+    Offset keyCenter(String label) =>
+        t.getCenter(find.descendant(of: pad, matching: find.text(label)));
+    final ten = keyCenter('10°');
+    final zero = keyCenter('0');
+    final fifteen = keyCenter('15°');
+    expect(ten.dy, zero.dy);
+    expect(zero.dy, fifteen.dy);
+    expect(zero.dx, inExclusiveRange(ten.dx, fifteen.dx));
+    final half = keyCenter('22 ½°');
+    expect(half.dy, greaterThan(ten.dy));
+    expect(keyCenter('30°').dy, half.dy);
+    expect(keyCenter('45°').dy, half.dy);
+    expect(find.text('60°'), findsNothing);
+
     await t.tap(find.text('22 ½°'));
     await t.pump();
     expect(t.widget<TriangleDiagram>(diagram).angleValue, '22 ½°');

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart'; // Added for SystemChrome
 import 'package:pipe_and_wire_clean/keypad_6.dart';
 import 'code_screen.dart';
 import 'bender_picker_dialog.dart';
+import 'main_menu_screen.dart';
 import 'remembered_bender_setup.dart';
 
 void main() async {
@@ -807,7 +808,13 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           children: [
           IconButton(
             icon: const Icon(Icons.home),
-            onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
+            onPressed: () {
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const MainMenuScreen()),
+                (route) => false,
+              );
+            },
           ),
             IconButton(
               icon: const RotatedBox(
@@ -1079,7 +1086,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                   ],
 
                   if (_isBenderSetupComplete || _isEditMode) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 5),
 
                     // Bender Model Row
                     _inlineField(
@@ -1091,7 +1098,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                     ),
 
                     if (_showTravelField) ...[
-                      _inlineField('90° Arc Length', travelCtrl),
+                      _inlineField('90° Travel', travelCtrl),
                     ],
 
                     _inlineField(
@@ -1113,9 +1120,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                       radiusCtrl,
                       onTap: _isEditMode ? () => _showKeypad(radiusCtrl) : null,
                     ),
-                    const SizedBox(height: 10),
-
                     if (_isEditMode) ...[
+                      const SizedBox(height: 5),
                       Row(
                         children: [
                           Expanded(
@@ -1143,11 +1149,9 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                           ),
                         ],
                       ),
-                    ] else ...[
-                      // Removed duplicate button here
                     ],
 
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 5),
 
                     _buildSilverButton(
                       label: 'Done',
@@ -1198,7 +1202,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           ),
           if (_isMeasurementsExpanded)
             Padding(
-              padding: const EdgeInsets.only(top: 12.0),
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
               child: Column(
                 children: [
                   if (_isParallelEntryMode) ...[
@@ -1207,24 +1211,24 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                       parallelSpacingCtrl,
                       onTap: () => _showKeypad(parallelSpacingCtrl),
                     ),
-                    const SizedBox(height: 12),
                   ] else ...[
                     _inlineField(
                       _isParallelMode ? 'Parallel Stub 1' : 'Stub 1 Height',
                       stub1Ctrl,
                       onTap: () => _showKeypad(stub1Ctrl),
                     ),
+                    const SizedBox(height: 5),
                     _inlineField(
                       _isParallelMode ? 'Parallel Stub 2' : 'Stub 2 Height',
                       stub2Ctrl,
                       onTap: () => _showKeypad(stub2Ctrl),
                     ),
+                    const SizedBox(height: 5),
                     _inlineField(
                       _isParallelMode ? 'Parallel Back to Back' : 'Back to Back Distance',
                       backToBackDistanceCtrl,
                       onTap: () => _showKeypad(backToBackDistanceCtrl),
                     ),
-                    const SizedBox(height: 12),
                   ],
                 ],
               ),
@@ -1295,8 +1299,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
                   const SizedBox(height: 6),
 
-                  _resultRow('Mark A — First Bend', markAOut),
-                  _resultRow('Mark B — Second Bend', markBOut),
+                  _resultRow('Mark A — First 90', markAOut),
+                  _resultRow('Mark B — Second 90', markBOut),
                   _resultRow('Mark C — Cut Length', markCOut),
                   if (_benderFitWarning case final warning?)
                     BenderFitNotice(message: warning),
@@ -1570,7 +1574,11 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
   Widget _buildBrandSelector() {
     if (currentBenderSetup case final setup? when !_isEditMode) {
-      return CurrentBenderSetup(bender: setup, onChange: _showBenderPicker);
+      return CurrentBenderSetup(
+        bender: setup,
+        onChange: _showBenderPicker,
+        margin: EdgeInsets.zero,
+      );
     }
     return GestureDetector(
       onTap: _selectedPipeSize == null ? null : _showBenderPicker,
@@ -1743,8 +1751,21 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                 ),
                 SizedBox(height: 4),
                 Text(
-                  '• PUSH THROUGH: Keep bender facing same end for both bends.\n'
-                  '• REVERSE BENDER: Face bender towards measurement end for first bend, then turn around for the second.',
+                  'Pull the tape once from the same end to mark A for the first '
+                  '90, B for the second 90, and C for the cut.\n\n'
+                  'Reverse Bender works well for bends farther apart. You can cut '
+                  'at C before bending. Align the bender at A and make the first '
+                  '90. Take the pipe out, turn it end for end, and feed it back in. '
+                  'Align at the B mark you already made and bend the second 90.\n\n'
+                  'Push Through works well for bends closer together. Bend at A, '
+                  'then slide the pipe through in the same direction to B. You can '
+                  'cut at C after both bends, or cut first if the piece can still '
+                  'feed through and both bends have clearance.\n\n'
+                  'Align A and B with the arrow on a hand bender or the machine’s '
+                  'stub-bend reference, such as the front edge of the hook on a '
+                  'Greenlee 555C. On a hand bender, the star is for a separate layout '
+                  'where you measure the second bend location from the outside back '
+                  'of an existing 90.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
               ],
@@ -1770,13 +1791,24 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
       infoText =
       "Step 3: All measurements entered. Press 'CALCULATE' to see results.";
     } else {
-      if (_selectedMarkBMethod == bending_data.MarkBMethod.pushThrough) {
-        infoText =
-        'All bends use the arrow. Layout marks and cut length in one pull. Push Through for tighter spacing.';
-      } else {
-        infoText =
-        'All bends use the arrow. Layout marks and cut length in one pull. Reverse bender when second bend is near the end.';
-      }
+      final brand = _resolvedBender?.brand;
+      final reference = brand == bending_data.greenlee555ClassicBrand
+          ? 'the front edge of the hook'
+          : _showTravelField || _isEditMode || brand == null
+              ? 'your bender’s stub-bend reference'
+              : 'the arrow';
+      final methodTip =
+          _selectedMarkBMethod == bending_data.MarkBMethod.pushThrough
+              ? 'Push Through method. Bend at A, then slide the pipe through '
+                  'in the same direction and bend at B. Cut at C after both bends, '
+                  'or cut first if you have room to feed and bend the piece. '
+                  'This method works best for bends that are closer together.'
+              : 'Reverse Bender method. Bend at A, then take the pipe out and '
+                  'feed it from the opposite end. Bend at the B mark you already '
+                  'made. You can cut at C before or after bending. This method '
+                  'works well for bends that are farther apart.';
+      infoText = 'Pull the tape once from the same end to mark A, B, and C.\n\n'
+          'Align each bend mark with $reference. $methodTip';
     }
     return CollapsibleTipsBar(text: infoText, large: true);
 
@@ -1943,16 +1975,16 @@ class _BackToBackResultGraphic extends StatelessWidget {
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high),
         ),
-        _downMark(width * 0.9, 7, 'A', markA),
-        _downMark(width * 0.4, 7, 'B', markB),
-        _downMark(width * 0.11, 7, 'C', markC),
+        _downMark(width * 0.1, 7, 'A', markA),
+        _downMark(width * 0.6, 7, 'B', markB),
+        _downMark(width * 0.89, 7, 'C', markC),
         const Positioned(
-      bottom: resultMeasureTextBottomOffset, right: 16,
+          bottom: resultMeasureTextBottomOffset, left: 16,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.arrow_back, color: kLight, size: 18),
+            SizedBox(width: 8),
             Text('Measure from this end', style: TextStyle(
                 color: kLight, fontWeight: FontWeight.w700, fontSize: 18)),
-            SizedBox(width: 8),
-            Icon(Icons.arrow_forward, color: kLight, size: 18),
           ]),
         ),
       ]);

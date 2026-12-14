@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/pipe_and_box_fill.dart';
 
 void main() {
@@ -26,6 +27,25 @@ void main() {
       }
       final pipe = find.byWidgetPredicate((w) => w is Hero && w.tag == 'pipe-hero');
       await tick();
+      final ground = find.byWidgetPredicate((w) =>
+          w.runtimeType.toString() == '_WireStepper' && (w as dynamic).label == 'G');
+      final tipsBorder = find.descendant(of: find.byType(CollapsibleTipsBar),
+          matching: find.byType(DecoratedBox)).first;
+      final tipsBounds = tester.getRect(tipsBorder);
+      expect(tipsBounds.left, closeTo(tester.getRect(hot).left, .01));
+      expect(tipsBounds.right, closeTo(tester.getRect(ground).right, .01));
+      expect(tipsBounds.top - tester.getRect(hot).bottom, closeTo(6, .01));
+      final stepperBounds = tester.getRect(hot);
+      await tester.tap(find.byTooltip('Show tips'));
+      await tick();
+      expect(find.textContaining('Follow the red buttons'), findsOneWidget);
+      expect(find.text('Select Pipe Size'), findsOneWidget);
+      expect(tester.getRect(tipsBorder).top, lessThan(tipsBounds.top));
+      expect(tester.getRect(tipsBorder).bottom, tipsBounds.bottom);
+      expect(tester.getRect(hot), stepperBounds);
+      await tester.tap(find.byTooltip('Hide tips'));
+      await tick();
+      expect(tester.getRect(tipsBorder), tipsBounds);
       await tester.tap(find.text('Pipe Size'));
       await tick();
       named('_PipeSelectionGrid').onSelect('1', PipeType.rmc);

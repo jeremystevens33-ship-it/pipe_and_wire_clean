@@ -49,6 +49,7 @@ void main() {
               matchBendDistance: 16, gain: ideal.gain, takeup: ideal.deduct,
               clr: ideal.clr, pipeOD: b.emtOD['0.75']!, method: method,
               style: style, size: '3/4"');
+          expect(candidate.clearanceAdvisory, source.kickClearanceWarning);
           for (var i = 0; i < 3; i++) {
             expect(candidate.pipes[i].markA, source.allConduits[i].markA);
             expect(candidate.pipes[i].markB, source.allConduits[i].markB);

@@ -463,22 +463,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   String get _panelHeightWarning => 'The box or panel entry must be '
       '${_panelDirection == 'up' ? 'above' : 'below'} the back of the 90.';
 
-  double? get _kickPanelBackOf90 {
-    if (!_isKick90sMode || !_usesTopViewKick || rack.isFromBox) return null;
-    final floor = rack.floorElevation;
-    return _kickOutletDirection == 'up' ? floor?.backOfUp90 : floor?.backOfDown90;
-  }
-
-  List<double>? _kickPanelCuts() {
-    final height = _boxPanelEntryHeight;
-    if (height == null) return const [];
-    final back = _kickPanelBackOf90 ?? _panelBackOf90;
-    if (back == null) return null;
-    return RackState.verticalPanelStraightCuts(backOf90: back,
-        entryHeight: height, bentLength: rack.kickStubLength,
-        up: _kickOutletDirection == 'up');
-  }
-
   double? _panelDrop(double? back, double? entry) {
     if (back == null || entry == null) return null;
     final drop = (entry - back) * (_panelDirection == 'up' ? 1 : -1);
@@ -1858,7 +1842,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     ).firstWhereOrNull((bender) => bender.brand == brand);
 
     if (found != null) {
+      _hideKeypad();
       setState(() {
+        _isEditMode = false;
+        _isNewBender = false;
+        _isNameEntryMode = false;
+        _customBenderName = '';
         _rackBenderMatchError = null;
         _skipRackBenderForNow = false;
         _selectedRackBenderBrand = brand;
@@ -2246,31 +2235,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
               child: Column(
                 children: [
                   _buildRackPreview(showSizeButtons: false),
-                  if (bender == null && !_isEditMode) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 8, horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withAlpha(150),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: const Color(0xFFC0C0C0), width: 1.0),
-                      ),
-                      child: Center(
-                        child: Text(
-                          'Assigning bender to: ${_selectedRackPipeSizeDisplay()} pipes',
-                          style: const TextStyle(
-                              color: kLight,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 5),
                   if (bender != null && !_isEditMode)
-                    CurrentBenderSetup(bender: bender, onChange: _showRackBenderPicker)
+                    CurrentBenderSetup(
+                      bender: bender,
+                      onChange: _showRackBenderPicker,
+                      margin: EdgeInsets.zero,
+                    )
                   else GestureDetector(
                     onTap: _showRackBenderPicker,
                     child: Container(
@@ -2295,7 +2266,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                       ? 'Custom'
                                       : 'Editing: $_customBenderName')
                                   : (bender == null
-                                      ? 'Select Bender Brand'
+                                      ? 'Select Bender Brand (${_selectedRackPipeSizeDisplay()})'
                                       : bender.displayLabel),
                               style: const TextStyle(
                                 color: kLight,
@@ -2334,7 +2305,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ),
                   ],
                   if (_isRackBenderSetupComplete || _isEditMode) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2.5),
                     if (_showTravelField)
                       _rackBenderResultRow(
                         '90° Arc Length',
@@ -3478,7 +3449,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        'FULL\nSTICK?',
+                        'MAX\nPIPE?',
                         style: TextStyle(
                             color: Colors.white60,
                             fontSize: 8,
@@ -3502,12 +3473,39 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     ],
                   ),
                 ),
-                if (_startingPointFullStick && plan?.riserCuts.isNotEmpty == true)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(8, 2, 8, 8),
+                if (_startingPointFullStick && plan != null &&
+                    plan.riserCuts.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: plan.fullRiserClearance == null ? null : BoxDecoration(
+                      color: const Color(0xFF2D2618),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.amberAccent),
+                    ),
                     child: Text(
-                      'Full sticks go below the bend where they fit. Choose N to set the off-wall distance.',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      plan.fullRiserClearance != null
+                          ? 'Full risers leave only '
+                              '${RackState.inchFmt(plan.fullRiserClearance!)} '
+                              'of vertical room for the 90. Cut Pipe '
+                              '${plan.riserCuts.length} to '
+                              '${RackState.inchFmt(plan.riserCuts.last)} for a '
+                              '${RackState.feetInchFmt(plan.stub)} stub on Pipe '
+                              '${plan.riserCuts.length + 1}. Use the rest of that '
+                              'stick off the wall.'
+                          : plan.riserCuts.last < RunSegment.stockStickLength
+                          ? 'Cut Pipe ${plan.riserCuts.length} to '
+                              '${RackState.inchFmt(plan.riserCuts.last)} to leave '
+                              'enough vertical length for the 90. Bend the next full '
+                              'stick and use its remaining length off the wall.'
+                          : 'Use the full straight sticks below the bend. Bend the '
+                              'next full stick and use its remaining length off the wall.',
+                      style: plan.fullRiserClearance == null
+                          ? const TextStyle(color: Colors.white70, fontSize: 12)
+                          : const TextStyle(
+                              color: Colors.white, fontSize: 15,
+                              fontWeight: FontWeight.w600, height: 1.3),
                     ),
                   ),
                 if (rise > 0 && plan == null && (_startingPointFullStick || run > 0))
@@ -3647,9 +3645,10 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       _commitVisibleResultIfNeeded(riserCuts: plan.riserCuts);
                     }
                   },
-                  child: const Text(
-                    'CONTINUE',
-                    style: TextStyle(
+                  child: Text(
+                    plan?.fullRiserClearance == null
+                        ? 'CONTINUE' : 'USE CUT & CONTINUE',
+                    style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w900,
                         fontSize: 13),
@@ -4271,6 +4270,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   Widget _buildRackPreview({
     bool showSizeButtons = true,
     bool fitToWidth = false,
+    bool showSideLabels = false,
   }) {
     final int pipeCount = _rackPipeCount;
     if (pipeCount <= 0) return const SizedBox.shrink();
@@ -4316,15 +4316,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             final pipeHeight = diameters.reduce(math.max) * scale;
             final strutWidth = strutLength * scale;
             final strutLeft = (drawingWidth - strutWidth) / 2;
-            final kickInsideOnLeft = _isKick90sMode &&
-                (((_selectedKickStyle == 'Same Angle' ||
-                        _selectedKickStyle == 'Same Angle 2') &&
-                    _kickVisualVariant == 'upLeft') ||
-                 (_selectedKickStyle == '90 → Match Bend' &&
-                      _kickVisualVariant == 'upRight') ||
-                 (_selectedKickStyle == 'Parallel' &&
-                      _kickVisualVariant == 'downLeft'));
-            final flipRight = (_isKick90sMode && !kickInsideOnLeft) ||
+            // Keep Pipe 1 on the turn side of the approach strip.
+            // The photo's pipe order is specific to the photographed view.
+            final kickStripDirection = _usesTopViewKick
+                ? _kickPlanDirection : _kickDirection;
+            final flipRight = (_isKick90sMode && kickStripDirection == 'right') ||
                 // Offsets are viewed from the approaching end, looking forward.
                 // For Left, P1 is on the right and matches the top photo pipe.
                 (_isOffsetMode && (rack.isRollingMode || rack.offsetDirectionSign == -1)) ||
@@ -4351,6 +4347,24 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 height: math.max(36.0, pipeHeight) + 44,
                 child: Stack(
                   children: [
+                    if (showSideLabels) ...const [
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        child: Text('L', style: TextStyle(
+                          color: Colors.white70, fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        )),
+                      ),
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Text('R', style: TextStyle(
+                          color: Colors.white70, fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        )),
+                      ),
+                    ],
                     for (var i = 0; i < pipeCount; i++)
                       Positioned(
                         left: x[i] - diameters[i] * scale / 2,
@@ -5320,7 +5334,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   void _showHeightKeypad(TextEditingController controller, double? current) {
     if (_activeController != controller) _showKeypad(controller);
     setState(() {
-      _floorHeightInput = _FloorHeightInput(current);
+      _floorHeightInput = _FloorHeightInput(current,
+          startInFeet: controller == _strutFloorHeightCtl ||
+              controller == _boxFloorHeightCtl);
       controller.text = _floorHeightInput.display;
     });
   }
@@ -5714,7 +5730,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       key: ValueKey('rack-kick-angles:$snapshot:${rack.distanceFromBox}:$maximizeStub'),
       options: options, currentAngle: rack.kickAngle,
       formatLength: RackState.inchFmt,
-      scopeLabel: 'Highlighted angles pass the checks for every pipe in this rack.'
+      scopeLabel: 'Green angles pass the layout checks for every pipe. '
+          'Amber angles also pass the layout checks and need a bender clearance check.'
           '${maximizeStub ? ' MAX STUB stays active when you change angles.' : ''}',
       previewText: (option) {
         final candidate = option as RackKickAngleOption;
@@ -5825,10 +5842,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   void _continueKickMeasurements({bool allowOverlength = false}) {
     _applyKickRackInputsToState();
-    if (_kickPanelCuts() == null) {
-      _showRack90Warning('Shorten Stub Height or use MAX STUB so the bend ends before the box / panel entry, or tap Skip.');
-      return;
-    }
     _sendPipeProgressionOffsetsToRackState();
 
     if (!allowOverlength &&
@@ -6568,6 +6581,13 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 ),
                 SizedBox(height: 16),
                 Text(
+                  'For a Kick 90, align Mark A with the arrow for the 90. '
+                  'Choose the reference below to line up Mark B for the kick.',
+                  style: TextStyle(
+                      color: Colors.white70, fontSize: 17, height: 1.4),
+                ),
+                SizedBox(height: 8),
+                Text(
                   'Use Notch:',
                   style: TextStyle(
                       color: Colors.white,
@@ -7019,6 +7039,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           break;
         case _RackResultView.kick90:
           _isKick90sMode = true;
+          _selectedRackPipe = 0;
+          _currentSet = 0;
+          rack.select(0);
           _showKickMeasurements = false;
           _showKickTypeSelector = true;
           _showKickBendingMethodCard = false;
@@ -7053,22 +7076,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         riserCuts: riserCuts,
       );
     } else if (_isKick90sMode && _showKickTypeSelector) {
-      final cuts = _kickPanelCuts();
-      if (cuts == null) {
-        _showRack90Warning('Shorten Stub Height to reach the box / panel entry, or tap Skip.');
-        return;
-      }
-      final extra = cuts.fold(0.0, (sum, cut) => sum + cut);
-      final saved = _captureHubResult(panelEntryHeight: _boxPanelEntryHeight, panelStraightCuts: cuts);
-      _panelCutResult = _boxPanelEntryHeight == null ? null : saved;
+      _panelCutResult = null;
       rack.addBendSegment(
         'Kick 90',
         90.0 + rack.kickAngle,
-        rack.kickStubLength + rack.kickLegLength + extra,
+        rack.kickStubLength + rack.kickLegLength,
         commitId: _resultCommitId,
-        savedResult: saved,
+        savedResult: _captureHubResult(),
         multiplier: _rackPipeCount,
-        stub: rack.kickStubLength + extra,
+        stub: rack.kickStubLength,
         leg: rack.kickLegLength,
         direction: _usesTopViewKick ? _kickOutletDirection : _kickDirection,
       );
@@ -9401,8 +9417,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               onContinueAnyway: () =>
                                                   _continueKickMeasurements(
                                                       allowOverlength: true),
-                                              panelHeightField: _usesTopViewKick && !rack.isFromBox
-                                                  ? _panelHeightRow(_kickPanelBackOf90) : null,
                                               stubCtl: kickStubCtl,
                                               kickHeightCtl: kickHeightCtl,
                                               kickAngleCtl: kickAngleCtl,
@@ -9490,11 +9504,12 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               subtle: true,
                                               onTap: () {
                                                 if (_showKickTypeSelector) return;
-                                                if (_selectedKickStyle == 'Same Angle 2') {
+                                                if (_selectedRackPipe != 0) {
                                                   _selectedRackPipe = 0;
-                                                  _currentSet = 0;
-                                                  rack.select(0);
+                                                  _clearRackBenderIfPipeChanged();
                                                 }
+                                                _currentSet = 0;
+                                                rack.select(0);
                                                 _applyKickRackInputsToState();
                                                 _sendPipeProgressionOffsetsToRackState();
                                                 _hideKeypad();
@@ -9642,7 +9657,11 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                         _parallel90ShowResults) ||
                                     (_isKick90sMode &&
                                         _showKickTypeSelector))) ...[
-                              _buildRackPreview(showSizeButtons: false, fitToWidth: true),
+                              _buildRackPreview(
+                                showSizeButtons: false,
+                                fitToWidth: true,
+                                showSideLabels: true,
+                              ),
                               const SizedBox(height: 6),
                               if (measuringEndGuide != null)
                                 Padding(
@@ -9685,7 +9704,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       ),
                     if (stickyFooter != null)
                       Padding(
-                        padding: _isOffsetMode || (boxStart?.isBoxTransition == true) ||
+                        padding: _isKick90sMode || _isOffsetMode ||
+                            (boxStart?.isBoxTransition == true) ||
                             (_isVertical90 && rack.parallel90OnWall && _parallel90ShowResults)
                             ? const EdgeInsets.fromLTRB(spacing, 2, spacing, 6)
                             : const EdgeInsets.fromLTRB(10, 2, 10, 6),
@@ -10056,7 +10076,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final markB = RackState.inchFmt(conduit.markB);
     final cut = RackState.inchFmt(panelCut?.markC ?? conduit.ol);
     final selectedPipe = rack.selectedPipeIndex;
-    var selectedPhotoPipe = selectedPipe % 3;
     // Keep a full final group where possible: on five pipes the last photo
     // shows P3–P5, rather than P4–P6 with a nonexistent outside pipe.
     final offsetPhotoStart = math.min((selectedPipe ~/ 3) * 3,
@@ -10064,17 +10083,14 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     final offsetPhotoCount = math.min(3, rack.allConduits.length);
     if (_isOffsetMode) {
       final indexInPhoto = selectedPipe - offsetPhotoStart;
-      selectedPhotoPipe = offsetPhotoCount == 1 ? 1
+      final selectedPhotoPipe = offsetPhotoCount == 1 ? 1
           : offsetPhotoCount == 2 ? indexInPhoto * 2 : indexInPhoto;
       // The top photo pipe is P1. Rolling keeps it at the right of the strut;
       // its marks are longest for Left and shortest for Right.
       return _buildOffsetResultPicture(context, selectedPhotoPipe,
           height: cardHeight ?? (mq.size.width - 4) / (2535 / 1065) + 150);
     }
-    if (_isKick90sMode && _selectedKickStyle == 'Same Angle 2' && selectedPipe > 0) {
-      // The photo represents the inside, the middle of the rack, and the outside.
-      selectedPhotoPipe = selectedPipe == rack.allConduits.length - 1 ? 2 : 1;
-    }
+    final selectedPhotoPipe = selectedPipe % 3;
     final inside = _wall90PreviewInsidePipe;
     final markingPicture = SizedBox(
                                 height: inside != null
@@ -10803,10 +10819,11 @@ class _FloorHeightInput {
   String _feet = '';
   String _inches = '';
   String _fraction = '';
-  bool _editingFeet = false;
+  bool _editingFeet;
   bool hasEdited = false;
 
-  _FloorHeightInput(this.current) {
+  _FloorHeightInput(this.current, {required bool startInFeet})
+      : _editingFeet = startInFeet {
     final current = this.current;
     if (current == null) return;
     final sixteenths = (current * 16).round();
@@ -11953,7 +11970,6 @@ class _Kick90RackInputCard extends StatelessWidget {
     required this.onUseNotch,
     required this.onUseCenterline,
     required this.onKickMatchBendTap,
-    this.panelHeightField,
     this.onBack,
     this.onNext,
     this.isFromBox = false,
@@ -11962,7 +11978,6 @@ class _Kick90RackInputCard extends StatelessWidget {
     this.onToggleStrut,
     this.measureToTop = true,
   });
-  final Widget? panelHeightField;
   final bool isExpanded;
   final VoidCallback onHeaderTap;
   final VoidCallback onContinue;
@@ -12129,8 +12144,9 @@ class _Kick90RackInputCard extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Text(
-                'Use the inside pipe (Pipe 1). Enter the kick geometry and '
-                'leg length first, then enter Stub Height or tap MAX STUB.',
+                'Use Pipe 1, the inside pipe. Enter the kick geometry and '
+                'measure Leg Length from the start to the back of the 90 '
+                'before the kick. Then enter Stub Height or tap MAX STUB.',
                 style: TextStyle(color: kLight, fontSize: 13),
               ),
             ),
@@ -12195,7 +12211,6 @@ class _Kick90RackInputCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (panelHeightField != null) panelHeightField!,
             if (onBack != null && onNext != null) ...[
               Row(
                 children: [
@@ -12713,9 +12728,9 @@ class _RackInfoBar extends StatelessWidget {
   static const _resultTipStyle = TextStyle(
       color: kLight, fontSize: 16, fontWeight: FontWeight.w700, height: 1.3);
   static const _pipeGroupTip =
-      'Tap a pipe in the rack strip to see its marks. The picture shows up to '
-      'three pipes at a time. On a larger rack, scroll the strip and tap '
-      'Pipe 4 to see the next group, Pipes 4–6. Pipe 4 follows Pipe 3 in the rack.';
+      'Tap a pipe in the rack strip to see its marks. The photo has three '
+      'dots, so the sequence repeats. Pipe 4 uses the same dot as Pipe 1, '
+      'and Pipe 5 uses the same dot as Pipe 2.';
   static const _expandedRunTip =
       '$_expandRackViewTip '
       'Tap H to open the Hub, review saved stages and material totals, '
@@ -12756,8 +12771,9 @@ class _RackInfoBar extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             showInsideMiddleOutside
-                ? 'Tap a pipe in the rack strip to see its marks. The photo dots '
-                    'indicate the inside, middle, or outside of the rack.\n\n$_expandedRunTip'
+                ? 'Pipe 1 is the inside pipe. On the top rack strip, it is on '
+                    'the right for a right turn and on the left for a left turn. '
+                    '$_pipeGroupTip\n\n$_expandedRunTip'
                 : '$_pipeGroupTip\n\n$_expandedRunTip',
             textAlign: TextAlign.center,
             style: _resultTipStyle,
@@ -13224,8 +13240,8 @@ class _BoxStartPreview extends StatelessWidget {
                 '${cut == RunSegment.stockStickLength ? ' full stick' : ' cut'}',
                 style: labelStyle),
           Text('Pipe ${riserCuts.length + 1} · 90° bend', style: labelStyle),
-          if (markC != null) Text('Mark C = $markC', style: labelStyle),
           if (markA != null) Text('Mark A = $markA (stub mark)', style: labelStyle),
+          if (markC != null) Text('Mark C = $markC', style: labelStyle),
           if (sameMarks)
             const Text('Same Mark A and Mark C for all conduits.', style: labelStyle),
           const SizedBox(height: 6),

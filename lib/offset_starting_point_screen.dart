@@ -1,3 +1,4 @@
+import 'triangle_calculator.dart' show KickTriangleInput, TriangleCalculator;
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
@@ -88,6 +89,9 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   bool _modeTouched = false;
   bool _typeTouched = false;
   final GlobalKey _resultsSectionKey = GlobalKey();
+  final GlobalKey _bendSpecsKey = GlobalKey();
+  static const _bendSpecsDuration = Duration(milliseconds: 200);
+  int _bendSpecsScrollRequest = 0;
 
   final distanceCtl = TextEditingController();
   final offsetHeightCtl = TextEditingController();
@@ -582,21 +586,20 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       _showParallelSetup = false;
     });
 
-    Future.delayed(
-      const Duration(milliseconds: 50),
-      () {
-        if (!mounted) return;
-        final resultsContext = _resultsSectionKey.currentContext;
-        if (resultsContext != null && resultsContext.mounted) {
-          Scrollable.ensureVisible(
-            resultsContext,
-            alignment: 0.0,
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeOut,
-          );
-        }
-      },
-    );
+    _scrollToResults();
+  }
+
+  void _scrollToResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_isResultsExpanded) return;
+      final resultsContext = _resultsSectionKey.currentContext;
+      if (resultsContext == null) return;
+      Scrollable.ensureVisible(
+        resultsContext,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   void _startNewBend() {
@@ -734,18 +737,33 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         Expanded(
             child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                child: ListView(controller: _scrollCtl, children: [
-                  _buildBenderSection(),
-                  const SizedBox(height: 6),
-                  _buildMeasurementsSection(),
-                  const SizedBox(height: 6),
-                  _buildBendingMethodCard(),
-                  const SizedBox(height: 6),
-                  _buildCalculateSection(),
-                  const SizedBox(height: 6),
-                  KeyedSubtree(
-                      key: _resultsSectionKey, child: _buildResultsSection()),
-                ]))),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    controller: _scrollCtl,
+                    child: Column(children: [
+                      _buildBenderSection(),
+                      const SizedBox(height: 6),
+                      _buildMeasurementsSection(),
+                      const SizedBox(height: 6),
+                      _buildBendingMethodCard(),
+                      const SizedBox(height: 6),
+                      _buildCalculateSection(),
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: _isResultsExpanded ? constraints.maxHeight : 0,
+                        ),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: KeyedSubtree(
+                            key: _resultsSectionKey,
+                            child: _buildResultsSection(),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  );
+                }))),
         if (!_isKeypadVisible && !_isNameEntryMode) _buildInfoBarWidget(),
         if (_isNameEntryMode) AlphaInputKeypad(onTap: _onNameKeyTap),
         if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
@@ -759,12 +777,15 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       if (_isQuickMode) {
         message = 'Space your bend marks by the Distance Between Bends. '
             'Shrink is how much shorter the run will be after bending.';
-      } else if (_isArrowMethod) {
-        message =
-            'A, B, and C are ready-to-use marks; shrink is included.\nTap Parallel to build the rack.';
       } else {
-        message =
-            'A, B, and C are ready-to-use marks; all bender adjustments are included.';
+        message = 'Measure A, B, and C from the end shown on the pipe graphic. '
+            'A and B are bend marks for your selected method. C is the cut mark. '
+            'Open Bend Specs for bend spacing and shrink. Tap Parallel to lay out a rack.';
+      }
+      if (!_isRollingOffset) {
+        message += '\nOpen View Triangle to see how much straight run the offset needs. '
+            'Tap Adjacent, then Opposite to lock the offset height. Enter a new run, '
+            'tap the check mark, then tap Apply to Offset to update the angle.';
       }
     } else if (_showBendingMethodCard &&
         _bendingMethodCardExpanded &&
@@ -842,12 +863,12 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                         }))
               ],
               if (_isBenderSetupComplete) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 2),
                 _inlineField('Take Up', takeUpCtl, suffix: '"', readOnly: true),
                 _inlineField('Gain90', gainCtl, suffix: '"', readOnly: true),
                 _inlineField('Radius / CLR', radiusCtl,
                     suffix: '"', readOnly: true),
-                const SizedBox(height: 10),
+                const SizedBox(height: 2),
                 _buildSilverButton(
                     label: 'DONE',
                     height: 44,
@@ -866,7 +887,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   Widget _buildBrandSelector() {
     if (currentBenderSetup case final setup? when
         setup.brand == _selectedBrand && setup.conduitSize == _selectedPipeSize) {
-      return CurrentBenderSetup(bender: setup, onChange: _showBrandPicker);
+      return CurrentBenderSetup(
+        bender: setup,
+        onChange: _showBrandPicker,
+        margin: EdgeInsets.zero,
+      );
     }
     return GestureDetector(
       onTap: _selectedPipeSize == null ? null : _showBrandPicker,
@@ -1018,6 +1043,9 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   Widget _buildMeasurementsSection() {
     final bool canOpen =
         _selectedBrand == null || _isBenderSetupComplete || _currentStep >= 1;
+    final triangle = _isMeasurementsExpanded
+        ? _offsetTriangleButton(fromResults: false)
+        : null;
     return _buildGroupContainer(
         child: Column(children: [
       _buildSilverButton(
@@ -1039,7 +1067,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               : null),
       if (_isMeasurementsExpanded)
         Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 8),
             child: Column(children: [
               Row(children: [
                 Expanded(
@@ -1086,7 +1114,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                               _typeTouched = true;
                             }))),
               ]),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               if (_isRollingOffset) ...[
                 _inlineField('Vertical Offset', rollingVerticalCtl,
                     suffix: '"', onTap: () => _showKeypad(rollingVerticalCtl)),
@@ -1102,7 +1130,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               if (!_isQuickMode) ...[
                 _inlineField('Distance to Obstruction', distanceCtl,
                     suffix: '"', onTap: () => _showKeypad(distanceCtl)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Row(children: [
                   const Expanded(
                       child: Text('Full Stick (10ft)?',
@@ -1134,14 +1162,18 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                     }),
                   ),
                 ]),
+                const SizedBox(height: 4),
                 if (!_useFullStick) ...[
-                  const SizedBox(height: 4),
                   _inlineField('Finished Overall Length', overallCtl,
                       suffix: '"', onTap: () => _showKeypad(overallCtl)),
                 ],
               ],
+              if (triangle != null) ...[
+                const SizedBox(height: 4),
+                triangle,
+              ],
               if (_isCalculateReady) ...[
-                const SizedBox(height: 10),
+                SizedBox(height: triangle == null ? 4 : 8),
                 _buildSilverButton(
                     label: _selectedBrand == null ? 'DONE' : 'CONTINUE',
                     height: 44,
@@ -1314,6 +1346,38 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     ]));
   }
 
+  Widget? _offsetTriangleButton({required bool fromResults}) {
+    final rise = parseInches(offsetHeightCtl.text);
+    final angle = parseInches(angleCtl.text);
+    if (_isRollingOffset || !rise.isFinite || !angle.isFinite ||
+        rise <= 0 || angle <= 0 || angle >= 90) {
+      return null;
+    }
+    return _buildSilverButton(
+      label: 'View Triangle · Run ${fmtInches(rise / math.tan(angle * math.pi / 180))}',
+      height: 44,
+      onTap: () async {
+        final original = (rise: rise, angle: angle);
+        final edited = await Navigator.of(context).push<KickTriangleInput>(
+          MaterialPageRoute(builder: (_) => TriangleCalculator(
+            kickInput: original,
+            forOffset: true,
+          )),
+        );
+        if (!mounted || edited == null || edited == original) return;
+        final rounded = (edited.angle * 10).round() / 10;
+        if (rounded <= 0 || rounded >= 90) return;
+        setState(() {
+          _activeController = null;
+          _isKeypadVisible = false;
+          if (edited.rise != rise) offsetHeightCtl.text = edited.rise.toStringAsPrecision(8);
+          angleCtl.text = '${rounded.toStringAsFixed(1)}';
+        });
+        if (fromResults) calculate();
+      },
+    );
+  }
+
   Widget _buildCalculateSection() {
     final bool showCalculate = _currentStep == 2 &&
         (_isQuickMode || (_showBendingMethodCard && !_showLayoutDirectionCard));
@@ -1353,6 +1417,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                     _currentStep = 3;
                     _isResultsExpanded = !_isResultsExpanded;
                     if (_isResultsExpanded) {
+                      _scrollToResults();
                       _isBenderExpanded = false;
                       _isMeasurementsExpanded = false;
                       _showLayoutDirectionCard = false;
@@ -1365,24 +1430,13 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 6),
             child: Column(children: [
-              _buildOffsetExtras(),
-              if (_benderFitWarning case final warning?)
-                BenderFitNotice(message: warning),
-              if (!_isQuickMode) _offsetMarksCard(),
-              if (!_isQuickMode) ...[
+              if (_isQuickMode) ...[
+                _buildOffsetExtras(),
                 const SizedBox(height: 8),
-                _OffsetResultGraphic(
-                    markB: markB,
-                    markA: markA,
-                    markC: markC,
-                    isBenderDirectionReversed: _isBenderDirectionReversed),
-                const SizedBox(height: 12)
-              ],
-              if (_isQuickMode)
                 _buildSilverButton(
-                    label: 'Start New Bend', height: 44, onTap: _startNewBend)
-              else
-                Row(children: [
+                    label: 'Start New Bend', height: 44, onTap: _startNewBend),
+              ] else ...[
+                _offsetMarksCard(Row(children: [
                   Expanded(
                       child: _buildSilverButton(
                           label: 'Start New Bend',
@@ -1413,7 +1467,12 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                               });
                             });
                           })),
-                ]),
+                ])),
+                const SizedBox(height: 8),
+                if (_benderFitWarning case final warning?)
+                  BenderFitNotice(message: warning),
+                _buildOffsetExtras(),
+              ],
               if (_showParallelSetup) ...[
                 const SizedBox(height: 8),
                 _parallelSetupCard()
@@ -1574,18 +1633,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           )
         : parseInches(offsetHeightCtl.text);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(180),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: const Color(0xFFC8C8C8),
-          width: 1.5,
-        ),
-      ),
-      child: Column(
+    final contents = Column(
         children: [
           _cleanResultRow(
             'Offset Size',
@@ -1611,8 +1659,52 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             _useFullStick ? 'Actual Finish Distance' : 'Overall Length',
             straightFinishOut,
           ),
+          if (_offsetTriangleButton(fromResults: true) case final triangle?) ...[
+            const SizedBox(height: 8),
+            triangle,
+          ],
         ],
-      ),
+    );
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(8)),
+      side: BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
+    );
+    const padding = EdgeInsets.fromLTRB(12, 10, 12, 10);
+    if (_isQuickMode) {
+      return Container(
+        padding: padding,
+        decoration: const ShapeDecoration(color: Colors.black, shape: shape),
+        child: contents,
+      );
+    }
+    return ExpansionTile(
+      key: _bendSpecsKey,
+      expansionAnimationStyle: const AnimationStyle(duration: _bendSpecsDuration),
+      onExpansionChanged: (expanded) async {
+        final request = ++_bendSpecsScrollRequest;
+        if (!expanded) return;
+        await Future<void>.delayed(_bendSpecsDuration);
+        if (!mounted || request != _bendSpecsScrollRequest) return;
+        final specsContext = _bendSpecsKey.currentContext;
+        if (specsContext == null) return;
+        Scrollable.ensureVisible(
+          specsContext,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      },
+      shape: shape,
+      collapsedShape: shape,
+      textColor: kLight,
+      collapsedTextColor: kLight,
+      iconColor: kLight,
+      collapsedIconColor: kLight,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+      childrenPadding: padding,
+      title: const Text('Bend Specs',
+          style: TextStyle(fontWeight: FontWeight.w700)),
+      children: [contents],
     );
   }
 
@@ -1736,7 +1828,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                             fontWeight: FontWeight.w900))))));
   }
 
-  Widget _offsetMarksCard() {
+  Widget _offsetMarksCard(Widget actions) {
     return Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
@@ -1748,7 +1840,14 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           const SizedBox(height: 6),
           _cleanResultRow('Mark B', markB),
           const SizedBox(height: 6),
-          _cleanResultRow('Mark C (Cut)', markC, isCut: true)
+          _cleanResultRow('Mark C (Cut)', markC, isCut: true),
+          _OffsetResultGraphic(
+              markB: markB,
+              markA: markA,
+              markC: markC,
+              isBenderDirectionReversed: _isBenderDirectionReversed),
+          const SizedBox(height: 8),
+          actions,
         ]));
   }
 
@@ -1889,7 +1988,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         [offsetHeightCtl, rollingVerticalCtl, rollingHorizontalCtl,
           angleCtl, distanceCtl, overallCtl].contains(c);
     return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
           Expanded(
               child: Text(label,
@@ -1980,13 +2079,9 @@ class _OffsetResultGraphic extends StatelessWidget {
   final bool isBenderDirectionReversed;
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 158,
+    return SizedBox(
+      height: 128,
       width: double.infinity,
-      decoration: BoxDecoration(
-          color: Colors.black.withAlpha(180),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFC8C8C8), width: 1.5)),
       child: LayoutBuilder(builder: (context, constraints) {
         final w = constraints.maxWidth;
         return Stack(clipBehavior: Clip.none, children: [
@@ -1996,9 +2091,9 @@ class _OffsetResultGraphic extends StatelessWidget {
               bottom: 44,
               child: Image.asset('assets/conduits/emt/pipe_5_ol.png',
                   fit: BoxFit.contain, filterQuality: FilterQuality.high)),
-          _downMark(w * .15, 8, 'C', markC),
-          _downMark(w * 0.45, 8, 'A', markA),
-          _downMark(w * 0.74, 8, 'B', markB),
+          _downMark(w / 6, w / 3, 'C', markC),
+          _downMark(w / 2, w / 3, 'A', markA),
+          _downMark(w * 5 / 6, w / 3, 'B', markB),
           Positioned(
             bottom: 4,
             right: 14,
@@ -2046,20 +2141,23 @@ class _OffsetResultGraphic extends StatelessWidget {
     );
   }
 
-  Widget _downMark(double x, double top, String label, String value) {
+  Widget _downMark(double x, double slotWidth, String label, String value) {
+    final width = math.min(112.0, slotWidth - 6);
     return Positioned(
-        left: x - 56,
-        top: top,
+        left: x - width / 2,
+        top: 12,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-              width: 112,
+              width: width,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               decoration: BoxDecoration(
                   color: Colors.black.withAlpha(210),
                   borderRadius: BorderRadius.circular(8),
                   border:
                       Border.all(color: const Color(0xFFD0D0D0), width: 1.1)),
-              child: Text('$label: ${value.isEmpty ? "—" : value}',
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('$label: ${value.isEmpty ? "—" : value}',
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   softWrap: false,
@@ -2067,7 +2165,8 @@ class _OffsetResultGraphic extends StatelessWidget {
                   style: const TextStyle(
                       color: kLight,
                       fontSize: 14,
-                      fontWeight: FontWeight.w800))),
+                      fontWeight: FontWeight.w800)),
+              )),
           const SizedBox(height: 2),
           const RotatedBox(
               quarterTurns: 1,

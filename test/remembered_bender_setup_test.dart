@@ -16,6 +16,29 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
+  test('iron hand heads resolve separately by size and conduit type', () {
+    for (final (size, type) in [
+      ('1.0', b.ConduitType.emt),
+      ('0.75', b.ConduitType.rigid),
+    ]) {
+      final rows = b.getBenderPickerRows(conduitSize: size, conduitType: type);
+      expect(rows.map((row) => row['label']), containsAll([
+        'Ideal 74-033',
+        'Ideal (Iron) 74-003',
+        'Greenlee 842',
+        'Greenlee (Iron) 842F',
+      ]));
+      final idealIron = b.matchingBenderModels(
+          brand: 'Ideal (Iron)', conduitSize: size, conduitType: type).single;
+      expect(idealIron.clr, 6 + 37 / 64);
+      expect(idealIron.deduct, 8);
+      final greenleeIron = b.matchingBenderModels(
+          brand: 'Greenlee (Iron)', conduitSize: size, conduitType: type).single;
+      expect(greenleeIron.clr, 6.5);
+      expect(greenleeIron.deduct, 8);
+    }
+  });
+
   for (final (size, type, ideal, iron, aluminum) in [
     ('0.5', b.ConduitType.emt, '74-031', '56208', '56206'),
     ('0.75', b.ConduitType.emt, '74-032', '56209', '56207'),
@@ -31,16 +54,40 @@ void main() {
           child: const Text('Choose bender'))))));
       await tester.tap(find.text('Choose bender'));
       await tester.pumpAndSettle();
-      expect(find.text('Ideal $ideal'), findsOneWidget);
-      expect(find.text('Klein (Iron) $iron'), findsOneWidget);
-      expect(find.text('Klein (Aluminum) $aluminum'), findsOneWidget);
+      expect(find.text('Ideal'), findsOneWidget);
+      expect(find.text(ideal), findsOneWidget);
+      expect(find.text('Klein'), findsOneWidget);
+      expect(find.text(iron), findsOneWidget);
+      expect(find.text(aluminum), findsOneWidget);
       final selected = b.matchingBenderModels(brand: 'Ideal', conduitSize: size,
           conduitType: type).single;
-      await tester.tap(find.text('Ideal $ideal'));
+      await tester.tap(find.byKey(const ValueKey('bender-vendor-Ideal')));
+      await tester.pumpAndSettle();
+      expect(chosen, isNull);
+      await tester.tap(find.byKey(const ValueKey('bender-material-Ideal')));
+      await tester.pump();
+      expect(find.byType(BenderPickerDialog), findsOneWidget);
+      expect(chosen, isNull);
+      await tester.pump(const Duration(milliseconds: 450));
       await tester.pumpAndSettle();
       expect(chosen, 'Ideal'); // Display labels must not change picker identity.
       expect(b.matchingBenderModels(brand: chosen!, conduitSize: size,
           conduitType: type).single, same(selected));
+
+      await tester.tap(find.text('Choose bender'));
+      await tester.pumpAndSettle();
+      final vendor = find.byKey(const ValueKey('bender-vendor-Ideal'));
+      final alum = find.byKey(const ValueKey('bender-material-Ideal'));
+      final ironChoice = find.byKey(const ValueKey('bender-material-Ideal (Iron)'));
+      expect(tester.getCenter(vendor).dy, tester.getCenter(ironChoice).dy);
+      expect(tester.getCenter(alum).dx, lessThan(tester.getCenter(ironChoice).dx));
+      await tester.tap(ironChoice);
+      await tester.pumpAndSettle();
+      expect(chosen, 'Ideal');
+      await tester.tap(vendor);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(chosen, 'Ideal (Iron)');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
@@ -186,6 +233,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     summary = tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup));
     expect(summary.bender.brand, b.greenlee555CxDxComboBrand);
+    final dynamic kick = tester.state(find.byType(Kick90Screen));
+    kick.stubCtrl.text = '12';
+    kick.kickCtrl.text = '3';
+    kick.angleCtrl.text = '30';
+    kick.legCtrl.text = '65';
+    Future<void> tapMethodStep(String label) async {
+      final control = find.text(label);
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    Color methodColor(String label) {
+      final container = find.ancestor(
+        of: find.text(label), matching: find.byType(Container)).first;
+      final decor = tester.widget<Container>(container).decoration as BoxDecoration;
+      return (decor.gradient as LinearGradient).colors.first;
+    }
+    await tapMethodStep('Done');
+    await tapMethodStep('Continue');
+    expect(methodColor('USE HOOK'), const Color(0xFF8A1010));
+    await tapMethodStep('USE CENTERLINE');
+    expect(methodColor('USE CENTERLINE'), const Color(0xFF8A1010));
+    expect(methodColor('USE HOOK'), isNot(const Color(0xFF8A1010)));
+
     await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -218,7 +290,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Rack Change Bender opens custom setup after a catalog selection', (tester) async {
+  testWidgets('Rack Change Bender can leave custom setup for a catalog bender', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -228,7 +300,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
       value: rack,
       child: const RackBuilderScreen(startFromBoxTransition: true,
-        boxLayoutPipeSizes: ['1"'], boxLayoutSpacing: 2,
+        boxLayoutPipeSizes: ['1/2"', '1/2"', '1/2"'], boxLayoutSpacing: 2,
         boxLayoutConduitType: 'EMT'),
     )));
     await tester.pump();
@@ -236,15 +308,25 @@ void main() {
       await tester.ensureVisible(find.text(text).last);
       await tester.tap(find.text(text).last);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 200));
     }
-    await tap('Select Bender Brand');
-    await tap('Ideal 74-033');
+    await tap('Select Bender Brand (1/2")');
+    await tap('Ideal');
+    await tap('74-031');
     await tap('Change Bender');
     await tap('Create / Edit Custom Bender');
     expect(find.byType(BenderPickerDialog), findsNothing);
     expect(find.text('Save Custom Bender'), findsWidgets);
     expect((await tester.runAsync(() => RememberedBenderSetup.load()))!.brand, 'Ideal');
+    await tap('Custom');
+    await tap('Milwaukee 48-22-4080');
+    expect(find.text('Save Custom Bender'), findsNothing);
+    expect(find.textContaining('48-22-4080'), findsOneWidget);
+    await tap('Change Bender');
+    await tap('Ideal');
+    await tap('74-031');
+    expect(find.textContaining('74-031'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

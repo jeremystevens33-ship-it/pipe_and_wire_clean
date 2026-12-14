@@ -35,6 +35,21 @@ Future<void> enterBoxInches(WidgetTester t, double value) async {
   await t.pump(const Duration(milliseconds: 400));
 }
 
+Future<void> resetExpandedView(WidgetTester tester, {required bool fit}) async {
+  final mode = find.byKey(const ValueKey('box-expanded-view-mode'));
+  final label = find.descendant(
+    of: mode,
+    matching: find.text(fit ? 'Fit width' : 'Scroll view'),
+  );
+  for (var attempt = 0; attempt < 2; attempt++) {
+    await tester.tap(mode);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    if (label.evaluate().isNotEmpty) break;
+  }
+  expect(label, findsOneWidget);
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -303,8 +318,10 @@ void main() {
     await edit('box-expanded-depth', 16);
     await menu('box-expanded-rows', 'box-row-add');
     expect(painter().g.ods.length, 6); // all rows stay in the continuous canvas
-    await tap('box-rows-previous');
-    await tap('box-expanded-scroll');
+    await menu('box-expanded-rows', 'box-rows-previous');
+    await menu('box-expanded-rows', 'box-rows-next');
+    await menu('box-expanded-rows', 'box-rows-previous');
+    await resetExpandedView(t, fit: false);
     expect(painter().g.ods.length, 6);
     final viewerFinder = find.byType(InteractiveViewer);
     final viewer = t.renderObject<RenderBox>(viewerFinder);
@@ -340,9 +357,8 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(controller.value.entry(1, 3), lessThan(after - 30));
-    await tap('box-rows-next');
     expect(painter().g.ods.length, 6);
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(painter().g.ods.length, 6);
     await tap('box-expanded-close');
     expect(find.text('Saved to MR 1, including all rows. Tap MR to reopen.'),
@@ -362,7 +378,7 @@ void main() {
     await t.tap(find.text('MR'));
     await t.pump();
     await tap('box-expand-layout');
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(painter().g.ods.length, 6);
     expect(painter().g.wallOffset, 0);
     expect(painter().rows[1].row.pieces, [1.625, .875]);
@@ -377,13 +393,13 @@ void main() {
     expect(find.text('Gap varies'), findsNothing);
     await edit('box-expanded-width', 48);
     await edit('box-expanded-depth', 48);
-    await tap('box-expanded-scroll');
+    await resetExpandedView(t, fit: false);
     final largeViewer = t.getSize(find.byType(InteractiveViewer));
     final largeCanvas =
         t.getSize(find.byKey(const ValueKey('box-expanded-drawing')));
     expect(largeCanvas.width, greaterThan(largeViewer.width));
     expect(largeCanvas.height, greaterThan(largeViewer.height));
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(t.getSize(find.byKey(const ValueKey('box-expanded-drawing'))).width,
         t.getSize(find.byType(InteractiveViewer)).width);
     expect(t.getSize(find.byKey(const ValueKey('box-expanded-drawing'))).height,
@@ -547,26 +563,41 @@ void main() {
     await t.tapAt(box.localToGlobal(g.center(5) as Offset));
     await t.pump();
     expect(painter().selected, 5);
-    String selectedDepthText() => t.widget<Text>(find.byKey(
-        const ValueKey('box-expanded-selected-depth'))).data!;
+    expect(find.byKey(const ValueKey('box-expanded-selected-depth')), findsNothing);
     expect(t.widget<Text>(find.byKey(const ValueKey('box-expanded-selected'))).data,
         contains('Row 2 · Pipe 1'));
-    expect(selectedDepthText(),
-        'BOX BACK → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
     expect(find.byKey(const ValueKey('box-expanded-size-5')), findsNothing);
     expect(find.byKey(const ValueKey('box-expanded-size-6')), findsNothing);
     expect(t.getCenter(find.byKey(const ValueKey('box-expanded-selected'))).dx,
         lessThan(t.getCenter(drawing).dx)); // bottom in rotated screen
 
+    final status = find.byKey(const ValueKey('box-expanded-selected'));
+    final pipeEditor = find.byKey(const ValueKey('box-expanded-pipe-controls'));
+    expect(find.ancestor(of: status, matching: pipeEditor), findsNothing);
+    expect(painter().widthDimensionY, greaterThan(painter().boxBackLabelPosition.dy));
+
+    final pipeControls = [
+      'box-expanded-center',
+      for (final size in [
+        '1/2', '3/4', '1', '1 1/4', '1 1/2', '2', '2 1/2', '3', '3 1/2', '4',
+      ]) 'box-expanded-size-$size',
+      'box-expanded-remove',
+      'box-expanded-overview',
+    ].map((key) => t.getRect(find.byKey(ValueKey(key)))).toList();
+    expect(pipeControls.first.height, greaterThan(pipeControls[1].height));
+    for (var i = 1; i < pipeControls.length; i++) {
+      expect(pipeControls[i].width, closeTo(pipeControls[1].width, .01));
+      expect(pipeControls[i].height, closeTo(pipeControls[1].height, .01));
+      expect(pipeControls[i].top - pipeControls[i - 1].bottom, closeTo(5, .01));
+    }
+
     await tap('box-expanded-size-1 1/2');
     expect(painter().pipes[5], '1 1/2\u2033');
-    expect(selectedDepthText(),
-        'BOX BACK → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
     final unchangedCenters = List<double>.from(painter().g.centers as List);
     await captureImage('pipe_edit_bottom_up');
+    final boxBackDepth = painter().depthMarks[5] as double;
     await tap('box-expanded-reference');
-    expect(selectedDepthText(),
-        'STRUT FACE → CENTER ${painter().format(painter().depthMarks[5])}\u2033');
+    expect(painter().depthMarks[5], lessThan(boxBackDepth));
     expect(painter().g.centers, unchangedCenters);
     await captureImage('selected_strut_face_white_tick');
     await tap('box-expanded-reference');
@@ -577,7 +608,7 @@ void main() {
     await tap('box-row-add');
     await tap('box-inch-done');
     await captureImage('three_rows_scroll');
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     await captureImage('three_rows_fit_all');
 
     expect(t.takeException(), isNull);
@@ -708,9 +739,8 @@ void main() {
           ConduitData(size: '2', conduitType: BoxLayoutConduitType.emt),
         ], preCalculatedCenterToCenter: 5)));
     await t.pump();
-    expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const ValueKey('box-main-tips-text'))).data,
-        startsWith('Total spans the outside edge of the first conduit'));
+    expect(find.byKey(const ValueKey('box-main-tips-text')), findsNothing);
+    expect(find.text('Enter total box width'), findsOneWidget);
     Future<void> tap(String key) async {
       if (RegExp(r'^box-row-\d+$').hasMatch(key) &&
           find.byKey(ValueKey(key)).evaluate().isEmpty) {
@@ -756,6 +786,9 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
     }
 
+    await tap('box-main-tips-toggle');
+    expect(t.widget<Text>(find.byKey(const ValueKey('box-main-tips-text'))).data,
+        startsWith('Total spans the outside edge of the first conduit'));
     await tap('box-main-tips-toggle');
     expect(find.byKey(const ValueKey('box-main-tips-text')), findsNothing);
     await t.tap(find.text('12'));
@@ -921,7 +954,7 @@ void main() {
       image.dispose();
     });
 
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(painter().g.ods.length, 18);
     final controller = t
         .widget<InteractiveViewer>(find.byType(InteractiveViewer))
@@ -950,7 +983,7 @@ void main() {
       ..setEntry(0, 3, -120)
       ..setEntry(1, 3, -40);
     await t.pump();
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     checkBounds(); // repeated action always refits
     await t.runAsync(() async {
       final image = await (capture.currentContext!.findRenderObject()!
@@ -961,7 +994,7 @@ void main() {
           .writeAsBytesSync(bytes!.buffer.asUint8List());
       image.dispose();
     });
-    await tap('box-expanded-scroll');
+    await resetExpandedView(t, fit: false);
     expect(
         find.byKey(const ValueKey('box-expanded-tips-toggle')), findsNothing);
     expect(t.getSize(find.byKey(const ValueKey('box-expanded-drawing'))).width,
@@ -1020,11 +1053,17 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
   });
 
-  for (final profile in [(const Size(320, 568), 1.0), (const Size(360, 640), 1.3)]) {
+  for (final profile in [
+    (const Size(320, 568), 1.0, 42.0, true),
+    (const Size(360, 640), 1.3, 42.0, false),
+    (const Size(375, 667), 1.3, 20.0, false),
+  ]) {
     testWidgets('expanded toolbar and menu fit small phone ' + profile.$1.toString() + ' text ' + profile.$2.toString(),
         (t) async {
       t.view.physicalSize = profile.$1;
       t.view.devicePixelRatio = 1;
+      t.view.padding = FakeViewPadding(top: profile.$3);
+      addTearDown(t.view.resetPadding);
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
       await t.pumpWidget(MaterialApp(
@@ -1056,25 +1095,104 @@ void main() {
         expect(last.dy, closeTo(first.dy, .01), reason: '$label must stay on one line');
       }
       await tap(find.byKey(const ValueKey('box-expand-layout')));
-      final scroll = find.byKey(const ValueKey('box-expanded-scroll'));
-      for (final key in ['box-struts-visibility', 'box-expanded-scroll',
-          'box-expanded-undo', 'box-expanded-close', 'box-expanded-help']) {
+      final scroll = find.byKey(const ValueKey('box-expanded-view-mode'));
+      for (final key in ['box-struts-visibility', 'box-expanded-view-mode',
+          'box-expanded-undo', 'box-expanded-close', 'box-expanded-help',
+          'box-expanded-print']) {
         final control = find.byKey(ValueKey(key));
         expect(control.hitTestable(), findsOneWidget);
         final screen = Offset.zero & profile.$1;
         expect(screen.contains(t.getCenter(control)), isTrue);
       }
-      final scrollText = t.widget<Text>(find.descendant(of: scroll, matching: find.byType(Text)));
-      expect(scrollText.style!.fontSize, closeTo(13 * .92, .001));
-      final pinnedPosition = t.getCenter(scroll);
+      final toolbar = find.byKey(const ValueKey('box-expanded-toolbar'));
       for (final key in ['box-expanded-width', 'box-expanded-depth',
-          'box-expanded-spacing-mode', 'box-expanded-rows', 'box-expanded-fit',
-          'box-expanded-reference', 'box-expanded-print']) {
-        await t.ensureVisible(find.byKey(ValueKey(key)));
-        await t.pump();
-        expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget);
-        expect(t.getCenter(scroll), pinnedPosition);
+          'box-expanded-spacing-mode', 'box-expanded-rows', 'box-expanded-view-mode',
+          'box-expanded-select', 'box-expanded-print', 'box-expanded-reference',
+          'box-expanded-close']) {
+        final control = find.byKey(ValueKey(key));
+        expect(control.hitTestable(), findsOneWidget);
+        expect(find.ancestor(of: control, matching: toolbar), findsOneWidget);
+        expect(find.ancestor(of: control, matching: find.byType(SingleChildScrollView)), findsNothing);
       }
+      Rect bounds(String key) => t.getRect(find.byKey(ValueKey(key)));
+      final textControls = [
+        'box-struts-visibility', 'box-expanded-width', 'box-expanded-depth',
+        'box-expanded-spacing-mode', 'box-expanded-rows',
+        'box-expanded-view-mode', 'box-expanded-select',
+      ].map(bounds).toList();
+      final iconControls = [
+        'box-expanded-reference', 'box-expanded-undo', 'box-expanded-close',
+      ].map(bounds).toList();
+      for (final group in [textControls, iconControls]) {
+        for (final rect in group) {
+          expect(rect.height, closeTo(group.first.height, .01));
+        }
+      }
+      final controls = [...textControls, ...iconControls];
+      for (var i = 1; i < controls.length; i++) {
+        expect(controls[i].top - controls[i - 1].bottom, closeTo(5, .01));
+      }
+
+      final paint = find.descendant(
+        of: find.byKey(const ValueKey('box-expanded-drawing')),
+        matching: find.byType(CustomPaint),
+      );
+      final dynamic painter = t.widget<CustomPaint>(paint).painter;
+      final drawing = t.renderObject<RenderBox>(paint);
+      final boxCenter = drawing.localToGlobal(painter.g.box.center as Offset);
+      expect(boxCenter.dy, closeTo(profile.$1.height / 2, .01));
+
+      await t.tapAt(drawing.localToGlobal(painter.g.center(0) as Offset));
+      await t.pump();
+      final pipeRow = find.byKey(const ValueKey('box-expanded-pipe-controls'));
+      expect(pipeRow, findsOneWidget);
+      expect(find.byKey(const ValueKey('box-expanded-selected-depth')), findsNothing);
+      for (final key in ['box-expanded-center', 'box-expanded-remove', 'box-expanded-overview']) {
+        final control = find.byKey(ValueKey(key));
+        expect(control.hitTestable(), findsOneWidget);
+        expect((Offset.zero & profile.$1).contains(t.getBottomRight(control)), isTrue);
+      }
+      final sizeStrip = find.descendant(of: pipeRow, matching: find.byType(SingleChildScrollView));
+      final position = find.byKey(const ValueKey('box-expanded-center'));
+      expect(find.ancestor(of: position, matching: sizeStrip), findsOneWidget);
+      final lastSize = find.byKey(const ValueKey('box-expanded-size-4'));
+      final scrollable = find.descendant(
+        of: sizeStrip,
+        matching: find.byType(Scrollable),
+      );
+      final horizontal = t.state<ScrollableState>(scrollable).position;
+      if (profile.$4) {
+        expect(horizontal.maxScrollExtent, greaterThan(0));
+        await t.drag(sizeStrip, const Offset(0, -360));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(position.hitTestable(), findsNothing);
+      } else {
+        expect(horizontal.maxScrollExtent, closeTo(0, .01));
+      }
+      expect(lastSize.hitTestable(), findsOneWidget);
+
+      await tap(find.byKey(const ValueKey('box-expanded-overview')));
+
+      final reference = find.byKey(const ValueKey('box-expanded-reference'));
+      final done = find.byKey(const ValueKey('box-expanded-close'));
+      expect(find.descendant(of: reference, matching: find.byIcon(Icons.height)),
+          findsOneWidget);
+      expect(find.descendant(of: done, matching: find.byIcon(Icons.check)),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('box-expanded-corners')), findsNothing);
+
+      final pw = find.byKey(const ValueKey('box-expanded-print'));
+      final help = find.byKey(const ValueKey('box-expanded-help'));
+      final undo = find.byKey(const ValueKey('box-expanded-undo'));
+      expect(t.getCenter(undo).dy, lessThan(t.getCenter(pw).dy));
+      expect(t.getCenter(pw).dy, lessThan(t.getCenter(help).dy));
+      expect(find.text('Fit width'), findsOneWidget);
+      expect(find.text('Scroll view'), findsNothing);
+      await tap(scroll);
+      expect(find.text('Scroll view'), findsOneWidget);
+      await tap(scroll);
+      expect(find.text('Fit width'), findsOneWidget);
+
       await tap(find.byKey(const ValueKey('box-expanded-rows')));
       final cancel = find.byKey(const ValueKey('box-expanded-menu-cancel'));
       expect(cancel.hitTestable(), findsOneWidget);
@@ -1100,9 +1218,8 @@ void main() {
       ConduitData(size: '2', conduitType: BoxLayoutConduitType.emt),
     ], preCalculatedCenterToCenter: 5, prePopulatedStrutDepth: 2.5)));
     await t.pump();
-    expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const ValueKey('box-main-tips-text'))).data,
-        startsWith('Total spans the outside edge of the first conduit'));
+    expect(find.byKey(const ValueKey('box-main-tips-text')), findsNothing);
+    expect(find.text('Enter total box width'), findsOneWidget);
     expect((t.widget<Container>(find.byKey(const ValueKey('box-layout-total')))
         .decoration! as BoxDecoration).color, Colors.black);
     expect(find.textContaining('Suggested Min Box'), findsNothing);
@@ -1127,7 +1244,7 @@ void main() {
     expect(painter().rows[0].row.pieces, [2.5]);
     expect(painter().g.depths[0], closeTo(2.853, 1e-8));
     expect(painter().g.depths[1], closeTo(3.5985, 1e-8));
-    final scroll = find.byKey(const ValueKey('box-expanded-scroll'));
+    final scroll = find.byKey(const ValueKey('box-expanded-view-mode'));
     expect(scroll.hitTestable(), findsOneWidget);
     final scrollPosition = t.getTopLeft(scroll);
     await tap('box-expanded-rows');
@@ -1144,8 +1261,7 @@ void main() {
     expect(t.getTopLeft(scroll), scrollPosition);
     for (final pair in [
       ('box-expanded-width', 'box-expanded-depth'),
-      ('box-expanded-rows', 'box-expanded-fit'),
-      ('box-expanded-fit', 'box-expanded-reference'),
+      ('box-expanded-rows', 'box-expanded-view-mode'),
     ]) {
       final before = t.getRect(find.byKey(ValueKey(pair.$1)));
       final after = t.getRect(find.byKey(ValueKey(pair.$2)));
@@ -1414,7 +1530,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(find.byKey(const ValueKey('box-expand-layout')), findsOneWidget);
-    expect(find.text('Show tips'), findsOneWidget);
+    expect(find.byKey(const ValueKey('box-main-tips-text')), findsNothing);
     await tap('box-expand-layout');
     expect([for (final row in painter().rows) row.row.data], savedRows);
     expect(painter().rows[0].row.space, '4');
@@ -1704,7 +1820,7 @@ void main() {
       });
     }
 
-    expect(find.text('Show tips'), findsOneWidget);
+    expect(find.byKey(const ValueKey('box-main-tips-text')), findsNothing);
     await tap('box-expand-layout');
     expect(find.text('Fit width'), findsOneWidget);
     expect(painter().selected, 0);
@@ -1717,10 +1833,10 @@ void main() {
     expect(t.getTopLeft(find.byKey(const ValueKey('box-expanded-width'))).dy,
         lessThan(t.getTopLeft(find.byKey(const ValueKey('box-expanded-depth'))).dy));
     expect(t.getTopLeft(find.byKey(const ValueKey('box-expanded-rows'))).dy,
-        lessThan(t.getTopLeft(find.byKey(const ValueKey('box-expanded-fit'))).dy));
-    await tap('box-expanded-fit');
-    await tap('box-expanded-scroll');
-    await tap('box-expanded-fit');
+        lessThan(t.getTopLeft(find.byKey(const ValueKey('box-expanded-view-mode'))).dy));
+    await resetExpandedView(t, fit: true);
+    await resetExpandedView(t, fit: false);
+    await resetExpandedView(t, fit: true);
     await t.ensureVisible(find.byKey(const ValueKey('box-expanded-undo')));
     await t.pump();
     expect(t.getTopLeft(find.byKey(const ValueKey('box-struts-visibility'))),
@@ -1744,9 +1860,8 @@ void main() {
         lessThan(
             t.getTopLeft(find.byKey(const ValueKey('box-expanded-help'))).dy));
     expect(
-        t.getTopLeft(find.byKey(const ValueKey('box-expanded-close'))).dy,
-        lessThan(
-            t.getTopLeft(find.byKey(const ValueKey('box-expanded-help'))).dy));
+        t.getCenter(find.byKey(const ValueKey('box-expanded-close'))).dx,
+        closeTo(t.getCenter(undo).dx, .01));
 
     final originalScale = painter().g.scale;
     // Actual depth must be reachable without reducing horizontal scale.
@@ -1765,7 +1880,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
       }
       expect(top().dy, inInclusiveRange(0, viewer.size.height));
-      await tap('box-expanded-fit');
+      await resetExpandedView(t, fit: true);
     }
     await tap('box-expanded-depth');
     await enterBoxInches(t, 36);
@@ -1821,7 +1936,7 @@ void main() {
     await enterBoxInches(t, 0); // A normal AUTO row locks vertical motion.
     await tap('box-expanded-width');
     await enterBoxInches(t, 96);
-    await tap('box-expanded-scroll');
+    await resetExpandedView(t, fit: false);
     expect(t.widget<InteractiveViewer>(find.byType(InteractiveViewer)).panAxis,
         PanAxis.horizontal);
     final controller = t
@@ -1839,7 +1954,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 800));
     expect(controller.value.entry(0, 3), lessThan(0));
     expect(controller.value.entry(1, 3), closeTo(0, .01));
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(controller.value.getMaxScaleOnAxis(), 1);
     expect(controller.value.entry(0, 3), 0);
     await tap('box-expanded-width');
@@ -1978,7 +2093,7 @@ void main() {
         PanAxis.aligned);
     expect(painter().g.scale,
         zoomScale); // pinch changes viewport, never physical layout
-    await tap('box-expanded-fit');
+    await resetExpandedView(t, fit: true);
     expect(t.widget<InteractiveViewer>(find.byType(InteractiveViewer)).panAxis,
         PanAxis.vertical);
 

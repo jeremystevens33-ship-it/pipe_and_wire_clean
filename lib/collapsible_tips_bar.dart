@@ -16,6 +16,8 @@ class CollapsibleTipsBar extends StatefulWidget {
     this.bottomMargin = 8,
     this.onCollapse,
     this.summary,
+    this.topMargin = 4,
+    this.expandUp = false,
   }) : assert((text == null) != (child == null), 'Provide text or child.');
 
   final String? text;
@@ -28,6 +30,16 @@ class CollapsibleTipsBar extends StatefulWidget {
   final double bottomMargin;
   final VoidCallback? onCollapse;
   final String? summary;
+  final double topMargin;
+  final bool expandUp;
+
+  static const double _borderWidth = 1.4;
+
+  static double _summaryRowHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(15) * 2.5 + 12;
+
+  static double collapsedSummaryHeight(BuildContext context) =>
+      _summaryRowHeight(context) + 2 * _borderWidth;
 
   @override
   State<CollapsibleTipsBar> createState() => _CollapsibleTipsBarState();
@@ -53,14 +65,14 @@ class _CollapsibleTipsBarState extends State<CollapsibleTipsBar> {
       top: false,
       child: Container(
         width: double.infinity,
-        margin: EdgeInsets.fromLTRB(widget.horizontalMargin, 4,
+        margin: EdgeInsets.fromLTRB(widget.horizontalMargin, widget.topMargin,
             widget.horizontalMargin, widget.bottomMargin),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color:
               widget.large ? const Color(0xFF29292D) : const Color(0xFF171717),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: widget.borderColor, width: 1.4),
+          border: Border.all(color: widget.borderColor, width: CollapsibleTipsBar._borderWidth),
         ),
         child: LayoutBuilder(builder: (context, constraints) {
           final media = MediaQuery.of(context);
@@ -68,61 +80,71 @@ class _CollapsibleTipsBarState extends State<CollapsibleTipsBar> {
               math.min(constraints.maxHeight, media.size.height * .30);
           final contentHeight = math.max(
               32.0, math.min(220.0, budget - 76 - media.padding.bottom));
-          return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  button: true,
-                  expanded: _expanded,
-                  child: InkWell(
-                    onTap: _toggle,
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox(
-                        height: widget.summary == null
-                            ? 48
-                            : MediaQuery.textScalerOf(context).scale(15) * 2.5 +
-                                12,
-                        child: Row(children: [
-                          Expanded(
-                              child: Text(
-                                  widget.summary ??
-                                      (_expanded ? 'Hide tips' : 'Show tips'),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize:
-                                          widget.summary == null ? 16 : 15,
-                                      fontWeight: FontWeight.w600))),
-                          IconButton(
-                              tooltip: _expanded ? 'Hide tips' : 'Show tips',
-                              onPressed: _toggle,
-                              icon: Icon(
-                                  _expanded
-                                      ? Icons.keyboard_arrow_down
-                                      : Icons.keyboard_arrow_up,
-                                  color: Colors.white)),
-                        ])),
-                  ),
-                ),
-                if (_expanded)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: contentHeight),
-                      child: SingleChildScrollView(
-                        key: ValueKey(widget.openRequest),
-                        child: widget.child ??
-                            Text(widget.text!,
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: widget.large ? 18 : 16,
-                                    height: widget.large ? 1.45 : 1.3)),
+          final header = Semantics(
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              onTap: _toggle,
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: widget.summary == null
+                    ? 48
+                    : CollapsibleTipsBar._summaryRowHeight(context),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      widget.summary ?? (_expanded ? 'Hide tips' : 'Show tips'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: widget.summary == null ? 16 : 15,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-              ]);
+                  IconButton(
+                    tooltip: _expanded ? 'Hide tips' : 'Show tips',
+                    onPressed: _toggle,
+                    icon: Icon(
+                      _expanded
+                          ? Icons.keyboard_arrow_down
+                          : Icons.keyboard_arrow_up,
+                      color: Colors.white,
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          );
+          final details = Padding(
+            padding: widget.expandUp
+                ? const EdgeInsets.only(top: 12)
+                : const EdgeInsets.only(bottom: 12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: contentHeight),
+              child: SingleChildScrollView(
+                key: ValueKey(widget.openRequest),
+                child: widget.child ??
+                    Text(widget.text!,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: widget.large ? 18 : 16,
+                          height: widget.large ? 1.45 : 1.3,
+                        )),
+              ),
+            ),
+          );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.expandUp && _expanded) details,
+              header,
+              if (!widget.expandUp && _expanded) details,
+            ],
+          );
+
         }),
       ),
     );

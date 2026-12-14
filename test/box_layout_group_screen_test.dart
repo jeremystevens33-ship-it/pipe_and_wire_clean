@@ -221,9 +221,12 @@ void main() {
     await t.pump();
 
     expect(painter(t).rows[0].centers, before);
+    expect(find.byKey(const ValueKey('box-expanded-centerline')), findsNothing);
+    await tapControl(t, 'box-struts-visibility');
     await tapControl(t, 'box-expanded-centerline');
     expect(painter(t).showCenterline, isFalse);
     expect(painter(t).rows[0].centers, before);
+    await tapControl(t, 'box-struts-visibility');
     await tapControl(t, 'box-expanded-centerline');
     expect(painter(t).showCenterline, isTrue);
     expect(t.takeException(), isNull);

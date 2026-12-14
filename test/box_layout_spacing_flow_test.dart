@@ -45,6 +45,36 @@ Future<void> editSpace(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('Box-first setup waits for an explicit conduit choice', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.pumpWidget(const MaterialApp(home: BoxLayoutModeScreen()));
+    await t.pump();
+    for (final label in ['Box', '2', '4', '✓']) {
+      await tapText(t, label);
+    }
+    final emt = find.byKey(const ValueKey('box-first-conduit-emt'));
+    final rmc = find.byKey(const ValueKey('box-first-conduit-grc'));
+    final strutSheet = find.byKey(const ValueKey('box-strut-sheet-frame'));
+    expect(emt.hitTestable(), findsOneWidget);
+    expect(rmc.hitTestable(), findsOneWidget);
+    expect(strutSheet, findsNothing);
+    expect(find.text('✓'), findsNothing);
+    await tapText(t, 'RMC');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(strutSheet, findsOneWidget);
+    final done = find.byKey(const ValueKey('box-strut-done'));
+    await t.ensureVisible(done);
+    await t.pump();
+    expect(done.hitTestable(), findsOneWidget);
+    await t.tap(done);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('RMC'), findsOneWidget);
+    expect(find.text('Enter number of pipes'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('fractional spacing does not shrink the calculator sideways', (t) async {
     await results(t);
     await editSpace(t);
@@ -61,7 +91,14 @@ void main() {
     expect(fractional.width, closeTo(wholeNumber.width, .1));
     expect(find.textContaining('Space:'), findsNothing);
     await tapText(t, 'Box');
-    expect(find.text('Enter total box width\n(tap ✓)'), findsOneWidget);
+    expect(find.text('Enter total box width'), findsOneWidget);
+    final confirmation = find.text('(tap ✓)');
+    final emtBeforeWidth = t.getRect(find.text('EMT'));
+    await tapText(t, '2');
+    final entry = find.byKey(const ValueKey('box-active-input-value'));
+    expect(t.getCenter(entry).dx, greaterThan(t.getCenter(confirmation).dx));
+    expect(t.getCenter(entry).dy, closeTo(t.getCenter(confirmation).dy, .01));
+    expect(t.getRect(find.text('EMT')), emtBeforeWidth);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

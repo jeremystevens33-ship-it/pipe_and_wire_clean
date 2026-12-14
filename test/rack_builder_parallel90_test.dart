@@ -15,6 +15,20 @@ RackState buildRack(List<double> offsets, {String direction = 'right'}) {
 }
 
 void main() {
+  test('Max Pipe rounds the short-rise stub up for the assigned bender', () {
+    final rack = RackState()
+      ..setPipeProgressionOffsets([0], sizes: ['2"'])
+      ..setParallel90BenderData(gain: 6, takeup: 16.125, clr: 9, pipeOD: 2.197);
+    addTearDown(rack.dispose);
+    final plan = rack.planBoxStart90(
+      rise: 247.197, run: 0, fullStick: true, horizontalSupport: 24,
+    )!;
+    expect(plan.stub, 29);
+    expect(plan.leg, 97);
+    expect(plan.riserCuts.first, 120);
+    expect(plan.riserCuts.last, closeTo(98.197, .001));
+  });
+
   test('A 60-inch approach and 92 3/8-inch panel drop use two pieces',
       () {
     final rack = RackState()

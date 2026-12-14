@@ -250,19 +250,27 @@ const Map<String, Map<String, bool>> kickReversePipeOrder = {
     'upLeft': false,
   },
   'Same Angle 2': {
-    // Up + Right shows the inside conduit at the rightmost opening.
+    // The inside pipe is the rightmost opening in these photographs.
     'upRight': true,
     'downRight': true,
-    // Up + Left shows the inside conduit at the leftmost opening.
-    'upLeft': false,
+    'upLeft': true,
+    'downLeft': true,
   },
   '90 → Match Bend 2': {
     'upRight': true,
     'downRight': true,
     'upLeft': true,
+    'downLeft': true,
   },
   'Same Angle': {
     'downRight': false,
+    'downLeft': false,
+  },
+  '90 → Match Bend': {
+    // Up photos show the inside pipe at the bottom; down photos show it on top.
+    'upRight': true,
+    'downRight': false,
+    'upLeft': true,
     'downLeft': false,
   },
 };

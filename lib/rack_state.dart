@@ -2360,7 +2360,7 @@ class RackState extends ChangeNotifier {
       messages.add(other);
     }
     if (messages.isEmpty && kickClearanceWarning != null) {
-      messages.add('The kick is close to the 90. Try another angle and check bender clearance.');
+      messages.add('The kick is close to the 90. Check bender clearance before bending.');
     }
     if (messages.isEmpty) return null;
     final text = messages.join('\n');
@@ -2442,6 +2442,9 @@ class RackState extends ChangeNotifier {
           pipe.markA < 0 || pipe.markB < 0 || pipe.ol <= 0) {
         findings.add(fit.BenderFitFinding('invalid', 'P${i + 1}: Check the bend dimensions.'));
       }
+    }
+    if (draft.kickClearanceWarning case final advisory?) {
+      findings.add(fit.BenderFitFinding('kickClearanceAdvisory', advisory));
     }
     final pipes = draft.captureResult({}).pipes;
     final stubLength = draft.kickStubLength;
@@ -2663,7 +2666,8 @@ class RackState extends ChangeNotifier {
 
   /// Keep the 90 on one stick for every assigned bender. Any remaining rise
   /// is made of separate straight pieces measured from the original box.
-  ({double stub, double leg, double straightRise, List<double> riserCuts})?
+  ({double stub, double leg, double straightRise, List<double> riserCuts,
+    double? fullRiserClearance})?
       planBoxStart90({
     required double rise,
     required double run,
@@ -2687,13 +2691,25 @@ class RackState extends ChangeNotifier {
     final stock = RunSegment.stockStickLength;
     final remainingRise = rise % stock;
     final remainingRun = budget - remainingRise;
+    final maxTakeUp = _allConduits
+        .map((pipe) => pipe.benderTakeup ?? benderTakeup)
+        .reduce(math.max);
+    // Leave a foot beyond take-up or the bend envelope, whichever is larger.
+    final minimumBentRise = math.max(math.max(envelope, maxTakeUp) + 12, markSide);
+    final maxPipeBentRise = minimumBentRise.ceilToDouble();
+    final maxPipeRun = budget - maxPipeBentRise;
+    final shortenLastRiser = fullStick && rise >= 2 * stock &&
+        remainingRise < minimumBentRise && maxPipeRun >= minimumRun &&
+        math.max(maxPipeBentRise, maxPipeRun) >= markSide;
     final useWholeRiser = rise >= stock && remainingRise >= envelope + 12 &&
         remainingRun >= envelope + 2 &&
         math.max(remainingRise, remainingRun) >= markSide;
     final leg = fullStick
-        ? (useWholeRiser
-            ? remainingRun
-            : math.max(minimumRun, rise < stock ? budget - rise : 36.0))
+        ? (shortenLastRiser
+            ? maxPipeRun
+            : useWholeRiser
+                ? remainingRun
+                : math.max(minimumRun, rise < stock ? budget - rise : 36.0))
         : run;
     final availableStub = budget - leg;
     final stub = fullStick && useWholeRiser
@@ -2707,7 +2723,8 @@ class RackState extends ChangeNotifier {
     }
     final extraRise = rise - stub;
     if (extraRise < 1e-8) {
-      return (stub: rise, leg: leg, straightRise: rise, riserCuts: const []);
+      return (stub: rise, leg: leg, straightRise: rise, riserCuts: const [],
+          fullRiserClearance: null);
     }
     var remaining = extraRise;
     final riserCuts = <double>[];
@@ -2729,6 +2746,7 @@ class RackState extends ChangeNotifier {
       leg: leg,
       straightRise: rise - envelope,
       riserCuts: riserCuts,
+      fullRiserClearance: shortenLastRiser ? remainingRise : null,
     );
   }
 

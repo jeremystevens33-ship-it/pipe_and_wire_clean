@@ -38,6 +38,9 @@ class KickAngleOption {
     }
     return enabled ? null : 'The bend marks do not fit this layout.';
   }
+
+  String? get clearanceAdvisory =>
+      findings.where((f) => f.code == 'kickClearanceAdvisory').firstOrNull?.message;
 }
 
 /// Preview only: uses the same mark references, stock limits and fit checks as
@@ -52,15 +55,26 @@ List<KickAngleOption> kickAngleOptions(
         required b.BendingMethod method}) =>
     [
       for (final angle in const [10.0, 15.0, 22.5, 30.0, 45.0, 60.0])
-        _option(bender, stub, kickHeight, leg, pipeOD, gain90, method, angle),
+        evaluateKickAngle(
+            bender: bender, stub: stub, kickHeight: kickHeight, leg: leg,
+            od: pipeOD, gain: gain90, method: method, angle: angle),
     ];
 
-KickAngleOption _option(b.Bender bender, double stub, double kickHeight,
-    double leg, double od, double gain, b.BendingMethod method, double angle) {
-  final invalid = ![stub, kickHeight, leg, od, gain, bender.clr, bender.deduct]
+KickAngleOption evaluateKickAngle({
+  required b.Bender bender,
+  required double stub,
+  required double kickHeight,
+  required double leg,
+  required double od,
+  required double gain,
+  required b.BendingMethod method,
+  required double angle,
+}) {
+  final invalid = ![stub, kickHeight, leg, od, gain, bender.clr, bender.deduct, angle]
           .every((v) => v.isFinite) ||
       stub <= 0 ||
       kickHeight <= 0 ||
+      angle <= 0 || angle >= 90 ||
       leg <= 0 ||
       od <= 0 ||
       bender.clr <= 0;

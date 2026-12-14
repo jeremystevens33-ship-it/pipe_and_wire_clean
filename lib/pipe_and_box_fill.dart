@@ -158,7 +158,6 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
   final double _topDividerBottomGap = 8.0;    // Space below top divider line
   final double _bottomDividerTopGap = 4.0;    // Space above bottom divider line
   final double _bottomDividerBottomGap = 2.0; // Space below bottom divider line (decrease to move line DOWN closer to steppers!)
-  final double _stepperToInfoBarGap = 2.0;    // Gap between steppers and info bar (decrease for slim/professional look)
   final double _pipeCircleSize = 204.0;       // Diameter of Pipe circle
   final double _boxSquareSize = 192.0;        // Size of Box square
   final double _visualsGap = 20.0;            // Gap between Pipe circle and Box square
@@ -1936,29 +1935,40 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 decoration: BoxDecoration(
                     color: kBlack, borderRadius: BorderRadius.circular(6)),
                 child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Column(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 3.5),
+                  child: Stack(
                     children: [
-                      _buildSelectorGrid(),
-                      SizedBox(height: _topDividerTopGap),
-                      const Divider(color: Colors.white24, height: 1),
-                      SizedBox(height: _topDividerBottomGap),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildVisualsColumn(results),
-                            const SizedBox(width: 8),
-                            _buildDeratingData(results),
-                          ],
-                        ),
+                      Column(
+                        children: [
+                          _buildSelectorGrid(),
+                          SizedBox(height: _topDividerTopGap),
+                          const Divider(color: Colors.white24, height: 1),
+                          SizedBox(height: _topDividerBottomGap),
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildVisualsColumn(results),
+                                const SizedBox(width: 8),
+                                _buildDeratingData(results),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: _bottomDividerTopGap),
+                          const Divider(color: Colors.white24, height: 1),
+                          SizedBox(height: _bottomDividerBottomGap),
+                          _buildResetAndSteppersWithCcOverlay(),
+                          SizedBox(
+                            height: CollapsibleTipsBar.collapsedSummaryHeight(context),
+                          ),
+                        ],
                       ),
-                      SizedBox(height: _bottomDividerTopGap),
-                      const Divider(color: Colors.white24, height: 1),
-                      SizedBox(height: _bottomDividerBottomGap),
-                      _buildResetAndSteppersWithCcOverlay(),
-                      SizedBox(height: _stepperToInfoBarGap),
-                      _buildInfoBar(),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _buildInfoBar(),
+                      ),
                     ],
                   ),
                 ),
@@ -2126,7 +2136,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         _selectedInsulation != null;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
       child: Row(
         children: [
           Expanded(
@@ -2608,14 +2618,37 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         ? 'Pipe ${_activePipeIndex + 1} is ready. Add wires with H / N / G below.'
         : _currentStep == CalculatorStep.free || _currentStep == CalculatorStep.boxSetup
           ? 'Add wires below. Tap the pipe or box for options.' : text;
-    return CollapsibleTipsBar(key: ValueKey('pipe-hint-${_activePipe.id}-$_pipeHintRevision'),
-      text: _pipes.length > 1 ? '$text\n\nSwipe up on the pipe for the next pipe, or down for the previous one. H / N / G edits the displayed pipe.' : text,
+    final details = switch (_currentStep) {
+      CalculatorStep.pipe =>
+        'Follow the red buttons through setup. Choose the conduit type and trade size, then the box and wire sizes. After you add conductors, the calculator shows how much room they use in the conduit and the box.',
+      CalculatorStep.box =>
+        'Choose the enclosure the conduit feeds. If you know the dimensions of an unlisted box, choose Enter Custom Size.',
+      CalculatorStep.wire =>
+        'Choose the conductor gauge and whether it’s copper or aluminum. You can add a different size to the same conduit later.',
+      CalculatorStep.insulation =>
+        'Use the insulation marked on the conductor jacket. It affects the area each wire takes up in the conduit.',
+      CalculatorStep.ambientTemp =>
+        'Use the temperature around the conduit to apply the temperature correction to conductor ampacity.',
+      CalculatorStep.boxSetup || CalculatorStep.free =>
+        'Use H, N, and G to add hot, neutral, and ground conductors. Choose another wire size before adding it to the same conduit. Tap the box to review conductor use and splices.',
+    };
+    final extra = _pipes.length > 1
+        ? '$text\n\nSwipe up on the pipe for the next pipe, or down for the previous one. H / N / G edits the displayed pipe.'
+        : details;
+    return CollapsibleTipsBar(
+      key: ValueKey('pipe-hint-${_activePipe.id}-$_pipeHintRevision'),
+      horizontalMargin: 0,
+      topMargin: 0,
+      bottomMargin: 0,
+      expandUp: true,
+      text: extra,
       summary: _pipes.length > 1
-        ? (_activePipe.wires.isEmpty
-          ? 'Pipe ${_activePipeIndex + 1} is ready. Swipe pipe up/down to switch; add wires below.'
-          : 'Swipe pipe up/down to switch. Tap pipe or box for options.')
-        : hint, large: true);
-
+          ? (_activePipe.wires.isEmpty
+              ? 'Pipe ${_activePipeIndex + 1} is ready. Swipe pipe up/down to switch; add wires below.'
+              : 'Swipe pipe up/down to switch. Tap pipe or box for options.')
+          : hint,
+      large: true,
+    );
   }
 
   Widget _buildDeratingData(Map<String, dynamic> results) {

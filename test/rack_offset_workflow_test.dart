@@ -85,9 +85,32 @@ void main() {
       await tap(find.text('PAST OBSTRUCTION'));
       await tap(find.text('CONTINUE'));
       await tap(find.text('4. CALCULATE'));
+      expect(find.text('Mark C (Cut)'), findsOneWidget);
+      expect(find.text('Distance Between Bends'), findsNothing);
+      await tap(find.text('Bend Specs'));
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Distance Between Bends'), findsOneWidget);
       expect(find.text('16"'), findsWidgets);
       expect(find.text('Shrink'), findsOneWidget);
+      await tap(find.textContaining('View Triangle'));
+      expect(find.text('Offset Triangle'), findsOneWidget);
+      await tap(find.byType(BackButton));
+      expect(offset.angleCtl.text, '30');
+      await tap(find.textContaining('View Triangle'));
+      await tap(find.byKey(const ValueKey('triangle-field-adj')));
+      await tap(find.byKey(const ValueKey('triangle-field-opp')));
+      await tap(find.text('2'));
+      await tap(find.text('0'));
+      await tap(find.text('✓'));
+      await tap(find.text('Apply to Offset'));
+      expect(offset.angleCtl.text, '21.8');
+      expect(offset.offsetHeightCtl.text, '8');
+      expect(offset.distanceCtl.text, '66');
+      expect(find.textContaining('View Triangle · Run 20'), findsOneWidget);
+      offset.angleCtl.text = '30';
+      offset.calculate();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 450));
       await tap(find.text('Parallel'));
 
       Finder field(TextEditingController controller) => find.ancestor(

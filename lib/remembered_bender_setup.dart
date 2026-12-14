@@ -77,9 +77,15 @@ mixin RemembersBenderSetup<T extends StatefulWidget> on State<T> {
 }
 
 class CurrentBenderSetup extends StatelessWidget {
-  const CurrentBenderSetup({super.key, required this.bender, required this.onChange});
+  const CurrentBenderSetup({
+    super.key,
+    required this.bender,
+    required this.onChange,
+    this.margin = const EdgeInsets.symmetric(vertical: 6),
+  });
   final Bender bender;
   final VoidCallback onChange;
+  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -87,7 +93,7 @@ class CurrentBenderSetup extends StatelessWidget {
     behavior: HitTestBehavior.opaque,
     child: Container(
     key: const ValueKey('current-bender-setup'),
-    margin: const EdgeInsets.symmetric(vertical: 6),
+    margin: margin,
     padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
     decoration: BoxDecoration(color: const Color(0xFF202020),
       borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white24)),

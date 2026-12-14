@@ -11,7 +11,7 @@ void main() {
   for (final spec in [
     (const Size(390, 844), 1.0, const EdgeInsets.only(top: 47, bottom: 34)),
     (const Size(320, 568), 1.3, EdgeInsets.zero),
-    (const Size(430, 932), 1.5, const EdgeInsets.only(top: 59, bottom: 34))
+    (const Size(430, 1100), 1.5, const EdgeInsets.only(top: 59, bottom: 34))
   ]) {
     testWidgets(
         'Box Layout fits; one tips bar stays seated ${spec.$1} ${spec.$2}',
@@ -46,31 +46,43 @@ void main() {
       await t.pump();
       await t.pump(const Duration(seconds: 1));
       expect(find.byKey(const ValueKey('box-open-layout-file')), findsNothing);
-      final tips = find.byKey(const ValueKey('box-pinned-tips'));
+      final tips = find.byKey(const ValueKey('box-layout-legend'));
       final toggle = find.byKey(const ValueKey('box-main-tips-toggle'));
-      expect(toggle.hitTestable(), findsOneWidget);
-      expect(
-          find.ancestor(of: tips, matching: find.byType(SingleChildScrollView)),
-          findsNothing);
-      expect(
-          find.ancestor(
-              of: find.byKey(const ValueKey('box-fit-calculator')),
-              matching: find.byType(SingleChildScrollView)),
-          findsNothing);
-      final bottom = t.getBottomRight(tips).dy;
-      final border = find.descendant(of: tips, matching: find.byType(DecoratedBox)).first;
-      expect(t.getBottomRight(border).dy,
-          lessThanOrEqualTo(spec.$1.height - spec.$3.bottom - 8));
-      expect(t.getTopLeft(border).dx, greaterThanOrEqualTo(6));
-      expect(t.getBottomRight(border).dx, lessThanOrEqualTo(spec.$1.width - 6));
-      expect(find.byKey(const ValueKey('box-main-tips-preview')), findsOneWidget);
-      expect(find.text('Start with conduit type or a known box width.'), findsOneWidget);
+      final frame = find.byKey(const ValueKey('box-calculator-frame'));
+      final details = find.byKey(const ValueKey('box-main-tips-text'));
+      expect(find.ancestor(of: toggle, matching: tips), findsOneWidget);
+      expect(find.ancestor(of: tips, matching: frame), findsOneWidget);
+      expect(find.byKey(const ValueKey('box-pinned-tips')), findsNothing);
+      expect(find.descendant(of: tips, matching: find.textContaining('Box width first')),
+          findsOneWidget);
+      await t.ensureVisible(toggle);
+      await t.pump();
+      final closedFrame = t.getRect(frame);
+      final conduitButton = t.getRect(find.text('EMT'));
       await t.tap(toggle);
       await t.pump();
-      expect(find.byKey(const ValueKey('box-main-tips-text')), findsOneWidget);
-      expect(t.getBottomRight(tips).dy, closeTo(bottom, 1));
+
+      expect(find.ancestor(of: details, matching: frame), findsOneWidget);
+      expect(find.ancestor(of: details, matching: tips), findsOneWidget);
+      expect(t.getTopLeft(details).dy, greaterThan(t.getBottomLeft(toggle).dy));
+      expect(t.getBottomLeft(details).dy, lessThan(t.getBottomLeft(tips).dy));
+      expect(t.getRect(find.text('EMT')), conduitButton);
+      expect(t.getSize(frame).width, closedFrame.width);
+      if (spec.$1.height == 568) {
+        final detailsTop = t.getTopLeft(details).dy;
+        await t.ensureVisible(details);
+        await t.pump();
+        expect(t.getTopLeft(details).dy, lessThan(detailsTop));
+        expect(details.hitTestable(), findsOneWidget);
+      } else if (spec.$1.height == 1100) {
+        expect(t.getSize(frame).height, greaterThan(closedFrame.height));
+      }
+
+      await t.ensureVisible(toggle);
       await t.tap(toggle);
       await t.pump();
+      expect(details, findsNothing);
+
       if (spec.$1.width == 390)
         await t.runAsync(() async {
           final boundary = t.renderObject<RenderRepaintBoundary>(

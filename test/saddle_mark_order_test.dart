@@ -33,7 +33,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
-        conduitSize: '0.75', conduitType: b.ConduitType.emt).single;
+        conduitSize: distance == 84 ? '2.0' : '0.75',
+        conduitType: b.ConduitType.emt).single;
       await tester.runAsync(() => RememberedBenderSetup.remember(model));
       await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
       await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
@@ -63,7 +64,9 @@ void main() {
         expect(state.markDOut, state.fmtInches(62.3125));
       }
       final a = find.byKey(const ValueKey('saddle-mark-A'));
+      final cut = find.byKey(const ValueKey('saddle-mark-CUT'));
       await tester.scrollUntilVisible(a, 250, scrollable: find.byType(Scrollable).first);
+      expect(cut, findsNothing);
       final order = distance < 60 ? ['D', 'C', 'B', 'A'] : ['A', 'B', 'C', 'D'];
       final xs = [for (final label in order)
         tester.getCenter(find.byKey(ValueKey('saddle-mark-$label'))).dx];
@@ -73,6 +76,99 @@ void main() {
       await tester.pump();
       expect(find.textContaining('calibrated 30° center-of-bend reference'), findsOneWidget);
       expect(find.textContaining('Use the Notch for all bends'), findsNothing);
+      if (distance == 84) {
+        await tester.tap(find.text('Hide tips'));
+        await tester.pump(const Duration(milliseconds: 300));
+        final notice = find.text('Check bender fit before bending');
+        await tester.ensureVisible(notice);
+        await tester.tap(notice);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final review = find.text('Review measurements');
+        await tester.ensureVisible(review);
+        await tester.tap(review);
+        await tester.pump();
+        state.radiusCtrl.text = '9 1/4';
+        state.takeUpCtrl.text = '15 3/8';
+        state.measurement1Ctrl.text = '75';
+        state.measurement2Ctrl.text = '8';
+        state.measurement3Ctrl.text = '22.5';
+        state.measurement4Ctrl.text = '24';
+        state.measurement5Ctrl.text = '108';
+        await tester.pump();
+        await tester.ensureVisible(find.text('Continue'));
+        await tester.tap(find.text('Continue'));
+        await tester.pump();
+        await tester.ensureVisible(find.text('USE HOOK'));
+        await tester.tap(find.text('USE HOOK'));
+        state.calculate();
+        await tester.pump();
+        expect(state.markAOut, '104 1/2"');
+        expect(state.markDOut, '35"');
+        expect(state.cutLengthOut, '111 3/16"');
+        await tester.ensureVisible(notice);
+        await tester.tap(notice);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('1 15/16" past the far end'), findsOneWidget);
+        final angles = find.text('Try another angle');
+        await Scrollable.ensureVisible(tester.element(angles), alignment: .35);
+        await tester.pump();
+        await tester.tap(angles);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('No listed angle clears'), findsOneWidget);
+        expect(find.textContaining('manufacturer minimum 10"'), findsOneWidget);
+
+        state.measurement1Ctrl.text = '70';
+        state.measurement4Ctrl.text = '16';
+        state.measurement5Ctrl.text = '108 1/2';
+        state.calculate();
+        await tester.pump();
+        expect(state.markAOut, '95 1/2"');
+        expect(state.markDOut, '34"');
+        expect(state.cutLengthOut, '111 11/16"');
+        expect(notice, findsNothing);
+        expect(find.text('Overall Cut Length'), findsOneWidget);
+        expect(tester.getRect(cut).right, lessThan(tester.getRect(a).left));
+        await tester.tap(find.text('Show tips'));
+        await tester.pump();
+        expect(find.textContaining('hook facing away from the end'), findsOneWidget);
+        expect(find.textContaining('supported horizontal position'), findsOneWidget);
+
+        await tester.tap(find.text('Hide tips'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        state.measurement3Ctrl.text = '30';
+        state.calculate();
+        await tester.pump();
+        await tester.ensureVisible(notice);
+        await tester.tap(notice);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await Scrollable.ensureVisible(tester.element(angles), alignment: .35);
+        await tester.pump();
+        await tester.tap(angles);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('Amber angles fit the pipe layout'), findsOneWidget);
+        final useAngle = find.widgetWithText(OutlinedButton, '22.5°');
+        await tester.ensureVisible(useAngle);
+        await tester.tap(useAngle);
+        await tester.pump();
+        expect(state.measurement3Ctrl.text, '22.5°');
+        expect(state.markAOut, '95 1/2"');
+        expect(notice, findsNothing);
+
+        await tester.tap(find.byIcon(Icons.info_outline));
+        await tester.pump();
+        expect(find.text('Four-Bend Saddle Help'), findsOneWidget);
+        expect(find.text('Push-Through Method'), findsOneWidget);
+        expect(find.textContaining('For a three-bend saddle'), findsNothing);
+        expect(find.text('Use Hook'), findsOneWidget);
+        expect(find.text('Use Centerline'), findsOneWidget);
+        expect(find.text('Use Notch'), findsNothing);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -109,7 +205,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final model = b.matchingBenderModels(brand: b.greenlee555ClassicBrand,
+      final model = b.matchingBenderModels(
+        brand: distance == 24 ? 'Ideal' : b.greenlee555ClassicBrand,
         conduitSize: '1.0', conduitType: b.ConduitType.emt).single;
       await tester.runAsync(() => RememberedBenderSetup.remember(model));
       await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
@@ -137,7 +234,7 @@ void main() {
       expect(find.text('Mark C (Closest)'), findsOneWidget);
       final expected = b.calculateSaddle3Point(centerDistance: distance.toDouble(), height: 6,
         angleDeg: 30, pipeOD: b.emtOD['1.0']!, clr: model.clr, deduct: model.deduct,
-        runLength: 120, method: b.BendingMethod.notch);
+        runLength: 120, method: distance == 24 ? b.BendingMethod.notch : b.BendingMethod.hook);
       expect(state.markAOut, state.fmtInches(expected.markA));
       expect(state.markBOut, state.fmtInches(expected.markB));
       expect(state.markCOut, state.fmtInches(expected.markC));
@@ -146,10 +243,63 @@ void main() {
       final xA = tester.getCenter(a).dx;
       final xB = tester.getCenter(find.byKey(const ValueKey('saddle-mark-B'))).dx;
       final xC = tester.getCenter(find.byKey(const ValueKey('saddle-mark-C'))).dx;
+      final d = find.byKey(const ValueKey('saddle-mark-D'));
+      expect(find.text('Mark D (Cut Length)'), findsOneWidget);
+      expect(tester.getRect(d).right, lessThan(tester.getRect(a).left));
       expect(xA, lessThan(xB));
       expect(xB, lessThan(xC));
       expect(tester.getRect(find.byKey(const ValueKey('saddle-measuring-end'))).right, greaterThan(xC));
       expect(find.textContaining('Mark A (Nearest)'), findsNothing);
+      if (distance == 84) {
+        state.measurement1Ctrl.text = '85';
+        state.measurement3Ctrl.text = '15';
+        state.measurement4Ctrl.text = '30';
+        state.measurement5Ctrl.text = '118';
+        state.calculate();
+        await tester.pump();
+        expect(state.cutLengthOut, '119 9/16"');
+        expect(find.text('Includes 1 9/16" shrink'), findsOneWidget);
+        expect(find.text('Center to Outside Bend'), findsOneWidget);
+
+        state.measurement5Ctrl.text = '118 1/2';
+        state.calculate();
+        await tester.pump();
+        expect(state.cutLengthOut, '120 1/16"');
+        final notice = find.text('Check bender fit before bending');
+        await tester.ensureVisible(notice);
+        await tester.tap(notice);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.textContaining('shorten the finished run'), findsOneWidget);
+        final angles = find.text('Try another angle');
+        await Scrollable.ensureVisible(tester.element(angles), alignment: .35);
+        await tester.pump();
+        await tester.tap(angles);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final useAngle = find.widgetWithText(OutlinedButton, '22.5°');
+        await tester.ensureVisible(useAngle);
+        await tester.tap(useAngle);
+        await tester.pump();
+        expect(state.measurement4Ctrl.text, '22.5°');
+        expect(state.measurement3Ctrl.text, '11.25°');
+        expect(state.cutLengthOut, '119 11/16"');
+      }
+      state.measurement5Ctrl.clear();
+      state.calculate();
+      await tester.pump();
+      expect(find.text('Mark D (Cut Length)'), findsNothing);
+      expect(d, findsNothing);
+      if (distance == 24) {
+        await tester.tap(find.byIcon(Icons.info_outline));
+        await tester.pump();
+        expect(find.text('Three-Bend Saddle Help'), findsOneWidget);
+        expect(find.text('Push-Through Method'), findsOneWidget);
+        expect(find.textContaining('mark A, B, C, and D'), findsNothing);
+        expect(find.text('Use Notch'), findsOneWidget);
+        expect(find.text('Use Centerline'), findsOneWidget);
+        expect(find.text('Use Hook'), findsNothing);
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));

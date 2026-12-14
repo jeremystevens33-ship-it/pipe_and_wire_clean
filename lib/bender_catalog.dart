@@ -154,6 +154,16 @@ final List<Bender> benderDatabase = [
   const Bender(brand: 'Greenlee', model: '843', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.625, deduct: 11.0, gain: 5.641),
   const Bender(brand: 'Greenlee', model: '843', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.625, deduct: 11.0, gain: 5.446),
 
+  // Greenlee Site-Rite iron F-series. The operator's manual lists the same
+  // nominal radius and deduct as the corresponding aluminum A-series.
+  const Bender(brand: 'Greenlee (Iron)', model: '840F', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.1875, deduct: 5.0, gain: 2.503),
+  const Bender(brand: 'Greenlee (Iron)', model: '841F', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.125, deduct: 6.0, gain: 3.122),
+  const Bender(brand: 'Greenlee (Iron)', model: '841F', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5.125, deduct: 6.0, gain: 3.040),
+  const Bender(brand: 'Greenlee (Iron)', model: '842F', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6.5, deduct: 8.0, gain: 3.953),
+  const Bender(brand: 'Greenlee (Iron)', model: '842F', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 6.5, deduct: 8.0, gain: 3.840),
+  const Bender(brand: 'Greenlee (Iron)', model: '843F', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.625, deduct: 11.0, gain: 5.641),
+  const Bender(brand: 'Greenlee (Iron)', model: '843F', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.625, deduct: 11.0, gain: 5.446),
+
   // Ideal (Hand)
   const Bender(brand: 'Ideal', model: '74-031', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.34375, deduct: 5.0, gain: 2.570),
   const Bender(brand: 'Ideal', model: '74-032', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5.203125, deduct: 6.0, gain: 3.155),
@@ -162,6 +172,15 @@ final List<Bender> benderDatabase = [
   const Bender(brand: 'Ideal', model: '74-033', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 7.0, deduct: 8.0, gain: 4.054),
   const Bender(brand: 'Ideal', model: '74-066', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.75, deduct: 11.0, gain: 5.694),
   const Bender(brand: 'Ideal', model: '74-066', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.75, deduct: 11.0, gain: 5.499),
+
+  // IDEAL ductile iron heads. Gain is derived from the listed CLR and pipe OD.
+  const Bender(brand: 'Ideal (Iron)', model: '74-001', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4 + 11 / 32, deduct: 5.0, gain: (4 + 11 / 32) * (2 - math.pi / 2) + .706),
+  const Bender(brand: 'Ideal (Iron)', model: '74-002', conduitSize: '0.75', conduitType: ConduitType.emt, clr: 5 + 13 / 64, deduct: 6.0, gain: (5 + 13 / 64) * (2 - math.pi / 2) + .922),
+  const Bender(brand: 'Ideal (Iron)', model: '74-002', conduitSize: '0.5', conduitType: ConduitType.rigid, clr: 5 + 13 / 64, deduct: 6.0, gain: (5 + 13 / 64) * (2 - math.pi / 2) + .840),
+  const Bender(brand: 'Ideal (Iron)', model: '74-003', conduitSize: '1.0', conduitType: ConduitType.emt, clr: 6 + 37 / 64, deduct: 8.0, gain: (6 + 37 / 64) * (2 - math.pi / 2) + 1.163),
+  const Bender(brand: 'Ideal (Iron)', model: '74-003', conduitSize: '0.75', conduitType: ConduitType.rigid, clr: 6 + 37 / 64, deduct: 8.0, gain: (6 + 37 / 64) * (2 - math.pi / 2) + 1.050),
+  const Bender(brand: 'Ideal (Iron)', model: '74-006', conduitSize: '1.25', conduitType: ConduitType.emt, clr: 9.75, deduct: 11.0, gain: 9.75 * (2 - math.pi / 2) + 1.510),
+  const Bender(brand: 'Ideal (Iron)', model: '74-006', conduitSize: '1.0', conduitType: ConduitType.rigid, clr: 9.75, deduct: 11.0, gain: 9.75 * (2 - math.pi / 2) + 1.315),
 
   // Klein (Hand)
   const Bender(brand: 'Klein (Iron)', model: '56208', conduitSize: '0.5', conduitType: ConduitType.emt, clr: 4.3125, deduct: 5.0, gain: 2.557),
@@ -401,14 +420,35 @@ List<Map<String, String>> getGroupedBenderBrands({
       .where((b) => hydraulicBenderBrands.contains(b.brand))
       .map((b) => b.brand).toSet().toList()..sort();
 
+  Map<String, String> handBenderRow(String name) {
+    final (vendor, material) = switch (name) {
+      'Ideal' => ('Ideal', 'ALUM'),
+      'Ideal (Iron)' => ('Ideal', 'IRON'),
+      'Greenlee' => ('Greenlee', 'ALUM'),
+      'Greenlee (Iron)' => ('Greenlee', 'IRON'),
+      'Klein (Aluminum)' => ('Klein', 'ALUM'),
+      'Klein (Iron)' => ('Klein', 'IRON'),
+      _ => (null, null),
+    };
+    final model = compatibleBenders == null
+        ? null
+        : benders.where((b) => b.brand == name).singleOrNull?.model;
+    return {
+      'type': 'bender',
+      'name': name,
+      if (selectedModelLabel(name) case final label?) 'label': label,
+      if (vendor != null && material != null) ...{
+        'vendor': vendor,
+        // The legacy 74-066 profile has no verified material designation.
+        if (model != '74-066') 'material': material,
+        if (model != null && model.isNotEmpty) 'model': model,
+      },
+    };
+  }
+
   return [
     if (handBenders.isNotEmpty) {'type': 'header', 'name': 'HAND BENDERS'},
-    for (final name in handBenders)
-      {
-        'type': 'bender',
-        'name': name,
-        if (selectedModelLabel(name) case final label?) 'label': label,
-      },
+    ...handBenders.map(handBenderRow),
     if (mechanical.isNotEmpty) {'type': 'header', 'name': 'MECHANICAL BENDERS'},
     ...mechanical.map((name) => {'type': 'bender', 'name': name}),
     if (electric.isNotEmpty) {'type': 'header', 'name': 'ELECTRIC BENDERS'},

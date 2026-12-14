@@ -148,7 +148,10 @@ List<BenderFitFinding> check90BenderFit({required Bender bender,
 /// This does not change layout geometry or establish machine grip clearance.
 List<BenderFitFinding> checkBendPiece({required Bender bender,
   required List<double> centers, required List<double> angles,
-  required double pieceLength}) {
+  required double pieceLength,
+  bool describeCurveOverrun = false,
+  String overlengthGuidance =
+      'Plan separate pieces and keep every bend clear of the couplings.'}) {
   if (centers.isEmpty || centers.length != angles.length ||
       ![pieceLength, bender.clr, ...centers, ...angles].every((v) => v.isFinite) ||
       pieceLength <= 0 || bender.clr <= 0 || angles.any((a) => a <= 0 || a > 180)) {
@@ -158,8 +161,8 @@ List<BenderFitFinding> checkBendPiece({required Bender bender,
   final available = math.min(pieceLength, 120.0);
   if (pieceLength > 120 + 1e-8) {
     findings.add(BenderFitFinding('pieceLength',
-      'Bent piece requires ${_inches(pieceLength)}; a 10-foot stick provides 120". '
-      'Plan separate pieces and keep every bend clear of the couplings.',
+      'Bent piece requires ${_inches(pieceLength)}. A 10-foot stick provides 120". '
+      '$overlengthGuidance',
       limit: 120, available: pieceLength));
   }
   var first = double.infinity;
@@ -170,8 +173,17 @@ List<BenderFitFinding> checkBendPiece({required Bender bender,
     last = math.max(last, centers[i] + halfArc);
   }
   if (first < -1e-8 || last > available + 1e-8) {
-    findings.add(const BenderFitFinding('curveOutsidePiece',
-      'A bend curve extends beyond this piece. Extra pipe across a coupling does not count as bending room.'));
+    final ends = [
+      if (first < -1e-8) 'starts ${_inches(-first)} before the measuring end',
+      if (last > available + 1e-8)
+        'ends ${_inches(last - available)} past the far end',
+    ].join(' and ');
+    findings.add(BenderFitFinding('curveOutsidePiece',
+      describeCurveOverrun
+          ? 'The bend layout $ends on this ${_inches(available)} piece. '
+              'Review the bend angle, center distance, or finished run length.'
+          : 'A bend curve extends beyond this piece. '
+              'Extra pipe across a coupling does not count as bending room.'));
   }
   findings.add(BenderFitFinding('endGripUnknown',
     'Straight pipe before/after the bend curves: ${_inches(math.max(0, first))} / '
@@ -183,7 +195,8 @@ List<BenderFitFinding> checkBendPiece({required Bender bender,
 
 List<BenderFitFinding> checkOffsetBenderFit({required Bender bender,
   required double height, required double angle,
-  List<double>? centers, double? pieceLength}) {
+  List<double>? centers, double? pieceLength, String? overlengthGuidance,
+  bool describeCurveOverrun = false}) {
   if (!height.isFinite || !angle.isFinite || height <= 0 || angle <= 0 || angle >= 90) {
     return [const BenderFitFinding('invalid', 'Offset fit cannot be checked: invalid height or angle.')];
   }
@@ -199,7 +212,10 @@ List<BenderFitFinding> checkOffsetBenderFit({required Bender bender,
   }
   if (centers != null && pieceLength != null) {
     findings.addAll(checkBendPiece(bender: bender, centers: centers,
-      angles: List.filled(centers.length, angle), pieceLength: pieceLength));
+      angles: List.filled(centers.length, angle), pieceLength: pieceLength,
+      describeCurveOverrun: describeCurveOverrun,
+      overlengthGuidance: overlengthGuidance ??
+          'Plan separate pieces and keep every bend clear of the couplings.'));
   }
   return findings;
 }
@@ -266,7 +282,11 @@ List<BenderFitFinding> checkBackToBackBenderFit({required Bender bender,
   final center1 = stub1 - bender.clr - pipeOD / 2 + math.pi * bender.clr / 4;
   final center2 = cut - (stub2 - bender.clr - pipeOD / 2 + math.pi * bender.clr / 4);
   findings.addAll(checkBendPiece(bender: bender, centers: [center1, center2],
-    angles: const [90, 90], pieceLength: cut));
+    angles: const [90, 90], pieceLength: cut,
+    overlengthGuidance: 'If a dimension can change, edit it in Measurements '
+        'and recalculate. If the dimensions are fixed, plan the cuts so a '
+        'separate straight piece extends one stub and the coupling stays '
+        'clear of the bend.'));
   findings.add(const BenderFitFinding('sequenceUnknown',
     'Shoe/roller clearance for the second bend and chosen feed method is not verified. Check bender fit; reversing is not an automatic solution.'));
   return findings;

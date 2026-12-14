@@ -310,8 +310,9 @@ void main() {
       expect(find.text('22.5°'), findsOneWidget);
       expect(find.text('10°'), findsNothing);
       expect(find.text('15°'), findsNothing);
-      await tester.tap(find.text('FT'));
-      await tester.pump();
+      expect(tester.widget<NumericInputKeypad>(keypad).selectedUnit, 'FT');
+      expect(tester.getCenter(find.text('FT')).dx,
+          lessThan(tester.getCenter(find.text('IN')).dx));
       expect(find.text("0'"), findsOneWidget);
       await tester.tap(find.widgetWithText(InkWell, '1').last);
       await tester.tap(find.widgetWithText(InkWell, '2').last);
@@ -338,7 +339,7 @@ void main() {
       await tester.tap(find.text('12\' 6 1/8"'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      for (final key in ['1', '4', '4']) {
+      for (final key in ['1', '2']) {
         await tester.tap(find.widgetWithText(InkWell, key).last);
       }
       await tester.pump();
@@ -497,6 +498,59 @@ void main() {
     expect(rack.supportPositions[1], inInclusiveRange(90, 103));
     expect(find.byTooltip('Remove strut'), findsNothing);
   });
+
+  for (final (samePlane, direction) in [
+    (true, 'left'), (true, 'right'), (false, 'left'), (false, 'right'),
+  ]) {
+    for (final vertical in ['up', 'down']) {
+      testWidgets('${samePlane ? "Same-plane" : "Change-plane"} Match Bend maps '
+          '$vertical $direction marks and dots',
+          (tester) async {
+        tester.view.physicalSize = const Size(430, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final rack = RackState()
+          ..setPipeProgressionOffsets([0, 3, 6], sizes: List.filled(3, '1"'))
+          ..setCalcMode(RackCalcMode.kick90)
+          ..setKick90Inputs(stub: 40, height: 6, angle: 30, leg: 60,
+            matchBendDistance: 18, gain: 3, takeup: 8, clr: 8,
+            pipeOD: 1.163, method: b.BendingMethod.centerline,
+            style: samePlane
+                ? Kick90RackStyle.sameStartSamePlane : Kick90RackStyle.sameStart);
+        addTearDown(rack.dispose);
+        final saved = rack.captureResult({
+          'view': 'kick90', 'style': samePlane ? '90 → Match Bend 2' : '90 → Match Bend',
+          'kickDirection': direction, 'kickVertical': vertical,
+          'method': 'Centerline', 'spacingMode': 'Center to center',
+          'enteredSpacing': '3"',
+        });
+        await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
+          value: rack, child: RackBuilderScreen(savedResult: saved),
+        )));
+        await tester.pump();
+        for (var index = 0; index < 3; index++) {
+          final pipe = find.widgetWithText(ChoiceChip, 'Pipe ${index + 1}');
+          await tester.ensureVisible(pipe);
+          await tester.tap(pipe);
+          await tester.pump();
+          expect(rack.current.markA, 32 + index * 3);
+          expect(find.text(RackState.inchFmt(rack.current.markA)), findsWidgets);
+          final slot = samePlane || vertical == 'up' ? 2 - index : index;
+          final dot = tester.widget<Container>(
+            find.byKey(ValueKey('rack-result-photo-dot-$slot')));
+          expect((dot.decoration as BoxDecoration).color,
+              const Color(0xFFE53935));
+        }
+        if (!samePlane) {
+          final top = find.byKey(const ValueKey('rack-result-photo-dot-0'));
+          final bottom = find.byKey(const ValueKey('rack-result-photo-dot-2'));
+          expect(tester.getCenter(top).dy, lessThan(tester.getCenter(bottom).dy));
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
 
   testWidgets('Same Angle 2 traces the outside pipe between struts',
       (tester) async {
@@ -1784,6 +1838,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final rack = RackState();
+    if (height == 245) {
+      rack.setFloorReference(293, fromBox: false, strutToTop: true);
+    }
     await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
       value: rack,
       child: RackBuilderScreen(
@@ -1804,8 +1861,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
     }
 
-    await tapText('Select Bender Brand');
-    await tapText(height == 255 ? b.greenlee555ClassicBrand : twoInch ? 'Greenlee 1818' : 'Ideal 74-033');
+    await tapText('Select Bender Brand (${twoInch ? 2 : 1}")');
+    if (!twoInch) await tapText('Ideal');
+    await tapText(height == 255 ? b.greenlee555ClassicBrand : twoInch ? 'Greenlee 1818' : '74-033');
+    if (!twoInch) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     await tapText('Continue');
     await tapText('90 Up from Box');
     final dynamic state = tester.state(find.byType(RackBuilderScreen));
@@ -1819,13 +1881,22 @@ void main() {
       rack.setFloorReference(132, fromBox: false, strutToTop: true);
       rack.setFloorReference(72, fromBox: true);
       state.distanceFromBoxCtl.clear();
+    } else if (height == 245) {
+      rack.setFloorReference(48, fromBox: true);
+      state.distanceFromBoxCtl.clear();
     }
     await tester.pump();
     expect(find.text(tall
         ? 'First Vertical Support (from Box)'
         : 'Vertical Support (from Box)'), findsOneWidget);
     if (fullStick) await tapText('Y');
-    await tapText('CONTINUE');
+    if (height == 245 && fullStick) {
+      expect(find.textContaining('Full risers leave only 6 3/16"'), findsOneWidget);
+      expect(find.textContaining('Cut Pipe 2 to 106 3/16"'), findsOneWidget);
+      expect(find.textContaining('stub on Pipe 3'), findsOneWidget);
+      expect(rack.runSequence, isEmpty);
+    }
+    await tapText(height == 245 && fullStick ? 'USE CUT & CONTINUE' : 'CONTINUE');
 
     expect(rack.selectedPipeIndex, 0);
     if (height == 60) {
@@ -1899,11 +1970,21 @@ void main() {
         await tester.pump(const Duration(seconds: 4));
         return;
       }
-      expect(stage.distanceAfter90, fullStick ? 38 : 54);
+      expect(stage.distanceAfter90, closeTo(fullStick ? 104.167 : 54, .01));
       expect(stage.savedResult!.pipes.every((pipe) =>
           pipe.markC <= 120 && pipe.markA >= 0), isTrue);
       expect(rack.supportPositions.take(2), [36, 156]);
-      expect(rack.projectMaterialSummary.sticks, 6);
+      // Each pipe gets a full-stick bend and a full-stick riser.
+      // Only the manual off-wall plan can share stock for the two cut risers.
+      expect(stage.riserCuts.first, 120);
+      expect(stage.riserCuts.last, closeTo(fullStick ? 106.163 : 56, .01));
+      if (fullStick) expect(stage.stub, closeTo(20, .001));
+      expect(stage.savedResult!.pipes.map((pipe) => pipe.markC), [120, 120]);
+      final stubMark = find.textContaining('Mark A = ');
+      final cutMark = find.text('Mark C = 120"');
+      expect(tester.getTopLeft(stubMark).dy, lessThan(tester.getTopLeft(cutMark).dy));
+      expect(stage.riserCuts.last * 2 <= 120, !fullStick);
+      expect(rack.projectMaterialSummary.sticks, fullStick ? 6 : 5);
       expect(rack.projectMaterialSummary.couplings, 4);
       expect(find.text('Pipe 1 · 120" full stick'), findsOneWidget);
       await tapText('Expand');
@@ -1926,11 +2007,11 @@ void main() {
       await tester.tapAt(canvas.localToGlobal(
           canvas.globalToLocal(handleAt(shortPieceCenter)) - const Offset(26, 0)));
       await tester.pump();
-      expect(find.text(
-          'Riser piece 2 · ${RackState.inchFmt(stage.riserCuts.last)} cut'),
-          findsOneWidget);
+      final readout = find.byKey(const ValueKey('rack-selection-readout'));
+      expect(tester.widget<Text>(readout).data,
+          'Riser piece 2 · ${RackState.inchFmt(stage.riserCuts.last)} cut');
       await tester.tapAt(canvas.localToGlobal(
-          canvas.globalToLocal(handleAt(rise - 25)) - const Offset(26, 0)));
+          canvas.globalToLocal(handleAt(rise - 12)) - const Offset(26, 0)));
       await tester.pump();
       expect(find.textContaining('Starting point · 90 Up from Box'), findsOneWidget);
       final drag = await tester.startGesture(handleAt(36));
@@ -2137,8 +2218,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
     }
 
-    await tapText('Select Bender Brand');
-    await tapText('Ideal 74-033');
+    await tapText('Select Bender Brand (1")');
+    await tapText('Ideal');
+    await tapText('74-033');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 200));
     await tapText('Continue');
     await tapText('90 Up from Box');
     final dynamic state = tester.state(find.byType(RackBuilderScreen));
@@ -2153,6 +2237,8 @@ void main() {
     expect(tester.getSize(keypad).width, 430);
     expect(tester.getBottomLeft(find.text('Finished floor to top of box')).dy,
         lessThan(tester.getTopLeft(keypad).dy));
+    expect(tester.widget<NumericInputKeypad>(keypad).selectedUnit, 'FT');
+    await tapText('IN');
     await tapText('6');
     await tapText('FT');
     await tester.tap(find.byIcon(Icons.backspace_outlined).last);
@@ -2240,8 +2326,11 @@ void main() {
     expect(sizeChoices, findsOneWidget);
     await tapText('CONTINUE');
     expect(sizeChoices, findsNothing);
-    await tapText('Select Bender Brand');
-    await tapText('Ideal 74-033');
+    await tapText('Select Bender Brand (1")');
+    await tapText('Ideal');
+    await tapText('74-033');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 200));
     await tapText('Continue');
     await tapText('90 Up from Box');
 
@@ -2392,7 +2481,7 @@ void main() {
       await tapText('Select Pipe Size');
       await tapText('1/2"');
       await tapText('Select Bender Brand');
-      await tapText(label);
+      await tapText(radius == 5 ? '56206' : label);
       final dynamic state = tester.state(find.byType(BackToBack90ScreenV2));
       expect(state.radiusCtrl.text, radius == 5 ? '5"' : '4 5/8"');
       expect(find.text(radius == 5 ? '56206' : '51606'), findsOneWidget);
@@ -2412,7 +2501,7 @@ void main() {
       await tapText('Select Pipe Size');
       await tapText('1/2"');
       await tapText('Select Bender Brand');
-      await tapText(label);
+      await tapText(radius == 5 ? '56206' : label);
       final dynamic state = tester.state(find.byType(Kick90Screen));
       expect(state.radiusCtrl.text, radius == 5 ? '5' : '4 5/8');
       state.stubCtrl.text = '36';
@@ -2431,13 +2520,23 @@ void main() {
   }
 
   for (final method in b.BendingMethod.values) {
-    for (final (c2c, upRight) in [
-      (true, false),
-      (false, false),
-      if (method == b.BendingMethod.hook) (true, true),
+    for (final (c2c, upRight, down, planRight) in [
+      (true, false, false, false),
+      (false, false, false, false),
+      (false, false, false, true),
+      if (method == b.BendingMethod.hook) ...[
+        (false, false, true, false), (false, false, true, true),
+      ],
+      if (method == b.BendingMethod.notch) (true, false, true, false),
+      if (method == b.BendingMethod.hook) ...[
+        (true, true, false, false), (true, true, true, false),
+      ],
     ]) {
-      final description = upRight ? 'Same Angle 2 Up + Right with five RMC pipes'
-          : 'Kick handoff preserves $method marks; c2c=$c2c';
+      final description = upRight
+          ? 'Same Angle 2 ${down ? "Down" : "Up"} + Right with five RMC pipes'
+          : down && c2c ? 'Same Angle 2 Down + Left with three EMT pipes'
+          : 'Kick handoff preserves $method marks; c2c=$c2c'
+            '${!c2c ? ", plan ${planRight ? "right" : "left"}, down=$down" : ""}';
       testWidgets(description, (tester) async {
         SharedPreferences.setMockInitialValues({});
         tester.view.physicalSize = const Size(430, 1000);
@@ -2500,6 +2599,12 @@ void main() {
           await tester.tap(left);
           await tester.pump();
         }
+        if (down && c2c) {
+          final downArrow = find.byKey(const ValueKey('rack-kick-direction-1'));
+          await tester.ensureVisible(downArrow);
+          await tester.tap(downArrow);
+          await tester.pump();
+        }
         await tester.ensureVisible(style);
         await tester.tap(style);
         await tester.pump();
@@ -2537,10 +2642,10 @@ void main() {
                   findsOneWidget);
           }
           await tester.tap(find.byKey(ValueKey(
-              'rack-kick-direction-${isParallel ? 1 : 3}')));
+              'rack-kick-direction-${planRight ? 3 : 1}')));
           await tester.pump();
           await tester.tap(find.byKey(ValueKey(
-              'rack-kick-direction-${isParallel && !parallelUp ? 0 : 2}')));
+              'rack-kick-direction-${(isParallel ? parallelUp : !down) ? 2 : 0}')));
           await tester.pump();
         }
         expect(rack.kick90RackStyle, across
@@ -2550,6 +2655,9 @@ void main() {
                 ? Kick90RackStyle.sameAngle : Kick90RackStyle.sameAngleSamePlane);
         expect(rack.kickStubLength, 36);
         expect(rack.kickLegLength, 60);
+        if (across) {
+          expect(find.text('Box / Panel Entry Height (Optional)'), findsNothing);
+        }
         expect(rack.bendingMethod, method);
         await tester.ensureVisible(find.text('Continue').last);
         await tester.tap(find.text('Continue').last);
@@ -2613,25 +2721,47 @@ void main() {
           await tester.pump();
           expect(hookAtB, findsOneWidget);
         }
+        rack.select(pipeCount - 1);
+        await tester.pump();
         await tester.ensureVisible(find.text('CALCULATE'));
         await tester.tap(find.text('CALCULATE'));
         await tester.pump();
+        expect(rack.selectedPipeIndex, 0);
         expect(rack.runSequence.length, 1);
         if (across) {
           final stage = rack.runSequence.single;
           final isParallel = acrossStyle == 'Parallel';
-          final expectedTurn = parallelUp || !isParallel ? 'up' : 'down';
+          final outletUp = isParallel ? parallelUp : !down;
+          final expectedTurn = outletUp ? 'up' : 'down';
           expect(stage.direction, expectedTurn);
           expect(stage.savedResult!.settings['kickDirection'],
-              isParallel ? 'left' : 'right');
+              planRight ? 'right' : 'left');
           expect(stage.savedResult!.settings['kickVerticalTurn'], expectedTurn);
           if (acrossStyle == 'Parallel') {
+            final expectedAsset = switch ((planRight, parallelUp)) {
+              (true, true) => 'kick_90s_parallel_up_left.png',
+              (true, false) => 'parallel_90.png',
+              (false, true) => 'kick_90s_parallel_down_left.png',
+              (false, false) => 'parallel_90_2.png',
+            };
             expect(stage.savedResult!.settings['asset'],
-                'assets/images/rack_builder/${parallelUp ? 'kick_90s_parallel_down_left.png' : 'parallel_90_2.png'}');
+                'assets/images/rack_builder/$expectedAsset');
           } else {
+            final expectedAsset = switch ((planRight, outletUp)) {
+              (true, true) => 'kick_90s_forward_up_left.png',
+              (true, false) => 'kick_90_forward.png',
+              (false, true) => 'kick_90s_forward_down_left.png',
+              (false, false) => 'kick_forward_90_2.png',
+            };
             expect(stage.savedResult!.settings['asset'],
-                'assets/images/rack_builder/kick_90s_forward_up_left.png');
+                'assets/images/rack_builder/$expectedAsset');
           }
+          final inside = find.byKey(const ValueKey('rack-preview-pipe-0'));
+          final outside = find.byKey(ValueKey('rack-preview-pipe-${pipeCount - 1}'));
+          expect(tester.getCenter(inside).dx, planRight
+              ? greaterThan(tester.getCenter(outside).dx)
+              : lessThan(tester.getCenter(outside).dx));
+          expect(rack.allConduits.first.markB, lessThan(rack.allConduits.last.markB));
         }
         expect(rack.runSequence.single.savedResult!.inputs['Kick stub'], exactStub);
         expect(rack.runSequence.single.savedResult!.pipes.map((p) => p.markC)
@@ -2685,27 +2815,51 @@ void main() {
           final outside = find.byKey(ValueKey('rack-preview-pipe-${pipeCount - 1}'));
           final firstDot = find.byKey(const ValueKey('rack-result-photo-dot-0'));
           final lastDot = find.byKey(const ValueKey('rack-result-photo-dot-2'));
-          final insideDot = checkChangePlane || upRight ? lastDot : firstDot;
-          final outsideDot = checkChangePlane || upRight ? firstDot : lastDot;
+          final insideDot = lastDot;
+          final outsideDot = firstDot;
           Color? dotColor(Finder dot) =>
               (tester.widget<Container>(dot).decoration as BoxDecoration).color;
           await tester.ensureVisible(inside);
-          expect(tester.getCenter(inside).dx, upRight
+          final insideOnRightOfStrip = upRight;
+          expect(tester.getCenter(inside).dx, insideOnRightOfStrip
               ? greaterThan(tester.getCenter(outside).dx)
               : lessThan(tester.getCenter(outside).dx));
           expect(rack.selectedPipeIndex, 0);
           expect(dotColor(insideDot), const Color(0xFFE53935));
+          if (checkSamePlane) {
+            expect(rack.runSequence.single.savedResult!.settings['kickVertical'],
+                down ? 'down' : 'up');
+            final orderedDots = [
+              insideDot,
+              find.byKey(const ValueKey('rack-result-photo-dot-1')),
+              outsideDot,
+            ];
+            final firstMark = rack.allConduits.first.markA;
+            for (var index = 0; index < pipeCount; index++) {
+              final pipe = find.byKey(ValueKey('rack-preview-pipe-$index'));
+              await tester.tapAt(tester.getCenter(pipe));
+              await tester.pump();
+              expect(rack.selectedPipeIndex, index);
+              final expectedMark = firstMark + rack.pipeProgressionOffsets[index];
+              expect(rack.current.markA, closeTo(expectedMark, 1e-9));
+              expect(find.text(RackState.inchFmt(expectedMark)), findsWidgets);
+              final dot = index % 3;
+              expect(dotColor(orderedDots[dot]), const Color(0xFFE53935));
+            }
+          }
           if (checkChangePlane) {
             expect(tester.getCenter(insideDot).dy, greaterThan(tester.getCenter(outsideDot).dy));
           } else {
-            expect(tester.getCenter(insideDot).dx, upRight
-                ? greaterThan(tester.getCenter(outsideDot).dx)
-                : lessThan(tester.getCenter(outsideDot).dx));
+            expect(tester.getCenter(insideDot).dx,
+                greaterThan(tester.getCenter(outsideDot).dx));
           }
           await tester.tapAt(tester.getCenter(outside));
           await tester.pump();
           expect(rack.selectedPipeIndex, pipeCount - 1);
-          expect(dotColor(outsideDot), const Color(0xFFE53935));
+          final lastPipeDot = upRight
+              ? find.byKey(const ValueKey('rack-result-photo-dot-1'))
+              : outsideDot;
+          expect(dotColor(lastPipeDot), const Color(0xFFE53935));
           if (upRight) {
             expect(rack.current.ol, closeTo(120, 1e-9));
             final middle = find.byKey(const ValueKey('rack-preview-pipe-2'));
@@ -2713,7 +2867,7 @@ void main() {
             await tester.pump();
             expect(rack.selectedPipeIndex, 2);
             expect(rack.current.ol, closeTo(102.5, 1e-9));
-            expect(dotColor(find.byKey(const ValueKey('rack-result-photo-dot-1'))),
+            expect(dotColor(outsideDot),
                 const Color(0xFFE53935));
           }
           await tester.tapAt(tester.getCenter(inside));
@@ -2745,7 +2899,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 350));
           await tester.tap(find.text('Show tips'));
           await tester.pump();
-          expect(find.textContaining('inside, middle, or outside'), findsOneWidget);
+          expect(find.textContaining('the sequence repeats'), findsOneWidget);
           expect(find.textContaining('Tap H to open the Hub'), findsOneWidget);
           await tester.tap(find.text('Hide tips'));
           await tester.pump();

@@ -19,6 +19,7 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
 import 'remembered_bender_setup.dart';
+import 'triangle_calculator.dart' show KickTriangleInput, TriangleCalculator;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -269,6 +270,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     return numericalValue.toString();
   }
 
+  bending_data.BendingMethod get _primaryBendingMethod =>
+      bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand)
+          ? bending_data.BendingMethod.hook
+          : bending_data.BendingMethod.notch;
+
   void _updateBenderData() {
     if (!_isEditMode) {
       currentBenderSetup = null;
@@ -318,6 +324,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
     setState(() {
       _resolvedBender = bender;
+      if (_bendingMethod != bending_data.BendingMethod.centerline) {
+        _bendingMethod = _primaryBendingMethod;
+      }
       _rawGain = calculatedGain;
 
       travelCtrl.text = bender != null ? fmtInches(calculatedTravel, addInchMark: false) : ''; // Display 90° Travel
@@ -477,6 +486,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     final angleOnArc = thetaDeg / 2.0;
     return (math.pi * r * angleOnArc) / 180.0;
   }
+  String _formatKickAngle(double angle) =>
+      ((angle * 10).round() / 10).toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+
   double _parseAngle(String text) {
     final cleaned = text
         .replaceAll('°', '')
@@ -758,7 +770,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       } else if (value == '✔') {
         if (controller.text.isNotEmpty) {
           final decimalValue = _parseInches(controller.text);
-          controller.text = fmtInches(decimalValue, addInchMark: false);
+          controller.text = controller == angleCtrl
+              ? _formatKickAngle(decimalValue)
+              : fmtInches(decimalValue, addInchMark: false);
         }
         _advanceKeypadFocus();
       } else {
@@ -876,7 +890,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       if (_activeController != null &&
           _activeController!.text.isNotEmpty) {
         final decimalValue = _parseInches(_activeController!.text);
-        _activeController!.text = fmtInches(decimalValue, addInchMark: false); // Changed to always false
+        _activeController!.text = _activeController == angleCtrl
+            ? _formatKickAngle(decimalValue)
+            : fmtInches(decimalValue, addInchMark: false);
       }
       _activeController = null;
       _isKeypadVisible = false;
@@ -1390,7 +1406,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                   _buildPipeSizeSelector(),
                   const SizedBox(height: 6),
                   _buildBrandSelector(),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
 
                   // MODIFIED: This button now disappears once a bender is selected
                   // It only shows if NO selection is made, or if we are actively editing
@@ -1402,7 +1418,6 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                     ),
 
                   if (_isBenderSetupComplete || _isEditMode) ...[
-                    const SizedBox(height: 10),
 
                     if (_showTravelField)
                       _inlineField('90° Arc Length', travelCtrl, suffix: '"'),
@@ -1510,8 +1525,13 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                       'Leg Length', legCtrl, onTap: () => _showKeypad(legCtrl),
                       suffix: '"'),
 
+                  if (_kickTriangleInput != null) ...[
+                    const SizedBox(height: 6),
+                    _buildKickTriangleButton(fromResults: false),
+                  ],
+
                   if (_isCalculateReady) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     _buildSilverButton(
                       label: 'Continue',
                       height: 40,
@@ -1536,8 +1556,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildBendingMethodCard() {
-    final bool isMachineBender =
-        bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
+    final primaryMethod = _primaryBendingMethod;
+    final isHook = primaryMethod == bending_data.BendingMethod.hook;
 
     return _buildGroupContainer(
       child: Column(
@@ -1581,16 +1601,12 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               children: [
                 Expanded(
                   child: _buildSilverButton(
-                    label: isMachineBender ? 'USE HOOK' : 'USE NOTCH',
+                    label: isHook ? 'USE HOOK' : 'USE NOTCH',
                     height: 40,
-                    isActive: isMachineBender
-                        ? _bendingMethod == bending_data.BendingMethod.hook
-                        : _bendingMethod == bending_data.BendingMethod.notch,
+                    isActive: _bendingMethod == primaryMethod,
                     onTap: () {
                       setState(() {
-                        _bendingMethod = isMachineBender
-                            ? bending_data.BendingMethod.hook
-                            : bending_data.BendingMethod.notch;
+                        _bendingMethod = primaryMethod;
                       });
                     },
                   ),
@@ -1641,6 +1657,144 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             : null,
       ),
     );
+  }
+
+  KickTriangleInput? get _kickTriangleInput {
+    final rise = _parseInches(kickCtrl.text);
+    final angle = _parseAngle(angleCtrl.text);
+    if (!rise.isFinite || !angle.isFinite || rise <= 0 || angle <= 0 || angle >= 90) {
+      return null;
+    }
+    return (rise: rise, angle: angle);
+  }
+
+  double _kickTriangleRun(KickTriangleInput input) {
+    final diagonal = bending_data.calculateKickDistanceBetweenBends(
+      kickHeight: input.rise,
+      angleDeg: input.angle,
+    );
+    return diagonal * math.cos(input.angle * math.pi / 180);
+  }
+
+  Widget _buildKickTriangleButton({required bool fromResults}) {
+    final input = _kickTriangleInput;
+    if (input == null) return const SizedBox.shrink();
+    return _buildSilverButton(
+      key: const ValueKey('kick-view-triangle'),
+      label: 'View Triangle · Run ${fmtInches(_kickTriangleRun(input))}',
+      height: 40,
+      onTap: () => _openKickTriangle(input, fromResults: fromResults),
+    );
+  }
+
+  Future<void> _openKickTriangle(
+    KickTriangleInput original, {
+    required bool fromResults,
+  }) async {
+    final edited = await Navigator.of(context).push<KickTriangleInput>(
+      MaterialPageRoute(builder: (_) => TriangleCalculator(kickInput: original)),
+    );
+    if (!mounted || edited == null || edited == original) return;
+
+    String transferValue(double value) {
+      final text = value.toStringAsPrecision(8);
+      return text.contains('.') && !text.contains('e')
+          ? text.replaceFirst(RegExp(r'\.?0+$'), '')
+          : text;
+    }
+
+    final riseText = transferValue(edited.rise);
+    final angleText = _formatKickAngle(edited.angle);
+    final next = (
+      rise: edited.rise == original.rise ? original.rise : double.parse(riseText),
+      angle: double.parse(angleText),
+    );
+
+    final bender = _resolvedBender;
+    final stub = _parseInches(stubCtrl.text);
+    final leg = _parseInches(legCtrl.text);
+    final od = bender == null
+        ? 0.0
+        : (bender.conduitType == bending_data.ConduitType.emt
+            ? bending_data.emtOD
+            : bending_data.grcOD)[bender.conduitSize] ?? 0.0;
+    final preview = fromResults && bender != null && stub > 0 && leg > 0 && od > 0
+        ? evaluateKickAngle(
+            bender: bender,
+            stub: stub,
+            kickHeight: next.rise,
+            leg: leg,
+            od: od,
+            gain: _rawGain,
+            method: _bendingMethod,
+            angle: next.angle,
+          )
+        : null;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF212121),
+        title: const Text('Review Kick Triangle',
+            style: TextStyle(color: Colors.white)),
+        contentTextStyle: const TextStyle(color: Colors.white70, fontSize: 16),
+
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Kick height  ${fmtInches(next.rise)}'),
+              Text('Kick angle  $angleText°'),
+              Text('Run  ${fmtInches(_kickTriangleRun(next))}'),
+              if (preview != null) ...[
+                const SizedBox(height: 10),
+                Text('Mark B  ${fmtInches(preview.markB)}'),
+                Text('Cut length  ${fmtInches(preview.cutLength)}'),
+                if (preview.reason case final reason?) ...[
+                  const SizedBox(height: 8),
+                  Text(reason),
+                ],
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('kick-triangle-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF9E2020),
+              foregroundColor: Colors.white,
+            ),
+
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true) return;
+
+    setState(() {
+      _isKeypadVisible = false;
+      _activeController = null;
+      if (edited.rise != original.rise) kickCtrl.text = riseText;
+      if (next.angle != original.angle) angleCtrl.text = '$angleText°';
+      if (preview == null) {
+        _completedKick = null;
+        _clearanceWarning = null;
+      }
+    });
+    if (preview != null) {
+      calculate();
+    } else {
+      _resetToStep(1);
+    }
   }
 
   Widget _buildAnglePreview() {
@@ -1721,6 +1875,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                   _resultRow('Mark A — Stub', markAOut),
                   _resultRow('Mark B — Kick', markBOut),
                   _resultRow('Mark C — Cut length', markCOut),
+                  const SizedBox(height: 6),
+                  _buildKickTriangleButton(fromResults: true),
 
                   const SizedBox(height: 6),
 
@@ -2049,7 +2205,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
   Widget _buildBrandSelector() {
     if (currentBenderSetup case final setup? when !_isEditMode) {
-      return CurrentBenderSetup(bender: setup, onChange: _showBrandPicker);
+      return CurrentBenderSetup(
+        bender: setup,
+        onChange: _showBrandPicker,
+        margin: EdgeInsets.zero,
+      );
     }
     return GestureDetector(
       onTap: _selectedPipeSize == null ? null : _showBrandPicker,
@@ -2202,7 +2362,24 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             child: ListBody(
               children: [
                 Text(
-                  'Lay out your cut mark and bend marks in one pull of the tape measure.',
+                  '1. Take your measurements',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 19),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Enter the stub height, kick height, and kick angle. For leg length, measure from the free end of the leg to the back of the 90, before the kick is made.',
+                  style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
+                ),
+                SizedBox(height: 16),
+                Text(
+                  '2. Lay out the marks and bend',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 19),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Lay out Marks A and B and cut Mark C in one pull of the tape, all from the same end of the straight conduit. '
+                  'Make the 90 first. On a hand bender, line up Mark A with the arrow. On a machine bender, use its standard 90° reference. '
+                  'For the kick, line up Mark B using the bending method you selected below.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2212,7 +2389,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Standard for hand benders. Pipe & Wire translates center-of-bend measurements to the 45° notch / teardrop.',
+                  'For a hand bender, align Mark B with the 45° notch or teardrop, then bend to your kick angle. The app adjusts Mark B for that notch.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2222,7 +2399,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Standard for machine benders. Pipe & Wire translates center-of-bend measurements to the front edge of the hook.',
+                  'For a machine bender, align Mark B with the front edge of the hook, then bend to your kick angle.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2232,7 +2409,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Choose this if you have marked your own center-of-bend lines on the shoe.',
+                  'Align Mark B with the center-of-bend line for your kick angle. Use this when that line is marked on the shoe.',
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2271,7 +2448,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         message = 'USE HOOK:\n'
             'Translates center-of-bend measurements to the front edge of the bender hook.\n\n'
             'USE CENTERLINE:\n'
-            'Choose this if you have marked your own center-of-bend lines on the shoe.';
+            'Align Mark B with the center-of-bend line for your kick angle. Use this when that line is marked on the shoe.';
       } else {
         message = 'USE NOTCH:\n'
             'Translates center-of-bend measurements to the 45° notch / teardrop on your hand bender.\n\n'
@@ -2307,9 +2484,10 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildSilverButton(
-      {required String label, VoidCallback? onTap, bool isActive = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
+      {Key? key, required String label, VoidCallback? onTap, bool isActive = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
     final bool isEnabled = onTap != null;
     return Container(
+      key: key,
       height: height,
       decoration: BoxDecoration(
         gradient: LinearGradient(

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'dart:math' as math;
 import 'package:fraction/fraction.dart';
 import 'main_menu_screen.dart';
+import 'keypad_5.dart' show bendAngleKeyRows;
 
 class TriangleCalculatorScreen extends StatelessWidget {
   const TriangleCalculatorScreen({super.key});
@@ -394,8 +395,13 @@ class _TriangleHistoryItem {
 
 enum TriangleField { angle, opp, adj, hyp }
 
+typedef KickTriangleInput = ({double rise, double angle});
+
 class TriangleCalculator extends StatefulWidget {
-  const TriangleCalculator({super.key});
+  const TriangleCalculator({super.key, this.kickInput, this.forOffset = false});
+
+  final KickTriangleInput? kickInput;
+  final bool forOffset;
 
   @override
   State<TriangleCalculator> createState() => _TriangleCalculatorState();
@@ -453,6 +459,13 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       duration: const Duration(seconds: 3),
       vsync: this,
     )..repeat();
+    final kick = widget.kickInput;
+    if (kick != null) {
+      _triValues[TriangleField.opp] = kick.rise;
+      _triValues[TriangleField.angle] = kick.angle;
+      _inputHistory.addAll([TriangleField.opp, TriangleField.angle]);
+      _calculateTriangle();
+    }
   }
 
   @override
@@ -465,6 +478,9 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       angle.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
   String _formatAngleValue(double angle) {
+    if (widget.kickInput != null) {
+      return '${_angleInput((angle * 10).round() / 10)}°';
+    }
     if ((angle - angle.floor() - .5).abs() < 1e-9) {
       return '${angle.floor()} ½°';
     }
@@ -1083,6 +1099,12 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
 
   @override
   Widget build(BuildContext context) {
+    final fromKick = widget.kickInput != null;
+    final rise = _triValues[TriangleField.opp] ?? 0.0;
+    final angle = _triValues[TriangleField.angle] ?? 0.0;
+    final canApply = _isShowingAnswer && _triHypStr?.isNotEmpty == true &&
+        rise.isFinite && rise > 0 && angle >= 0.05 && angle < 89.95;
+
     final bool isTriangleResult = _isShowingAnswer;
     final ratio = _triHypStr?.isNotEmpty == true
         ? _triValues[TriangleField.opp]! / _triValues[TriangleField.adj]!
@@ -1100,12 +1122,12 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
       appBar: AppBar(
         backgroundColor: const Color(0xFF1F1F1F),
         foregroundColor: Colors.white,
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text('Triangle Calculator'),
+          child: Text(fromKick ? (widget.forOffset ? 'Offset Triangle' : 'Kick Triangle') : 'Triangle Calculator'),
         ),
         centerTitle: true,
-        leading: IconButton(
+        leading: fromKick ? const BackButton() : IconButton(
           icon: const Icon(Icons.home),
           onPressed: () {
             Navigator.pushAndRemoveUntil(
@@ -1258,10 +1280,41 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
                         resultsOnly: true,
                       ),
                       const SizedBox(height: 6),
-                      const _BottomDisplayBar(
-                        value: 'Tap a field to edit',
+                      _BottomDisplayBar(
+                        value: fromKick
+                            ? 'Adj = run · Opp = ${widget.forOffset ? 'offset' : 'kick'} height · Hyp = distance between bends'
+                            : 'Tap a field to edit',
                         compactPrompt: true,
+                        showKickTips: fromKick,
+                        offsetTips: widget.forOffset,
                       ),
+                      if (fromKick) ...[
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: _OperatorBar._opBtn(
+                              child: Text(
+                                widget.forOffset ? 'Apply to Offset' : 'Apply to Kick 90',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              isConfirm: canApply,
+                              onTap: canApply
+                                  ? () => Navigator.pop<KickTriangleInput>(
+                                        context,
+                                        (rise: rise, angle: angle),
+                                      )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ],
+
                     ],
                     const SizedBox(height: 6),
                   ],
@@ -1389,7 +1442,7 @@ class _OperatorBar extends StatelessWidget {
   final bool isCheckmarkGreen;
   final bool resultsOnly;
 
-  Widget _opBtn({
+  static Widget _opBtn({
     required Widget child,
     VoidCallback? onTap,
     bool isConfirm = false,
@@ -1535,6 +1588,8 @@ class _BottomDisplayBar extends StatelessWidget {
     this.mrBadge,
     this.flashResult = false,
     this.compactPrompt = false,
+    this.showKickTips = false,
+    this.offsetTips = false,
   });
 
   final String? editStatus;
@@ -1549,6 +1604,8 @@ class _BottomDisplayBar extends StatelessWidget {
   final String? mrBadge;
   final bool flashResult;
   final bool compactPrompt;
+  final bool showKickTips;
+  final bool offsetTips;
 
   BoxDecoration _resultTileDecoration() {
     final hasBadge = mrBadge?.isNotEmpty == true;
@@ -1724,9 +1781,30 @@ class _BottomDisplayBar extends StatelessWidget {
           _buildShrinkResult(),
         ],
       );
+    } else if (showKickTips) {
+      child = ExpansionTile(
+        dense: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        textColor: Colors.white,
+        collapsedTextColor: Colors.white,
+        iconColor: Colors.white,
+        collapsedIconColor: Colors.white,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        title: Text(value ?? '', style: const TextStyle(fontSize: 13)),
+        children: [
+          Text(
+            'Tap Adj, then Opp to lock the ${offsetTips ? 'offset' : 'kick'} height. Enter the run you have '
+            'and tap ✓. A shorter run makes the ${offsetTips ? 'offset' : 'kick'} steeper; a longer run '
+            'makes it shallower.',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+        ],
+      );
     } else {
       child = Container(
-        height: compactPrompt ? 32 : 54,
+        height: compactPrompt ? 28 : 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: compactPrompt ? Alignment.center : Alignment.centerRight,
         child: Text(
@@ -1736,7 +1814,7 @@ class _BottomDisplayBar extends StatelessWidget {
           softWrap: false,
           style: TextStyle(
             color: Colors.white,
-            fontSize: compactPrompt ? 16 : 20.9,
+            fontSize: compactPrompt ? 14.5 : 19,
             fontWeight: FontWeight.w700,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1877,37 +1955,19 @@ class _RulerPadState extends State<RulerPad> {
               active: _selectedKeys.contains(i.toString()),
               onTap: () => widget.onKey?.call(i.toString()),
             ),
-          _textBtn(
-            '10°',
-            active: _selectedKeys.contains('10'),
-            onTap: () => widget.onKey?.call('10'),
-          ),
-          _textBtn(
-            '0',
-            active: _selectedKeys.contains('0'),
-            onTap: () => widget.onKey?.call('0'),
-          ),
-          _textBtn(
-            '22 ½°',
-            font: 14,
-            active: _selectedKeys.contains('22 ½'),
-            onTap: () => widget.onKey?.call('22 ½'),
-          ),
-          _textBtn(
-            '30°',
-            active: _selectedKeys.contains('30'),
-            onTap: () => widget.onKey?.call('30'),
-          ),
-          _textBtn(
-            '45°',
-            active: _selectedKeys.contains('45'),
-            onTap: () => widget.onKey?.call('45'),
-          ),
-          _textBtn(
-            '60°',
-            active: _selectedKeys.contains('60'),
-            onTap: () => widget.onKey?.call('60'),
-          ),
+          for (final row in bendAngleKeyRows)
+            for (final key in row)
+              _textBtn(
+                switch (key) {
+                  '0' => '0',
+                  '22.5' => '22 ½°',
+                  _ => '$key°',
+                },
+                font: key == '22.5' ? 14 : 15,
+                active: _selectedKeys.contains(key == '22.5' ? '22 ½' : key),
+                onTap: () => widget.onKey?.call(key == '22.5' ? '22 ½' : key),
+              ),
+
         ];
 
         final fracPad = <Widget>[

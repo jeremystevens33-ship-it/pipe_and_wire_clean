@@ -139,7 +139,7 @@ void main() {
     await tap(find.text('Edit bending details'));
     await tap(find.text('1. CONDUIT & MODE'));
     await tap(find.textContaining('Test shoe'));
-    await tap(find.text('Greenlee 842').last);
+    await tap(find.text('842'));
     await tap(find.text('Use notch'));
     await tap(find.text('Next'));
     await tap(find.text('Next'));
@@ -169,7 +169,7 @@ void main() {
     await tap(find.text('1"').first);
     await tap(find.text('1/2"'));
     await tap(find.text('Change Bender'));
-    expect(find.text('Klein (Aluminum) 56206'), findsOneWidget);
+    expect(find.text('56206'), findsOneWidget);
     await tap(find.text('Klein (Angle Setter) 51606'));
     expect(find.textContaining('Klein (Angle Setter) 51606'), findsOneWidget);
     expect(find.text('Use notch'), findsOneWidget);
