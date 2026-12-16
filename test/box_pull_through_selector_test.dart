@@ -101,7 +101,8 @@ void main() {
     await tester.tap(find.text('Pass through').last);
     await tick();
     await action('box-connect-through');
-    expect(interior().fillLabel, '4.50 / 21.00 in³');
+    // Preview the new fill immediately, then confirm Done preserves it.
+    expect(interior().fillLabel, '2.25 / 21.00 in³');
     await action('box-connections-done');
     expect(interior().fillLabel, '2.25 / 21.00 in³');
     await action('box-wire-end-${first.id}');

@@ -189,7 +189,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
             child: GestureDetector(
               onTap: onTap,
               child: Container(
-                height: 44,
+                height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 alignment: Alignment.centerRight,
                 decoration: BoxDecoration(
@@ -1104,59 +1104,51 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
           ),
           if (_activeStep == RadiusStep.method)
             Padding(
-              padding: const EdgeInsets.only(top: 4.0),
+              padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
               child: Column(
+                spacing: 8,
                 children: [
                   Row(
+                    spacing: 8,
                     children: [
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Inside Arc',
-                          height: 40,
+                          height: 52,
                           isActive: _selectedMethod == RadiusMethod.acrossRise,
                           onTap: () => _selectMethod(RadiusMethod.acrossRise),
                         ),
                       ),
-                      const SizedBox(width: 4),
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Diameter',
-                          height: 40,
+                          height: 52,
                           isActive: _selectedMethod == RadiusMethod.diameter,
                           onTap: () => _selectMethod(RadiusMethod.diameter),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
                   Row(
+                    spacing: 8,
                     children: [
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Circumference',
-                          height: 40,
+                          height: 52,
                           isActive: _selectedMethod == RadiusMethod.circumference,
                           onTap: () => _selectMethod(RadiusMethod.circumference),
                         ),
                       ),
-                      const SizedBox(width: 4),
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Outside Arc',
-                          height: 40,
+                          height: 52,
                           isActive: _selectedMethod == RadiusMethod.tangentOffset,
                           onTap: () => _selectMethod(RadiusMethod.tangentOffset),
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 6),
-                  _buildSilverButton(
-                    label: 'Next',
-                    height: 44,
-                    isActive: true,
-                    isCheckmark: true,
-                    onTap: () => setState(() => _activeStep = RadiusStep.measurements),
                   ),
                 ],
               ),
@@ -1186,7 +1178,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
           ),
           if (_activeStep == RadiusStep.measurements)
             Padding(
-              padding: const EdgeInsets.only(top: 4.0),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
               child: Column(
                 children: [
                   if (_selectedMethod == RadiusMethod.acrossRise) ...[
@@ -1199,7 +1191,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
                       hint: '',
                       onTap: () => _focusInput(KeypadInputType.across),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     _labeledInput(
                       fieldKey: _riseFieldKey,
                       label: 'Rise (depth of arc)',
@@ -1236,7 +1228,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
                       hint: '',
                       onTap: () => _focusInput(KeypadInputType.tangentRun),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     _labeledInput(
                       fieldKey: _tangentOffsetFieldKey,
                       label: 'Y (Offset to Arc)',
@@ -1262,7 +1254,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Reset',
-                          height: 44,
+                          height: 48,
                           onTap: _resetAll,
                         ),
                       ),
@@ -1270,7 +1262,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Calculate',
-                          height: 44,
+                          height: 48,
                           isActive: true,
                           onTap: _calculate,
                         ),

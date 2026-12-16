@@ -38,7 +38,7 @@ class BoxAppDialog extends StatelessWidget {
                   EdgeInsets.symmetric(horizontal: 12, vertical: 12))),
       child: AlertDialog(
           insetPadding: insetPadding,
-          backgroundColor: const Color(0xFF303638),
+          backgroundColor: backgroundColor ?? const Color(0xFF303638),
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(9),

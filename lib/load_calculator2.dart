@@ -37,6 +37,8 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     with TickerProviderStateMixin {
   int _activeStep = 0;
   final _scrollController = ScrollController();
+  final _breakerPageController = PageController();
+  int _breakerPage = 0;
   final _stepKeys = List.generate(5, (_) => GlobalKey());
   final Map<TextEditingController, GlobalKey> _fieldKeys = {};
   TextEditingController? _activeInput;
@@ -93,6 +95,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   void dispose() {
     _infoAnimCtrl.dispose();
     _scrollController.dispose();
+    _breakerPageController.dispose();
     _unitWattsController.dispose();
     _unitAmpsController.dispose();
     _powerFactorController.dispose();
@@ -213,8 +216,8 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     _reveal(_stepKeys[step], afterExpansion: true);
   }
 
-  Widget _buildDoneButton(int nextStep) => Padding(
-        padding: const EdgeInsets.only(top: 12),
+  Widget _buildDoneButton(int nextStep, {double topSpacing = 12}) => Padding(
+        padding: EdgeInsets.only(top: topSpacing),
         child: _buildActionButton(
             label: 'DONE', onTap: () => _advanceStep(nextStep)),
       );
@@ -251,6 +254,14 @@ class _LoadCalculator2State extends State<LoadCalculator2>
       _replaceName = true;
     });
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    _showSelectedBreakerPage();
+  }
+
+  void _showSelectedBreakerPage() {
+    if (_breakerPageController.hasClients) {
+      _breakerPageController.jumpToPage(
+          circuitBreakerPages.last.contains(_selectedBreaker) ? 1 : 0);
+    }
   }
 
   double get _breakerAmps {
@@ -516,6 +527,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
         _loadDraft(selected.loads.first);
         _activeStep = 4;
       });
+      _showSelectedBreakerPage();
       _reveal(_stepKeys[4], afterExpansion: true);
     } catch (_) {
       if (mounted)
@@ -999,13 +1011,13 @@ class _LoadCalculator2State extends State<LoadCalculator2>
 
   Widget _buildModeSection() {
     return Column(
+      spacing: 8,
       children: [
         _buildActionButton(label: 'SAVED CIRCUITS', onTap: _openSavedCircuits),
-        const SizedBox(height: 12),
         _buildTwoOptionRow(
           leftLabel: 'Basic Circuit',
           rightLabel: 'Dwelling Load',
-          gap: 6,
+          gap: 8,
           selectedValue: _selectedMode,
           onSelected: (value) {
             if (value == 'Dwelling Load') {
@@ -1018,11 +1030,10 @@ class _LoadCalculator2State extends State<LoadCalculator2>
             });
           },
         ),
-        const SizedBox(height: 6),
         _buildTwoOptionRow(
           leftLabel: 'Repeating Load',
           rightLabel: 'Mixed Load',
-          gap: 6,
+          gap: 8,
           selectedValue: _selectedLoadStyle,
           onSelected: (value) {
             setState(() {
@@ -1030,8 +1041,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
             });
           },
         ),
-        const SizedBox(height: 12),
-        if (_supportedMode) _buildDoneButton(1),
+        if (_supportedMode) _buildDoneButton(1, topSpacing: 0),
       ],
     );
   }
@@ -1039,24 +1049,46 @@ class _LoadCalculator2State extends State<LoadCalculator2>
   Widget _buildCircuitSection() {
     return Column(
       children: [
-        _buildSegmentLabel('Breaker Size'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: ['15A', '20A', '30A', '40A', '50A']
-              .map(
-                (value) => _buildChoiceChip(
-                  label: value,
-                  selected: _selectedBreaker == value,
-                  onTap: () {
-                    setState(() {
-                      _selectedBreaker = value;
-                    });
-                  },
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _buildSegmentLabel('Breaker Size'),
+            IconButton(
+              tooltip: _breakerPage == 0 ? 'Show 60–100 A' : 'Show 15–50 A',
+              icon: Icon(_breakerPage == 0 ? Icons.chevron_right : Icons.chevron_left,
+                  color: Colors.white),
+              onPressed: () => _breakerPageController.animateToPage(
+                1 - _breakerPage,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 50,
+          child: PageView(
+            key: const ValueKey('load-breaker-pages'),
+            controller: _breakerPageController,
+            onPageChanged: (page) => setState(() => _breakerPage = page),
+            children: [
+              for (final page in circuitBreakerPages)
+                Row(
+                  spacing: 6,
+                  children: [
+                    for (final value in page)
+                      Expanded(
+                        child: _buildChoiceChip(
+                          label: value,
+                          compact: true,
+                          selected: _selectedBreaker == value,
+                          onTap: () => setState(() => _selectedBreaker = value),
+                        ),
+                      ),
+                  ],
                 ),
-              )
-              .toList(),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         _buildSegmentLabel('Voltage'),
@@ -1079,11 +1111,12 @@ class _LoadCalculator2State extends State<LoadCalculator2>
               )
               .toList(),
         ),
-        const SizedBox(height: 14),
-        if (!_isMixed)
+        if (!_isMixed) ...[
+          const SizedBox(height: 12),
           _buildTwoOptionRow(
             leftLabel: 'Continuous',
             rightLabel: 'Non-Continuous',
+            gap: 8,
             selectedValue: _continuousLoad ? 'Continuous' : 'Non-Continuous',
             onSelected: (value) {
               setState(() {
@@ -1091,6 +1124,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
               });
             },
           ),
+        ],
         if (_supportedMode) _buildDoneButton(2),
       ],
     );
@@ -1177,6 +1211,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           _buildTwoOptionRow(
               leftLabel: 'Continuous',
               rightLabel: 'Non-Continuous',
+              gap: 8,
               selectedValue: _continuousLoad ? 'Continuous' : 'Non-Continuous',
               onSelected: (value) =>
                   setState(() => _continuousLoad = value == 'Continuous')),
@@ -1752,13 +1787,24 @@ class _LoadCalculator2State extends State<LoadCalculator2>
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    bool compact = false,
   }) {
+    final text = Text(
+      label,
+      maxLines: compact ? 1 : null,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 17,
+        fontWeight: FontWeight.w800,
+      ),
+    );
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: EdgeInsets.symmetric(
+            horizontal: compact ? 4 : 10, vertical: compact ? 6 : 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
@@ -1785,18 +1831,10 @@ class _LoadCalculator2State extends State<LoadCalculator2>
             mainAxisSize: MainAxisSize.min,
             children: [
               if (selected) ...[
-                const Icon(Icons.check, color: Color(0xFFE53935), size: 18),
-                const SizedBox(width: 6),
+                Icon(Icons.check, color: const Color(0xFFE53935), size: compact ? 13 : 18),
+                SizedBox(width: compact ? 3 : 6),
               ],
-              Flexible(
-                  child: Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              )),
+              Flexible(child: compact ? FittedBox(fit: BoxFit.scaleDown, child: text) : text),
             ]),
       ),
     );

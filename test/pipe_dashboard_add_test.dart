@@ -4,14 +4,22 @@ import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/pipe_and_box_fill.dart';
 
 void main() {
-  for (final profile in [(const Size(360, 640), 1.0), (const Size(432, 960), 1.3)]) {
+  for (final profile in [
+    (const Size(360, 640), 1.0),
+    (const Size(390, 844), 1.0),
+    (const Size(432, 960), 1.3),
+  ]) {
     testWidgets('Pipe Dashboard adds on each tap and guides wire entry: $profile', (tester) async {
       tester.view.physicalSize = profile.$1;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(MaterialApp(builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(profile.$2)), child: child!),
+      final iphone = profile.$1.width == 390;
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: iphone ? TargetPlatform.iOS : TargetPlatform.android),
+        builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(profile.$2),
+          padding: iphone ? const EdgeInsets.only(top: 47, bottom: 34) : null), child: child!),
         home: const PipeAndBoxFill()));
       Future<void> tick() async {
         await tester.pump();
@@ -76,16 +84,40 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('main-pipe-remove')));
       await tick();
       // The empty new pipe can be removed without losing the original wires.
+      if (iphone) {
+        final neutral = find.byWidgetPredicate((w) =>
+            w.runtimeType.toString() == '_WireStepper' && (w as dynamic).label == 'N');
+        await tester.tap(find.descendant(of: neutral, matching: find.byIcon(Icons.add)));
+        await tick();
+      }
       await tester.tap(pipe);
       await tick();
       expect(find.text('Pipe Dashboard'), findsOneWidget);
+      final fill = find.byKey(const ValueKey('pipe-dashboard-fill-percent'));
+      final ring = tester.getRect(find.ancestor(
+        of: fill, matching: find.byType(PulsingGlowBorder)));
+      if (profile.$1.width < 432) {
+        expect(find.ancestor(of: fill, matching: find.byType(Scrollable)),
+          findsNothing);
+        final controls = find.byKey(const ValueKey('pipe-dashboard-controls'));
+        expect(tester.getCenter(controls), ring.center);
+        final percent = tester.getRect(fill);
+        expect((percent.bottomRight - ring.center).distance,
+          lessThan(ring.width / 2 - 10), reason: '$percent inside $ring');
+        if (iphone) {
+          expect(find.descendant(of: controls, matching: find.byType(PageView)),
+            findsOneWidget);
+        }
+      }
       for (var count = 2; count <= 11; count++) {
         final add = find.byKey(const ValueKey('pipe-dashboard-add'));
         final topRow = find.ancestor(of: add, matching: find.byType(Row)).first;
         final topBounds = tester.getRect(topRow);
         // Preserve the selector width and inset matched to the June phone reference.
-        expect(topBounds.width, closeTo(220, 1));
-        expect(topBounds.top, closeTo(66 + profile.$1.height * .25, 1));
+        if (profile.$1.width >= 432) {
+          expect(topBounds.width, closeTo(220, 1));
+          expect(topBounds.top, closeTo(66 + profile.$1.height * .25, 1));
+        }
         expect(topBounds.center.dx, closeTo(profile.$1.width / 2, 1));
         final fillRow = find.ancestor(of: find.text('Conduit Fill'), matching: find.byType(Row)).first;
         final fillBounds = tester.getRect(fillRow);
@@ -128,7 +160,7 @@ void main() {
       await tick();
       final dynamic dashboard = named('_PipeUIDetailView');
       expect(dashboard.pipes.length, 11);
-      expect(dashboard.pipes.first.wires.single.size, '12 AWG');
+      expect(dashboard.pipes.first.wires.first.size, '12 AWG');
       expect(dashboard.pipes.last.wires.single.size, '14 AWG');
       expect(find.text('Back to main dashboard'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('pipe-dashboard-return')));
@@ -145,7 +177,7 @@ void main() {
       await tester.tap(pipe);
       await tick();
       expect(named('_PipeUIDetailView').pipes.length, 10);
-      expect(named('_PipeUIDetailView').pipes.first.wires.single.size, '12 AWG');
+      expect(named('_PipeUIDetailView').pipes.first.wires.first.size, '12 AWG');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 12));

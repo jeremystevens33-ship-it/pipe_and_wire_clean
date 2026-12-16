@@ -1,5 +1,6 @@
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
+import 'bending_method_guidance.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
@@ -932,13 +933,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
                       color: kLight, fontWeight: FontWeight.bold, fontSize: 19)),
                   const SizedBox(height: 4),
                   Text(
-                    isMachineBender
-                        ? 'Align the front edge of the hook with each mark. Pipe & Wire '
-                            'automatically converts the center of each bend into a '
-                            'hook mark for that bend’s angle.'
-                        : 'Align the 45° notch or teardrop with each mark. Pipe & Wire '
-                            'automatically converts the center of each bend into a '
-                            'notch mark for that bend’s angle.',
+                    isMachineBender ? hookBendingGuidance : notchBendingGuidance,
                     style: const TextStyle(
                       color: Colors.white70, fontSize: 17, height: 1.4),
                   ),
@@ -954,7 +949,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Choose this if your bender already has center-of-bend markings for the selected angle.',
+                  centerlineBendingGuidance,
                   style: TextStyle(
                       color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
@@ -1012,11 +1007,12 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       }
     } else if (_showBendingMethodCard) {
       final bool isMachineBender = bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
-      if (isMachineBender) {
-        message = 'USE HOOK: Translates center-of-bend to front of hook.\nUSE CENTERLINE: For benders with custom center markings.';
-      } else {
-        message = 'USE NOTCH: Translates center-of-bend to notch.\nUSE CENTERLINE: For benders with center markings.';
-      }
+      message = [
+        bendingMethodTip(isMachineBender
+          ? bending_data.BendingMethod.hook
+          : bending_data.BendingMethod.notch),
+        bendingMethodTip(bending_data.BendingMethod.centerline),
+      ].join('\n\n');
     } else if (_isBenderExpanded) message = 'Choose conduit type and pipe size, then select your bender.\nYou can also create and save your own custom bender.';
     else if (_isMeasurementsExpanded) message = 'Enter the saddle dimensions. '
         'If you know the finished run length, enter it to calculate how much pipe to cut.';

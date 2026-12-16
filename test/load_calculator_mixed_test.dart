@@ -3,6 +3,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pipe_and_wire_clean/load_calculator2.dart';
 
 void main() {
+  testWidgets('breaker choices swipe to 100 A and keep the selection', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: LoadCalculator2()));
+    await tester.tap(find.text('2. CIRCUIT INPUTS'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final pages = find.byKey(const ValueKey('load-breaker-pages'));
+    Finder chip(String size) => find.ancestor(
+        of: find.text(size), matching: find.byType(InkWell)).first;
+    await tester.ensureVisible(pages);
+    await tester.pump();
+    expect(find.text('20A').hitTestable(), findsOneWidget);
+    await tester.fling(pages, const Offset(-260, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(tester.widget<PageView>(pages).controller!.page, closeTo(1, .01));
+    for (final size in ['60A', '70A', '80A', '90A', '100A']) {
+      expect(chip(size).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(chip('100A'));
+    await tester.pump();
+    await tester.fling(pages, const Offset(260, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    final nextPage = find.byTooltip('Show 60–100 A');
+    await tester.ensureVisible(nextPage);
+    await tester.tap(nextPage);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.descendant(of: chip('100A'), matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'mixed edit replaces an entry, removal clears results, repeating draft survives',
       (tester) async {

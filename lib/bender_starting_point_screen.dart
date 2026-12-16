@@ -1,5 +1,6 @@
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
+import 'bending_method_guidance.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
@@ -1731,7 +1732,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Standard for hand benders. Pipe & Wire translates center-of-bend measurements to the 45° notch / teardrop.',
+                  notchBendingGuidance,
                   style: TextStyle(
                       color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
@@ -1746,7 +1747,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Standard for machine benders. Pipe & Wire translates center-of-bend measurements to the front edge of the hook.',
+                  hookBendingGuidance,
                   style: TextStyle(
                       color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
@@ -1761,7 +1762,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Choose this if you have marked your own center-of-bend lines on the shoe.',
+                  centerlineBendingGuidance,
                   style: TextStyle(
                       color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
@@ -1784,17 +1785,12 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     } else if (_showBendingMethodCard && _bendingMethodCardExpanded) {
       final bool isMachineBender =
           bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
-      if (isMachineBender) {
-        message = 'USE HOOK:\n'
-            'Translates center-of-bend to the front edge of the bender hook.\n\n'
-            'USE CENTERLINE:\n'
-            'Choose this if you have marked your own center-of-bend lines on the shoe.';
-      } else {
-        message = 'USE NOTCH:\n'
-            'Translates center-of-bend to the 45° notch / teardrop on your hand bender.\n\n'
-            'USE CENTERLINE:\n'
-            'Choose this if your bender already has center-of-bend markings.';
-      }
+      message = [
+        bendingMethodTip(isMachineBender
+          ? bending_data.BendingMethod.hook
+          : bending_data.BendingMethod.notch),
+        bendingMethodTip(bending_data.BendingMethod.centerline),
+      ].join('\n\n');
     } else if (_isMeasurementsExpanded) {
       message = 'Enter the measurements for your bend.';
     } else if (_currentStep == 2) {

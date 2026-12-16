@@ -2,6 +2,11 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'circuit_load_math.dart';
 
+const circuitBreakerPages = [
+  ['15A', '20A', '30A', '40A', '50A'],
+  ['60A', '70A', '80A', '90A', '100A'],
+];
+
 /// Save inputs rather than rounded results so reopening uses the same math.
 class SavedCircuit {
   SavedCircuit(
@@ -14,7 +19,7 @@ class SavedCircuit {
       : loads = List.unmodifiable(loads) {
     if (id.isEmpty ||
         name.trim().isEmpty ||
-        !['15A', '20A', '30A', '40A', '50A'].contains(breaker) ||
+        !circuitBreakerPages.any((page) => page.contains(breaker)) ||
         !['120V', '208V', '240V', '277V', '480V'].contains(voltage) ||
         loads.isEmpty ||
         (!mixed && loads.length != 1)) {

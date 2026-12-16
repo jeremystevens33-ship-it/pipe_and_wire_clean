@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +27,7 @@ class _FeetInchFractionCalculatorState
   String _feetInput = '';
   String _inchesInput = '';
   String _fractionInput = '';
+  bool _percentInput = false;
 
   // New: Tracks if the user has used 'Feet' mode at any point in the current session
   bool _hasUsedFeetMode = false;
@@ -100,6 +103,7 @@ class _FeetInchFractionCalculatorState
       if (inchesPart.isNotEmpty) inchesPart += ' ';
       inchesPart += _fractionInput;
     }
+    if (_percentInput) return "${_feetInput.isNotEmpty ? _feetInput : inchesPart}%";
     if (inchesPart.isNotEmpty) display += '$inchesPart"';
     return display.trim();
   }
@@ -128,78 +132,28 @@ class _FeetInchFractionCalculatorState
 
   /// Converts a double (total inches) into a formatted string (e.g., 5' 6 1/2")
   String _formatInches(double totalInches) {
-    if (totalInches == 0) return '0"';
-
-    final feet = totalInches ~/ 12;
-    final remainingInches = totalInches % 12;
-
-    final wholeInches = remainingInches.truncate();
-    final fractionalPart = remainingInches - wholeInches;
-
-    String feetStr = feet > 0 ? "$feet' " : '';
-    String inchesStr = wholeInches > 0 ? '$wholeInches' : '';
-    String fractionStr = '';
-
-    if (fractionalPart > 0) {
-      try {
-        final fraction =
-            Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
-        // Only show common fractions
-        if ([2, 4, 8, 16].contains(fraction.denominator)) {
-          fractionStr = fraction.toString();
-        }
-      } catch (e) {
-        // Couldn't represent as a fraction, ignore
-      }
-    }
-
-    String inchesPart = inchesStr;
-    if (fractionStr.isNotEmpty) {
-      if (inchesPart.isNotEmpty) inchesPart += ' ';
-      inchesPart += fractionStr;
-    }
-
-    if (inchesPart.isNotEmpty) inchesPart += '"';
-
-    return '$feetStr$inchesPart'.trim();
+    if (!totalInches.isFinite) return 'Undefined';
+    final feet = totalInches.abs() ~/ 12;
+    if (feet == 0) return _formatTotalInches(totalInches);
+    final sign = totalInches.isNegative ? '-' : '';
+    final inches = _formatTotalInches(totalInches.abs() % 12);
+    return inches == '0"' ? "$sign$feet'" : "$sign$feet' $inches";
   }
 
   /// New: Converts a double (total inches) into a formatted string with fractions (e.g., 90.5 -> "90 1/2\"")
   String _formatTotalInches(double totalInches) {
-    if (totalInches == 0) return '0"';
-
-    final wholeInches = totalInches.truncate();
-    final fractionalPart = totalInches - wholeInches;
-
-    String inchesStr = wholeInches > 0 ? '$wholeInches' : '';
-    String fractionStr = '';
-
-    if (fractionalPart > 0) {
-      try {
-        final fraction =
-            Fraction.fromDouble(fractionalPart, precision: 1.0e-4).reduce();
-        // Only show common fractions
-        if ([2, 4, 8, 16].contains(fraction.denominator)) {
-          fractionStr = fraction.toString();
-        } else {
-          // If it's not a common fraction, fallback to decimal.
-          return '${totalInches.toStringAsFixed(4).replaceAll(RegExp(r'\.?0*$'), '')}"';
-        }
-      } catch (e) {
-        // Fallback to decimal on error.
-        return '${totalInches.toStringAsFixed(4).replaceAll(RegExp(r'\.?0*$'), '')}"';
-      }
+    if (!totalInches.isFinite) return 'Undefined';
+    final magnitude = totalInches.abs();
+    final whole = magnitude.truncate();
+    final partial = (magnitude - whole) * 16;
+    final ticks = partial.round();
+    if ((partial - ticks).abs() > 1e-9) {
+      return '${totalInches.toStringAsFixed(8).replaceFirst(RegExp(r'\.?0+$'), '')}"';
     }
-
-    String result = inchesStr;
-    if (fractionStr.isNotEmpty) {
-      if (result.isNotEmpty) result += ' ';
-      result += fractionStr;
-    }
-
-    if (result.isEmpty) return '0"';
-
-    return '$result"';
+    final sign = totalInches < 0 ? '-' : '';
+    if (ticks == 0 || ticks == 16) return '$sign${whole + ticks ~/ 16}"';
+    final fraction = Fraction(ticks, 16).reduce();
+    return whole == 0 ? '$sign$fraction"' : '$sign$whole $fraction"';
   }
 
   // --- Calculation Logic ---
@@ -209,6 +163,7 @@ class _FeetInchFractionCalculatorState
       _feetInput = '';
       _inchesInput = '';
       _fractionInput = '';
+      _percentInput = false;
       _hasUsedFeetMode = false;
       _expression.clear();
       _isResultShown = false;
@@ -231,7 +186,27 @@ class _FeetInchFractionCalculatorState
         fraction = 0.0; // Handle parse error
       }
     }
-    return (feet * 12) + inches + fraction;
+    if (!_percentInput) return feet * 12 + inches + fraction;
+    final ratio = (feet + inches + fraction) / 100;
+    if (_expression.isNotEmpty &&
+        (_expression.last == '+' || _expression.last == '-')) {
+      return _evaluateExpression(_expression.length - 1) * ratio;
+    }
+    return ratio;
+  }
+
+  double _evaluateExpression(int length) {
+    var result = _expression[0] as double;
+    for (var i = 1; i < length; i += 2) {
+      final value = _expression[i + 1] as double;
+      result = switch (_expression[i]) {
+        '+' => result + value,
+        '-' => result - value,
+        '×' => result * value,
+        _ => result / value,
+      };
+    }
+    return result;
   }
 
   void _handleMeasurementInput(String key) {
@@ -247,7 +222,9 @@ class _FeetInchFractionCalculatorState
     // --- Backspace Logic ---
     if (key == '←') {
       setState(() {
-        if (_fractionInput.isNotEmpty) {
+        if (_percentInput) {
+          _percentInput = false;
+        } else if (_fractionInput.isNotEmpty) {
           _fractionInput = '';
         } else if (_inchesInput.isNotEmpty) {
           _inchesInput = _inchesInput.substring(0, _inchesInput.length - 1);
@@ -289,6 +266,7 @@ class _FeetInchFractionCalculatorState
         _feetInput = '';
         _inchesInput = '';
         _fractionInput = '';
+        _percentInput = false;
         _padKey.currentState?.clearSelection();
         _updateDisplay();
       });
@@ -309,15 +287,7 @@ class _FeetInchFractionCalculatorState
         if (_expression.isEmpty || _expression.last is String) return;
 
         // --- Perform Calculation (Left to Right) ---
-        double result = _expression[0];
-        for (int i = 1; i < _expression.length; i += 2) {
-          String operator = _expression[i];
-          double nextVal = _expression[i + 1];
-          if (operator == '+') result += nextVal;
-          if (operator == '-') result -= nextVal;
-          if (operator == '×') result *= nextVal;
-          if (operator == '÷') result /= nextVal;
-        }
+        final result = _evaluateExpression(_expression.length);
 
         _lastResultInInches = result; // Store the final result.
 
@@ -331,10 +301,21 @@ class _FeetInchFractionCalculatorState
       return;
     }
 
-    // --- Number/Fraction Input Logic ---
+    if (key == '%') {
+      final hasFeet = _feetInput.isNotEmpty;
+      final hasInches = _inchesInput.isNotEmpty || _fractionInput.isNotEmpty;
+      if (hasFeet != hasInches) {
+        _percentInput = true;
+        _updateDisplay();
+      }
+      return;
+    }
+
+    final isDecimal = key == '.';
+    if (_percentInput) return;
     setState(() {
       // Check if we should turn the checkmark green
-      if ((isNumber || isFraction) &&
+      if ((isNumber || isFraction || isDecimal) &&
           _expression.isNotEmpty &&
           _expression.last is String) {
         _isCheckmarkGreen = true;
@@ -342,14 +323,16 @@ class _FeetInchFractionCalculatorState
 
       switch (_inputMode) {
         case InputMode.feet:
-          if (isNumber) {
-            _feetInput += key;
+          if (isNumber || isDecimal) {
+            _feetInput = _appendNumberKey(_feetInput, key);
             _hasUsedFeetMode = true; // Mark that feet were entered
           }
           break;
         case InputMode.inches:
-          if (isNumber) {
-            if (_fractionInput.isEmpty) _inchesInput += key;
+          if (isNumber || isDecimal) {
+            if (_fractionInput.isEmpty) {
+              _inchesInput = _appendNumberKey(_inchesInput, key);
+            }
           } else if (isFraction) {
             _fractionInput = key;
           }
@@ -357,6 +340,14 @@ class _FeetInchFractionCalculatorState
       }
       _updateDisplay();
     });
+  }
+
+  String _appendNumberKey(String input, String key) {
+    if (key == '.') {
+      if (input.contains('.')) return input;
+      if (input.isEmpty) return '0.';
+    }
+    return '$input$key';
   }
 
   void _onInputModeSelected(InputMode mode) {
@@ -425,13 +416,13 @@ class _FeetInchFractionCalculatorState
                         ),
                         SizedBox(height: 8),
                         Text(
-                          "1. Tap 'Feet' and enter your feet value.",
+                          "1. Tap 'Feet' and enter your feet value. For a grade reading in decimal feet, enter the full number in Feet mode. The digits after the point are part of a foot. For example, 2.75 ft equals 2′ 9″.",
                           style: TextStyle(
                               color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
                         SizedBox(height: 4),
                         Text(
-                          "2. Tap 'Inches' and enter your inches/fraction.",
+                          "2. Tap 'Inches' and enter inches as a decimal or with a fraction.",
                           style: TextStyle(
                               color: Colors.white70, fontSize: 17, height: 1.4),
                         ),
@@ -500,7 +491,7 @@ class _FeetInchFractionCalculatorState
                         child: Column(children: [
                   _BottomDisplayBar(
                     value: _displayString,
-                    onConvertCm: _isResultShown
+                    onConvertCm: _isResultShown && _lastResultInInches?.isFinite == true
                         ? () {
                             if (_lastResultInInches != null) {
                               final totalCm = _lastResultInInches! * 2.54;
@@ -557,9 +548,12 @@ class _InfoBar extends StatelessWidget {
   Widget build(BuildContext context) => const CollapsibleTipsBar(
         horizontalMargin: 0,
         bottomMargin: 0,
+      topMargin: 0,
         text:
-            '1. Choose Feet or Inches, then enter your measurement. For feet and inches, enter Feet first, switch to Inches, then enter the inches and fraction.\n\n'
+            '1. Choose Feet or Inches, then enter your measurement. Use the decimal point for either unit, or tap a fraction in Inches mode. For mixed units, enter Feet first and then switch to Inches.\n\n'
             '2. Choose an operation, enter the next measurement, then press ✓ for the answer.\n\n'
+            'Decimal feet: For a grade reading like 2.75 ft, tap Feet, enter 2.75, and press ✓ to see 2′ 9″. Each tenth of a foot is 1.2 inches.\n\n'
+            'Use % after entering a percentage. For example, 12″ × 10% gives 10% of 12″, and 12″ + 10% adds a 10% allowance.\n\n'
             'Long-press ✓ after an answer to show total inches. Long-press ← to clear everything. Use the cm button beside an answer to convert to metric.',
       );
 }
@@ -592,12 +586,15 @@ class _TopBar extends StatelessWidget {
             onTap: () => onModeSelected(mode),
             borderRadius: BorderRadius.circular(6),
             child: Center(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -639,25 +636,26 @@ class _OperatorBar extends StatelessWidget {
     Widget child;
     if (op == '←') {
       child = const Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
         children: [
           Text('(C)',
               style: TextStyle(
                   color: Color.fromRGBO(255, 255, 255, 0.6),
-                  fontSize: 12,
+                  fontSize: 14,
                   height: 1.0)),
           Text('←',
               style: TextStyle(
                   color: Colors.white,
-                  fontSize: 20,
-                  height: 1.2,
+                  fontSize: 24,
+                  height: 1.0,
                   fontWeight: FontWeight.w700)),
         ],
       );
     } else {
       child = Text(op,
           style: const TextStyle(
-              color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700));
+              color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700));
     }
 
     final decoration = BoxDecoration(
@@ -695,7 +693,12 @@ class _OperatorBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           splashColor: const Color.fromRGBO(255, 255, 255, 0.08),
           highlightColor: const Color.fromRGBO(255, 255, 255, 0.04),
-          child: Center(child: child),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: FittedBox(fit: BoxFit.scaleDown, child: child),
+            ),
+          ),
         ),
       ),
     );
@@ -768,11 +771,11 @@ class _BottomDisplayBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Increased font size for better readability
-    const double fontSize = 22.0;
+    const double fontSize = 28;
+    final scaledFont = MediaQuery.textScalerOf(context).scale(fontSize);
 
     return Container(
-      height: 74,
+      height: math.max(74.0, scaledFont * 1.25 + 16),
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: Colors.black,
@@ -793,11 +796,14 @@ class _BottomDisplayBar extends StatelessWidget {
                   border: Border.all(color: Colors.white24),
                 ),
                 child: const Center(
-                  child: Text('cm',
-                      style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('cm',
+                        style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold)),
+                  ),
                 ),
               ),
             ),
@@ -876,7 +882,7 @@ class _RulerPadState extends State<RulerPad> {
   ];
 
   Widget _textBtn(String label,
-      {bool active = false, double font = 15, VoidCallback? onTap}) {
+      {bool active = false, double font = 22, VoidCallback? onTap}) {
     return Container(
       height: 50,
       decoration: BoxDecoration(
@@ -897,11 +903,17 @@ class _RulerPadState extends State<RulerPad> {
           onTap: onTap,
           borderRadius: BorderRadius.circular(6),
           child: Center(
-            child: Text(label,
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: font,
-                    fontWeight: FontWeight.w700)),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: font,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ),
           ),
         ),
       ),
@@ -946,20 +958,17 @@ class _RulerPadState extends State<RulerPad> {
         final gridW = (totalW - centerGutter) / 2;
 
         final numPad = <Widget>[
-          for (int i = 1; i <= 14; i++)
-            _textBtn(i.toString(),
-                active: _selectedKeys.contains(i.toString()),
-                onTap: () => widget.onKey?.call(i.toString())),
-          _textBtn('0',
-              active: _selectedKeys.contains('0'),
-              onTap: () => widget.onKey?.call('0')),
+          for (final key in [for (int i = 1; i <= 12; i++) '$i', '%', '.', '0'])
+            _textBtn(key,
+                active: _selectedKeys.contains(key),
+                onTap: () => widget.onKey?.call(key)),
         ];
 
         final fracPad = <Widget>[
           for (final f in _fractions)
             _textBtn(f,
                 active: _selectedKeys.contains(f),
-                font: 12,
+                font: 17,
                 onTap: () => widget.onKey?.call(f)),
         ];
 

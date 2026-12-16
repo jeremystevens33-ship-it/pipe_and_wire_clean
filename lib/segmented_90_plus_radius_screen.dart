@@ -7,6 +7,7 @@ import 'package:pipe_and_wire_clean/radius_arc_finder_screen.dart';
 import 'main_menu_screen.dart';
 import 'code_screen.dart';
 import 'collapsible_tips_bar.dart';
+import 'bending_method_guidance.dart';
 import 'bender_picker_dialog.dart';
 import 'remembered_bender_setup.dart';
 import 'bender_starting_point_screen.dart' show BenderStartingPointScreen;
@@ -63,7 +64,8 @@ class _Segmented90PlusRadiusScreenState
   String? _resultTip;
   int _tipsOpenRequest = 0;
   bool _isCalculateReady = false;
-  SegmentedMode _segmentedMode = SegmentedMode.arcOnly;
+  SegmentedMode _segmentedMode = SegmentedMode.stubbed90;
+  bool _bendTypeConfirmed = false;
   ArcInputMode _arcInputMode = ArcInputMode.boxToBox;
 
   late AnimationController _infoAnimCtrl;
@@ -263,7 +265,8 @@ class _Segmented90PlusRadiusScreenState
       _surfaceFollowed = SurfaceFollowed.inside;
       _supportType = SupportType.surface;
       _strutSizeOption = StrutSizeOption.oneAndFiveEighths;
-      _segmentedMode = SegmentedMode.arcOnly;
+      _segmentedMode = SegmentedMode.stubbed90;
+      _bendTypeConfirmed = false;
       _arcInputMode = ArcInputMode.boxToBox;
 
       markAOut = '';
@@ -1142,7 +1145,7 @@ class _Segmented90PlusRadiusScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _helpItem('Step 1: Conduit & Mode',
-                    'Choose EMT or Rigid. Arc Only is for circular segments (like a bridge or large curve). Stubbed 90 is for a full 90-degree bend with a specific vertical stub height.'),
+                    'Choose EMT or Rigid and a pipe size. Select Stub 90 for a full 90-degree bend with a specified stub height, or Arc Only for a curve. Then choose the mark reference in Bending Method.'),
                 const SizedBox(height: 12),
                 _helpItem('Step 2: Radius Setup',
                     'Enter your measured radius. Use "Find Radius" tool, or "From Length" if you only know the total pipe length.'),
@@ -1231,8 +1234,15 @@ class _Segmented90PlusRadiusScreenState
     String infoText = '';
 
     if (_currentStep == 0) {
-      infoText =
-            'Select pipe type and size. Choose a bender for notch or hook marks, or continue with bend centers. Then choose Arc Only or Stubbed 90.';
+      infoText = _bendTypeConfirmed && _selectedPipeSize != null
+          ? _bendingMethodTips()
+          : 'Select pipe type and size. Choose a bender if you want notch or hook '
+              'marks, then select Stub 90 or Arc Only.';
+      if (_bendTypeConfirmed && _segmentedMode == SegmentedMode.arcOnly &&
+          _markMethod != bending_data.BendingMethod.centerline) {
+        infoText += '\n\nUse reverse feed if you plan to turn the pipe end for '
+            'end for the last shot on each piece.';
+      }
     } else if (_currentStep == 1) {
       if (_showPipeLengthHelper) {
         infoText =
@@ -1269,12 +1279,14 @@ class _Segmented90PlusRadiusScreenState
               'In More Options, a star flags a bend within 2″ of a planned joint.';
         }
       } else {
-        infoText = _markMethod == bending_data.BendingMethod.centerline
-            ? 'Measure from the stub end. Start at Mark A and repeat the spacing, '
-                'or open Show all marks and pull your tape once. Bender fit and '
+        infoText = 'Measure all marks from the stub end. Mark A and Mark B '
+            'locate the first and last bend centers. Mark C is the cut length. '
+            'Bend Angle is the angle for each shot.\n\n';
+        infoText += _markMethod == bending_data.BendingMethod.centerline
+            ? 'Start at Mark A and repeat the spacing, or open Show all marks '
+                'to lay out the shots in one tape pull. Bender fit and '
                 'springback depend on your equipment.'
-            : 'Mark A and Mark B locate the first and last bend centers. '
-                'Open Show all marks for the $_markReferenceLabel positions '
+            : 'Open Show all marks for the $_markReferenceLabel positions '
                 'to align your bender.';
         if (_stubLayout != null) {
           infoText +=
@@ -1630,9 +1642,9 @@ class _Segmented90PlusRadiusScreenState
   }
 
   Widget _buildBenderSection() {
-    return _buildGroupContainer(
-      child: Column(
-        children: [
+    return Column(children: [
+      _buildGroupContainer(
+        child: Column(children: [
           _buildSilverButton(
             label: '1. CONDUIT & MODE',
             fontSize: 19,
@@ -1642,12 +1654,14 @@ class _Segmented90PlusRadiusScreenState
           ),
           if (_isBenderExpanded)
             Padding(
-              padding: const EdgeInsets.only(top: 4.0),
+              padding: const EdgeInsets.only(top: 6),
               child: Column(
+                spacing: 6,
                 children: [
-                  _buildBenderSetupFields(),
-                  if (_selectedPipeSize != null) _buildReferenceSetup(),
-                  const SizedBox(height: 4),
+                  _buildConduitTypeSelector(),
+                  _buildPipeSizeSelector(),
+                  if (_selectedPipeSize != null) _buildReferenceBender(),
+                  const Divider(height: 1, color: Colors.white24),
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
@@ -1662,54 +1676,45 @@ class _Segmented90PlusRadiusScreenState
                       ),
                     ),
                   ),
-                  const SizedBox(height: 4),
                   Row(
+                    spacing: 6,
                     children: [
+                      Expanded(
+                        child: _buildSilverButton(
+                          label: 'Stub 90',
+                          height: 40,
+                          isActive: _segmentedMode == SegmentedMode.stubbed90,
+                          onTap: () => _selectBendType(SegmentedMode.stubbed90),
+                        ),
+                      ),
                       Expanded(
                         child: _buildSilverButton(
                           label: 'Arc Only',
                           height: 40,
                           isActive: _segmentedMode == SegmentedMode.arcOnly,
-                          onTap: () {
-                            setState(() {
-                              _segmentedMode = SegmentedMode.arcOnly;
-                            });
-                            _updateCalculateButtonState();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: _buildSilverButton(
-                          label: 'Stubbed 90',
-                          height: 40,
-                          isActive: _segmentedMode == SegmentedMode.stubbed90,
-                          onTap: () {
-                            setState(() {
-                              _segmentedMode = SegmentedMode.stubbed90;
-                            });
-                            _updateCalculateButtonState();
-                          },
+                          onTap: () => _selectBendType(SegmentedMode.arcOnly),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  _buildSilverButton(
-                    label: 'Next',
-                    height: 44,
-                    isActive: _selectedPipeSize != null,
-                    isCheckmark: _selectedPipeSize != null,
-                    onTap: _selectedPipeSize == null
-                        ? null
-                        : () => _resetToStep(1),
-                  ),
                 ],
               ),
             ),
-        ],
+        ]),
       ),
-    );
+      if (_isBenderExpanded && _bendTypeConfirmed && _selectedPipeSize != null) ...[
+        const SizedBox(height: 6),
+        _buildBendingMethodSection(),
+      ],
+    ]);
+  }
+
+  void _selectBendType(SegmentedMode mode) {
+    setState(() {
+      _segmentedMode = mode;
+      _bendTypeConfirmed = true;
+    });
+    _updateCalculateButtonState();
   }
 
   Widget _buildRadiusSection() {
@@ -2031,6 +2036,22 @@ class _Segmented90PlusRadiusScreenState
   bool _usesHook(bending_data.Bender bender) =>
       bending_data.mechanicalElectricBenderBrands.contains(bender.brand);
 
+  bool _offersCustomHook(bending_data.Bender bender) =>
+      !_usesHook(bender) && bender.deduct > 0 &&
+      _customReferenceBenders.contains(bender);
+
+  String _bendingMethodTips() {
+    final bender = _referenceBender;
+    return [
+      if (bender != null && !_usesHook(bender))
+        bendingMethodTip(bending_data.BendingMethod.notch),
+      if (bender != null && (_usesHook(bender) || _offersCustomHook(bender)))
+        bendingMethodTip(bending_data.BendingMethod.hook),
+      bendingMethodTip(bending_data.BendingMethod.centerline),
+      'Tap Next to set the radius.',
+    ].join('\n\n');
+  }
+
   void _selectReferenceBender(bending_data.Bender bender) {
     rememberBenderSetup(bender);
     setState(() {
@@ -2116,89 +2137,99 @@ class _Segmented90PlusRadiusScreenState
         bending_data.BendingMethod.hook => 'Front of hook',
       };
 
-  Widget _buildReferenceSetup() {
+  Widget _buildReferenceBender() {
     final bender = _referenceBender;
-    final isCustom = _customReferenceBenders.contains(bender);
+    if (bender != null) {
+      return CurrentBenderSetup(
+        bender: bender,
+        onChange: _showReferenceBenderPicker,
+        margin: EdgeInsets.zero,
+      );
+    }
+    return InkWell(
+      onTap: _showReferenceBenderPicker,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF111111),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFC0C0C0), width: 1.2),
+        ),
+        child: const Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Select Bender Brand',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(Icons.arrow_drop_down, color: Colors.white54, size: 28),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBendingMethodSection() {
+    final bender = _referenceBender;
     final usesHook = bender != null && _usesHook(bender);
     final toolMethod = usesHook
         ? bending_data.BendingMethod.hook
         : bending_data.BendingMethod.notch;
-    return Column(
-      spacing: 6,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...[
-          if (bender != null)
-            CurrentBenderSetup(bender: bender, onChange: _showReferenceBenderPicker)
-          else InkWell(
-            onTap: _showReferenceBenderPicker,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF111111),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFC0C0C0), width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      bender == null
-                          ? 'Select Bender Brand'
-                          : _referenceBenderName(bender),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: bender == null ? Colors.white70 : kLight,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.arrow_drop_down,
-                      color: Colors.white54, size: 28),
-                ],
+    return _buildGroupContainer(
+      child: Column(
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 4),
+            child: Text(
+              'Bending Method',
+              style: TextStyle(
+                color: Color(0xFFE0E0E0),
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          _buildSilverButton(
-            label: 'Create / Edit Custom Bender',
-            height: 40,
-            onTap: () => _editCustomReferenceBender(isCustom ? bender : null),
-          ),
-          if (bender != null)
-            Row(
-              spacing: 6,
-              children: [
+          Row(
+            spacing: 6,
+            children: [
+              if (bender != null)
                 Expanded(
-                    child: _buildSilverButton(
+                  child: _buildSilverButton(
+                    label: usesHook ? 'Use hook' : 'Use notch',
+                    isActive: _markMethod == toolMethod,
+                    onTap: () => setState(() => _markMethod = toolMethod),
+                  ),
+                ),
+              if (bender != null && _offersCustomHook(bender))
+                Expanded(
+                  child: _buildSilverButton(
+                    label: 'Use hook',
+                    isActive: _markMethod == bending_data.BendingMethod.hook,
+                    onTap: () => setState(
+                        () => _markMethod = bending_data.BendingMethod.hook),
+                  ),
+                ),
+              Expanded(
+                child: _buildSilverButton(
                   label: 'Use centerline',
-                  isActive:
-                      _markMethod == bending_data.BendingMethod.centerline,
+                  isActive: _markMethod == bending_data.BendingMethod.centerline,
                   onTap: () => setState(() {
                     _markMethod = bending_data.BendingMethod.centerline;
                     _reverseEndShots = false;
                   }),
-                )),
-                Expanded(
-                    child: _buildSilverButton(
-                  label: usesHook ? 'Use hook' : 'Use notch',
-                  isActive: _markMethod == toolMethod,
-                  onTap: () => setState(() => _markMethod = toolMethod),
-                )),
-                if (isCustom && !usesHook && bender.deduct > 0)
-                  Expanded(
-                    child: _buildSilverButton(
-                      label: 'Use hook',
-                      isActive: _markMethod == bending_data.BendingMethod.hook,
-                      onTap: () => setState(
-                          () => _markMethod = bending_data.BendingMethod.hook),
-                    ),
-                  ),
-              ],
-            ),
+                ),
+              ),
+            ],
+          ),
           if (_segmentedMode == SegmentedMode.arcOnly &&
               _markMethod != bending_data.BendingMethod.centerline)
             SwitchListTile(
@@ -2208,8 +2239,14 @@ class _Segmented90PlusRadiusScreenState
               value: _reverseEndShots,
               onChanged: (value) => setState(() => _reverseEndShots = value),
             ),
+          _buildSilverButton(
+            label: 'Next',
+            isActive: true,
+            isCheckmark: true,
+            onTap: () => _resetToStep(1),
+          ),
         ],
-      ],
+      ),
     );
   }
 
@@ -2800,19 +2837,6 @@ class _Segmented90PlusRadiusScreenState
           _tipsOpenRequest++;
         }),
         child: card,
-      ),
-    );
-  }
-
-  Widget _buildBenderSetupFields() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4.0),
-      child: Column(
-        children: [
-          _buildConduitTypeSelector(),
-          const SizedBox(height: 4),
-          _buildPipeSizeSelector(),
-        ],
       ),
     );
   }

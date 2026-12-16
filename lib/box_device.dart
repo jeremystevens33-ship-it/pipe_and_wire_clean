@@ -193,7 +193,6 @@ Future<(int, BoxDeviceKind, int)?> chooseBoxDevice(
           builder: (dialog, update) => BoxAppDialog(
                 title: Text(connecting ? 'Connect to device' : 'Devices',
                     style: const TextStyle(color: Colors.white)),
-                backgroundColor: const Color(0xFF242424),
                 content: SizedBox(
                     width: 320,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [

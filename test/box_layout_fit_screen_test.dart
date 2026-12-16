@@ -50,6 +50,7 @@ void main() {
       final toggle = find.byKey(const ValueKey('box-main-tips-toggle'));
       final frame = find.byKey(const ValueKey('box-calculator-frame'));
       final details = find.byKey(const ValueKey('box-main-tips-text'));
+      final panel = find.byKey(const ValueKey('box-main-tips-scroll'));
       expect(find.ancestor(of: toggle, matching: tips), findsOneWidget);
       expect(find.ancestor(of: tips, matching: frame), findsOneWidget);
       expect(find.byKey(const ValueKey('box-pinned-tips')), findsNothing);
@@ -58,24 +59,32 @@ void main() {
       await t.ensureVisible(toggle);
       await t.pump();
       final closedFrame = t.getRect(frame);
+      final closedTips = t.getRect(tips);
       final conduitButton = t.getRect(find.text('EMT'));
+      if (spec.$1.height == 1100) {
+        final preview = find.byKey(const ValueKey('box-layout-preview'));
+        expect(closedTips.top - t.getRect(preview).bottom, closeTo(4, 0.1));
+      }
       await t.tap(toggle);
       await t.pump();
 
       expect(find.ancestor(of: details, matching: frame), findsOneWidget);
-      expect(find.ancestor(of: details, matching: tips), findsOneWidget);
-      expect(t.getTopLeft(details).dy, greaterThan(t.getBottomLeft(toggle).dy));
-      expect(t.getBottomLeft(details).dy, lessThan(t.getBottomLeft(tips).dy));
+      expect(find.ancestor(of: details, matching: panel), findsOneWidget);
+      expect(t.getBottomLeft(panel).dy, lessThanOrEqualTo(closedTips.top));
+      expect(t.getTopLeft(panel).dy, greaterThanOrEqualTo(closedFrame.top));
       expect(t.getRect(find.text('EMT')), conduitButton);
-      expect(t.getSize(frame).width, closedFrame.width);
+      expect(t.getRect(frame), closedFrame);
+      expect(t.getRect(tips), closedTips);
       if (spec.$1.height == 568) {
-        final detailsTop = t.getTopLeft(details).dy;
-        await t.ensureVisible(details);
+        final scroll = t.state<ScrollableState>(
+            find.descendant(of: panel, matching: find.byType(Scrollable)));
+        expect(scroll.position.maxScrollExtent, greaterThan(0));
+        await t.drag(panel, const Offset(0, -90));
         await t.pump();
-        expect(t.getTopLeft(details).dy, lessThan(detailsTop));
-        expect(details.hitTestable(), findsOneWidget);
-      } else if (spec.$1.height == 1100) {
-        expect(t.getSize(frame).height, greaterThan(closedFrame.height));
+        await t.pump(const Duration(milliseconds: 250));
+        expect(scroll.position.pixels, greaterThan(0));
+        expect(t.getRect(find.text('EMT')), conduitButton);
+        expect(t.getRect(tips), closedTips);
       }
 
       await t.ensureVisible(toggle);

@@ -50,8 +50,12 @@ void main() {
     expect(find.byKey(const ValueKey('box-pull-through-section')), findsNothing);
     BoxDecoration decoration() => tester.widget<AnimatedContainer>(card).decoration! as BoxDecoration;
     Color border() => (decoration().border! as Border).top.color;
+    Color? readingColor() => tester.widget<Text>(
+      find.byKey(const ValueKey('box-design-fill-reading'))).style?.color;
     // 20.25 / 21 cubic inches: near capacity, then a ring adds room.
-    expect(border(), const Color(0xFFE53935));
+    expect(border(), Colors.green);
+    expect(readingColor(), const Color(0xFFE53935));
+    expect(find.text('96.4% full'), findsOneWidget);
     expect(named('_BoxUIDetailView').results['isBoxFillViolation'], isFalse);
     expect(find.ancestor(of: find.byKey(const ValueKey('box-design-tips')),
       matching: find.byKey(const ValueKey('box-design-status-card'))), findsNothing);
@@ -66,17 +70,23 @@ void main() {
     expect(neutralSummary.gradient!.colors, const [Color(0xFF242424), Color(0xFF181818)]);
     dropdown('Select Ring').onChanged('1/2"');
     await tick();
-    expect(border(), Colors.yellow);
+    expect(border(), Colors.green);
+    expect(readingColor(), Colors.yellow);
     final deviceRow = find.ancestor(of: find.text('Devices (switches/outlets)'), matching: find.byType(Row)).first;
     final addDevice = find.descendant(of: deviceRow, matching: find.byIcon(Icons.add));
     await tester.ensureVisible(addDevice);
     await tick();
     await tester.tap(addDevice);
     await tick();
-    expect(border(), const Color(0xFFE53935));
+    expect(border(), Colors.green);
+    expect(readingColor(), const Color(0xFFE53935));
     await tester.tap(find.byKey(const ValueKey('box-design-view-box')));
     await tick();
     final interior = tester.widget<BoxInteriorView>(find.byType(BoxInteriorView));
+    final frame = tester.widget<Container>(find.byKey(const ValueKey('box-fixed-frame')));
+    expect(((frame.foregroundDecoration as BoxDecoration).border as Border).top.color,
+      Colors.green);
+    expect(interior.statusColor, const Color(0xFFE53935));
     expect(interior.deviceCount, 1);
     expect(interior.pipes.single.wires.length, 9);
     expect(interior.pipes.single.wires.every((wire) => wire.role == 'H'), isTrue);
@@ -92,7 +102,8 @@ void main() {
     await tick();
     await tester.tap(addDevice);
     await tick();
-    expect(border(), const Color(0xFFE53935));
+    expect(border(), Colors.green);
+    expect(readingColor(), const Color(0xFFE53935));
     expect(summaryDecoration(), neutralSummary);
     // Long-loop edits update the detail total and survive returning to the dashboard.
     final dynamic detail = named('_BoxUIDetailView');

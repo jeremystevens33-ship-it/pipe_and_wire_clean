@@ -1,6 +1,7 @@
 import 'triangle_calculator.dart' show KickTriangleInput, TriangleCalculator;
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
+import 'bending_method_guidance.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -797,13 +798,12 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     } else if (_showBendingMethodCard && _bendingMethodCardExpanded) {
       final bool isMachineBender =
           bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
-      if (isMachineBender) {
-        message =
-            'USE HOOK: Translates center-of-bend to machine hook.\nUSE CENTERLINE: For shoes with custom center marks.';
-      } else {
-        message =
-            'USE NOTCH: Translates center-of-bend to hand bender notch.\nUSE CENTERLINE: For shoes with center marks.';
-      }
+      message = [
+        bendingMethodTip(isMachineBender
+          ? bending_data.BendingMethod.hook
+          : bending_data.BendingMethod.notch),
+        bendingMethodTip(bending_data.BendingMethod.centerline),
+      ].join('\n\n');
     } else if (_currentStep == 0) {
       message =
           'Choose conduit type and pipe size, then select your bender, or tap Skip to use standard Arrow marks.';
@@ -1499,14 +1499,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   String _getBendingMethodExplanation() {
     if (_isArrowMethod)
       return 'USE ARROW: Standard geometric center marks. Align your bender arrow with the marks on the pipe.';
-    switch (_bendingMethod) {
-      case bending_data.BendingMethod.centerline:
-        return 'USE CENTERLINE: Uses center-of-bend markings you have made on the shoe.';
-      case bending_data.BendingMethod.notch:
-        return 'USE NOTCH: Translates center-of-bend measurements to the 45° notch / teardrop on your hand bender.';
-      case bending_data.BendingMethod.hook:
-        return 'USE HOOK: Translates center-of-bend measurements to the front edge of the machine bender hook.';
-    }
+    return bendingMethodTip(_bendingMethod);
   }
 
   void _onNameKeyTap(String value) {

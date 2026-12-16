@@ -1,5 +1,6 @@
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
+import 'bending_method_guidance.dart';
 import 'kick_rack_handoff.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1428,6 +1429,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                     _inlineField('Gain90', gainCtrl,
                         onTap: _isEditMode ? () => _showKeypad(gainCtrl) : null,
                         suffix: '"'),
+                    _inlineField('Setback', setbackCtrl, suffix: '"'),
                     _inlineField('Radius / CLR', radiusCtrl, onTap: _isEditMode
                         ? () => _showKeypad(radiusCtrl) : null, suffix: '"'),
 
@@ -2389,7 +2391,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'For a hand bender, align Mark B with the 45° notch or teardrop, then bend to your kick angle. The app adjusts Mark B for that notch.',
+                  notchBendingGuidance,
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2399,7 +2401,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'For a machine bender, align Mark B with the front edge of the hook, then bend to your kick angle.',
+                  hookBendingGuidance,
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2409,7 +2411,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Align Mark B with the center-of-bend line for your kick angle. Use this when that line is marked on the shoe.',
+                  centerlineBendingGuidance,
                   style: TextStyle(color: Colors.white70, fontSize: 17, height: 1.4),
                 ),
                 SizedBox(height: 16),
@@ -2442,19 +2444,10 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       'Marks are measured from one end before bending. Tap Results to review your inputs.\n'
           'Tap Parallel to send results to Rack Builder for aligned runs.';
     } else if (_showBendingMethodCard && _bendingMethodCardExpanded) {
-      final bool isMachineBender =
-          bending_data.mechanicalElectricBenderBrands.contains(_selectedBrand);
-      if (isMachineBender) {
-        message = 'USE HOOK:\n'
-            'Translates center-of-bend measurements to the front edge of the bender hook.\n\n'
-            'USE CENTERLINE:\n'
-            'Align Mark B with the center-of-bend line for your kick angle. Use this when that line is marked on the shoe.';
-      } else {
-        message = 'USE NOTCH:\n'
-            'Translates center-of-bend measurements to the 45° notch / teardrop on your hand bender.\n\n'
-            'USE CENTERLINE:\n'
-            'Choose this if your bender already has center-of-bend markings.';
-      }
+      message = [
+        bendingMethodTip(_primaryBendingMethod),
+        bendingMethodTip(bending_data.BendingMethod.centerline),
+      ].join('\n\n');
     } else if (_isBenderExpanded) {
       message =
       'Choose conduit type and pipe size, then select your bender.\nYou can also create and save your own custom bender.';

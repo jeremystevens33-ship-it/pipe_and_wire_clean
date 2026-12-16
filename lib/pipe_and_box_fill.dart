@@ -1583,6 +1583,16 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                       ),
 
                       sectionTile(
+                        id: 'box_view',
+                        title: 'Edit Connections in Box View',
+                        children: [
+                          bullet('Tap the box on the main dashboard, then choose Box View. Tap a pipe to set up its conductors and assign circuit or panel labels.'),
+                          bullet('Tap matching wire ends to splice them, or choose Pass through for one continuous wire across two pipes. You can also connect wires to devices.'),
+                          bullet('Watch box fill update as you edit. Tap Done to save your connections.'),
+                        ],
+                      ),
+
+                      sectionTile(
                         id: 'vdrop',
                         title: 'Voltage Drop (Optional)',
                         children: [
@@ -3469,29 +3479,43 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
           child: Material(
             color: kBlack,
             child: Center(
-              child: PulsingGlowBorder(
-                animationController: _pipeBorderController,
-                shape: BoxShape.circle,
-                endColor: kSilver,
-                isPulsing: false,
-                clockwise: true,
-                sweepColors: [
-                  kSilver.withOpacity(0.80),
-                  kRed.withOpacity(0.80),
-                  const Color(0xFFFFD54F).withOpacity(0.95),
-                  kLight.withOpacity(0.95),
-                  kSilver.withOpacity(0.80),
-                ],
-                sweepStops: const [0.0, 0.45, 0.65, 0.78, 1.0],
-                child: Container(
-                  width: double.infinity,
-                  height: double.infinity,
-                  margin: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: kBlack,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [kBlack, Color(0xFF202A32), kBlack],
+                    stops: [0, .47, .91],
                   ),
-                  child: _buildPipeDashboard(),
+                ),
+                child: PulsingGlowBorder(
+                  animationController: _pipeBorderController,
+                  shape: BoxShape.circle,
+                  endColor: kSilver,
+                  isPulsing: false,
+                  clockwise: true,
+                  sweepColors: [
+                    kSilver.withOpacity(0.80),
+                    kRed.withOpacity(0.80),
+                    const Color(0xFFFFD54F).withOpacity(0.95),
+                    kLight.withOpacity(0.95),
+                    kSilver.withOpacity(0.80),
+                  ],
+                  sweepStops: const [0.0, 0.45, 0.65, 0.78, 1.0],
+                  child: Container(
+                    width: double.infinity,
+                    height: double.infinity,
+                    margin: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: kBlack,
+                    ),
+                    child: LayoutBuilder(builder: (context, constraints) {
+                      final diameter = math.min(
+                          constraints.maxWidth, constraints.maxHeight);
+                      return _buildPipeDashboard(diameter);
+                    }),
+                  ),
                 ),
               ),
             ),
@@ -3502,95 +3526,125 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
   }
 
 
-  Widget _buildPipeDashboard() {
-    final fillPercent = _calculatePipeFill(_activePipe);
+  Widget _buildPipeDashboard(double innerDiameter) {
+    // The ring has a 10 px inset on each side. Preserve the original
+    // layout when it has the same room as the 432 px Motorola reference.
+    final compact = innerDiameter < 412;
+    final controls = _buildPipeDashboardControls(compact: compact);
+    final returnButton = Padding(
+      padding: const EdgeInsets.only(bottom: 32.0),
+      child: SizedBox(
+        key: const ValueKey('pipe-dashboard-return'),
+        width: double.infinity,
+        child: _StyledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          label: _activePipe.wires.isEmpty
+              ? 'Add wires on main dashboard'
+              : 'Back to main dashboard',
+        ),
+      ),
+    );
 
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  // --- PUSH DOWN ---
-                  SizedBox(height: MediaQuery.of(context).size.height * _pushEverythingDownFactor),
-
-                  // --- GROUP A: TOP SECTION (Pipe Info + Top Line) ---
-                  _buildPipeInfoSection(),
-                  SizedBox(height: _gapInsideTopSection),
-                  _buildDivider(),
-
-                  // --- SPACE TO MIDDLE ---
-                  SizedBox(height: _gapAboveMiddleSection),
-
-                  // --- GROUP B: MIDDLE SECTION (Wire Summary Wheel) ---
-                  KeyedSubtree(
-                    key: ValueKey('wireSummary_${widget.activePipeIndex}'),
-                    child: _buildWireSummarySection(),
-                  ),
-
-                  // --- SPACE TO BOTTOM ---
-                  SizedBox(height: _gapAboveBottomSection),
-
-                  // --- GROUP C: BOTTOM SECTION (Bottom Line + Fill Results) ---
-                  _buildDivider(),
-                  SizedBox(height: _gapInsideBottomSection),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(right: 12.0),
-                        child: Text(
-                          "Conduit Fill",
-                          style: TextStyle(
-                              color: kLight, fontWeight: FontWeight.bold, fontSize: 26),
-                        ),
-                      ),
-                      _buildSummaryButton(
-                        icon: Icons.keyboard_arrow_down,
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          widget.onResizePipe(false);
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      _buildSummaryButton(
-                        icon: Icons.keyboard_arrow_up,
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          widget.onResizePipe(true);
-                        },
-                      ),
-                    ],
-                  ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    "${fillPercent.toStringAsFixed(1)}%",
-                    style: const TextStyle(color: Colors.white70, fontSize: 18),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+    if (compact) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: SizedBox(
+              width: innerDiameter,
+              height: math.max(0.0, innerDiameter - 32),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(width: innerDiameter, child: controls),
               ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 32.0),
-          child: SizedBox(
-            key: const ValueKey('pipe-dashboard-return'),
-            width: double.infinity,
-            child: _StyledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              label: _activePipe.wires.isEmpty ? 'Add wires on main dashboard' : 'Back to main dashboard',
+          Align(alignment: Alignment.bottomCenter, child: returnButton),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(child: SingleChildScrollView(child: controls)),
+        returnButton,
+      ],
+    );
+  }
+
+  Widget _buildPipeDashboardControls({required bool compact}) {
+    final fillPercent = _calculatePipeFill(_activePipe);
+
+    return Padding(
+      key: const ValueKey('pipe-dashboard-controls'),
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          if (!compact)
+            SizedBox(height: MediaQuery.sizeOf(context).height *
+                _pushEverythingDownFactor),
+
+          // --- GROUP A: TOP SECTION (Pipe Info + Top Line) ---
+          _buildPipeInfoSection(),
+          SizedBox(height: _gapInsideTopSection),
+          _buildDivider(),
+
+          // --- SPACE TO MIDDLE ---
+          SizedBox(height: _gapAboveMiddleSection),
+
+          // --- GROUP B: MIDDLE SECTION (Wire Summary Wheel) ---
+          KeyedSubtree(
+            key: ValueKey('wireSummary_${widget.activePipeIndex}'),
+            child: _buildWireSummarySection(),
+          ),
+
+          // --- SPACE TO BOTTOM ---
+          SizedBox(height: compact ? 12 : _gapAboveBottomSection),
+
+          // --- GROUP C: BOTTOM SECTION (Bottom Line + Fill Results) ---
+          _buildDivider(),
+          SizedBox(height: compact ? 10 : _gapInsideBottomSection),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(right: 12.0),
+                  child: Text(
+                    "Conduit Fill",
+                    style: TextStyle(
+                        color: kLight, fontWeight: FontWeight.bold, fontSize: 26),
+                  ),
+                ),
+                _buildSummaryButton(
+                  icon: Icons.keyboard_arrow_down,
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    widget.onResizePipe(false);
+                  },
+                ),
+                const SizedBox(width: 8),
+                _buildSummaryButton(
+                  icon: Icons.keyboard_arrow_up,
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    widget.onResizePipe(true);
+                  },
+                ),
+              ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 6),
+          Text(
+            "${fillPercent.toStringAsFixed(1)}%",
+            key: const ValueKey('pipe-dashboard-fill-percent'),
+            style: const TextStyle(color: Colors.white70, fontSize: 18),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 
@@ -4699,6 +4753,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
     final bool isJunctionViolation = _hasLargeWires && _isJunctionBoxViolation();
 
     final fillPercent = maxBoxVolume > 0 ? totalVolume / maxBoxVolume * 100 : 0.0;
+    final fillPercentageLabel = '${fillPercent.toStringAsFixed(1)}% full';
     final Color fillStatusColor = (_hasLargeWires ? isJunctionViolation : isViolation)
         ? kRed : _hasLargeWires ? Colors.green : maxBoxVolume <= 0 ? kSilver
         : boxFillStatusColor(fillPercent);
@@ -4810,10 +4865,10 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                 curve: Curves.easeOut,
                 decoration: _showBoxInterior ? const BoxDecoration() : BoxDecoration(
                   gradient: LinearGradient(begin: Alignment.bottomRight, end: Alignment.topLeft,
-                    colors: [Color.lerp(fillStatusColor, cardBg, .78)!, cardBg, const Color(0xFF1B1D1E)],
+                    colors: [Color.lerp(Colors.green, cardBg, .78)!, cardBg, const Color(0xFF1B1D1E)],
                     stops: const [0, .6, 1]),
                   borderRadius: BorderRadius.circular(cardRadius),
-                  border: Border.all(color: fillStatusColor, width: 2),
+                  border: Border.all(color: Colors.green, width: 2),
                   boxShadow: const [
                     BoxShadow(
                       blurRadius: 24,
@@ -4881,7 +4936,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                 )],
                               deviceCount: _deviceCount,
                               boxLabel: widget.selectedBoxSize ?? 'Box',
-                              displayFillLabel: _hasLargeWires ? 'Sizing · Details' : '${fillPercent.toStringAsFixed(1)}% full',
+                              displayFillLabel: _hasLargeWires ? 'Sizing · Details' : fillPercentageLabel,
                               fillLabel: _hasLargeWires ? 'Dimensional sizing · see Details'
                                 : '${totalVolume.toStringAsFixed(2)} / ${maxBoxVolume.toStringAsFixed(2)} in³',
                               statusColor: fillStatusColor,
@@ -4970,6 +5025,7 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                                   _hasLargeWires
                                                       ? (isJunctionViolation ? "VIOLATION" : "Compliant")
                                                       : "${totalVolume.toStringAsFixed(2)} / ${maxBoxVolume.toStringAsFixed(2)} in³",
+                                                  key: const ValueKey('box-design-fill-reading'),
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   softWrap: false,
@@ -4979,6 +5035,15 @@ class _BoxUIDetailViewState extends State<_BoxUIDetailView> {
                                                     fontSize: 18,
                                                   ),
                                                 ),
+                                                if (!_hasLargeWires && maxBoxVolume > 0)
+                                                  Text(
+                                                    fillPercentageLabel,
+                                                    style: TextStyle(
+                                                      color: fillStatusColor,
+                                                      fontWeight: FontWeight.bold,
+                                                      fontSize: 18,
+                                                    ),
+                                                  ),
                                               ],
                                             ),
                                             const SizedBox(height: 12),

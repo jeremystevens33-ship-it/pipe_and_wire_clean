@@ -8,10 +8,10 @@ import 'package:pipe_and_wire_clean/load_calculator2.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  SavedCircuit example({bool mixed = true}) => SavedCircuit(
+  SavedCircuit example({bool mixed = true, String breaker = '20A'}) => SavedCircuit(
         id: mixed ? 'room201-mixed' : 'room201-repeating',
         name: 'Room 201 lighting',
-        breaker: '20A',
+        breaker: breaker,
         voltage: '277V',
         mixed: mixed,
         loads: [
@@ -59,15 +59,15 @@ void main() {
     expect(() => SavedCircuit.fromJson(invalid), throwsArgumentError);
   });
 
-  testWidgets('folder reopens a saved circuit directly in results',
+  testWidgets('Saved Circuits reopens and updates a 100 A circuit from results',
       (tester) async {
-    await SavedCircuitStore().write([example()]);
+    await SavedCircuitStore().write([example(breaker: '100A')]);
     tester.view.physicalSize = const Size(440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: LoadCalculator2()));
-    await tester.tap(find.byTooltip('Saved circuits'));
+    await tester.tap(find.text('SAVED CIRCUITS').hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(find.text('Room 201 lighting'));
@@ -91,6 +91,7 @@ void main() {
     expect(updated, hasLength(1));
     expect(updated.single.id, example().id);
     expect(updated.single.name, 'Room 202 lighting');
+    expect(updated.single.breaker, '100A');
     expect(updated.single.loads.first.value, example().loads.first.value);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

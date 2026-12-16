@@ -45,6 +45,47 @@ Future<void> editSpace(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('Results tips unfold below Expand Box View and scroll inside',
+      (t) async {
+    await results(t);
+    final expand = find.byKey(const ValueKey('box-expand-layout'));
+    final frame = find.byKey(const ValueKey('box-calculator-frame'));
+    final toggle = find.byKey(const ValueKey('box-main-tips-toggle'));
+    final panel = find.byKey(const ValueKey('box-main-tips-scroll'));
+    final details = find.byKey(const ValueKey('box-main-tips-text'));
+
+    final closedFrame = t.getRect(frame);
+    final closedToggle = t.getRect(toggle);
+    expect(closedToggle.top, greaterThan(t.getBottomLeft(expand).dy));
+    expect(panel, findsNothing);
+
+    await t.tap(toggle);
+    await t.pump();
+    final openedFrame = t.getRect(frame);
+    expect(openedFrame.bottom, greaterThan(closedFrame.bottom));
+    expect(t.getRect(toggle), closedToggle);
+    expect(t.getTopLeft(panel).dy, greaterThanOrEqualTo(closedToggle.bottom));
+    expect(t.getBottomLeft(panel).dy, lessThan(openedFrame.bottom));
+    expect(t.widget<Text>(details).data, contains('Pull the tape once'));
+    expect(t.widget<Text>(details).data, contains('from the back of the box'));
+
+    final scroll = t.state<ScrollableState>(
+      find.descendant(of: panel, matching: find.byType(Scrollable)));
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await t.drag(panel, const Offset(0, -90));
+    await t.pump();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(t.getRect(frame), openedFrame);
+    expect(t.getRect(toggle), closedToggle);
+
+    await t.tap(toggle);
+    await t.pump();
+    expect(panel, findsNothing);
+    expect(t.getRect(frame), closedFrame);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Box-first setup waits for an explicit conduit choice', (t) async {
     SharedPreferences.setMockInitialValues({});
     await t.pumpWidget(const MaterialApp(home: BoxLayoutModeScreen()));

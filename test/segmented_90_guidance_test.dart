@@ -4,6 +4,7 @@ import 'package:pipe_and_wire_clean/segmented_90_plus_radius_screen.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 import 'package:pipe_and_wire_clean/keypad_6.dart' show AlphaInputKeypad;
 import 'package:pipe_and_wire_clean/bending_data.dart' show BenderStore;
+import 'package:pipe_and_wire_clean/bender_picker_dialog.dart' show BenderPickerDialog;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -60,16 +61,21 @@ void main() {
     await tap(find.text('Show tips'));
     expect(find.textContaining('Select pipe type and size.'), findsOneWidget);
     await tap(find.text('Hide tips'));
-    await tap(find.text('Stubbed 90'));
+    expect(t.getCenter(find.text('Stub 90')).dx,
+        lessThan(t.getCenter(find.text('Arc Only')).dx));
+    expect(find.text('Bending Method'), findsNothing);
+    expect(find.text('Reverse feed for each piece’s last shot'), findsNothing);
     await tap(find.text('Select Pipe Size'));
     await t.tap(find.text('1"'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 350));
+    expect(find.text('Create / Edit Custom Bender'), findsNothing);
+    await tap(find.text('Select Bender Brand'));
     await tap(find.text('Create / Edit Custom Bender'));
     await tap(find.descendant(
       of: find.ancestor(of: find.text('Radius / CLR'), matching: find.byType(Row)).first,
-      matching: find.byType(TextField),
-    ));
+      matching: find.byType(GestureDetector),
+    ).first);
     t.widget<NumericInputKeypad>(find.byType(NumericInputKeypad)).onTap('5');
     await t.pump();
     await tap(find.text('Save Custom Bender'));
@@ -81,8 +87,18 @@ void main() {
     await t.pump(const Duration(milliseconds: 350));
     expect((await BenderStore.load()).single.clr, 5);
     expect(find.textContaining('Test shoe'), findsOneWidget);
+    expect(find.text('Use centerline'), findsNothing);
+    await tap(find.text('Stub 90'));
     expect(find.text('Use centerline'), findsOneWidget);
-    await tap(find.text('Create / Edit Custom Bender'));
+    expect(find.text('Reverse feed for each piece’s last shot'), findsNothing);
+    await tap(find.text('Change Bender'));
+    final savedBender = find.text('Test shoe (custom)');
+    await t.scrollUntilVisible(savedBender, 220, scrollable: find.descendant(
+      of: find.byType(BenderPickerDialog), matching: find.byType(Scrollable)));
+    await t.longPress(savedBender);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 350));
+    await tap(find.text('EDIT'));
     expect(find.text('Radius / CLR'), findsOneWidget);
     await tap(find.text('Cancel'));
     await tap(find.text('Next'));
@@ -138,9 +154,23 @@ void main() {
     expect(find.textContaining('Do not use these marks.'), findsOneWidget);
     await tap(find.text('Edit bending details'));
     await tap(find.text('1. CONDUIT & MODE'));
-    await tap(find.textContaining('Test shoe'));
+    await tap(find.text('Change Bender'));
+    await tap(find.byKey(const ValueKey('bender-vendor-Greenlee')));
     await tap(find.text('842'));
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(milliseconds: 350));
+    expect(find.byType(BenderPickerDialog), findsNothing);
+    expect(find.textContaining('Greenlee 842'), findsOneWidget);
+    expect(t.getCenter(find.text('Use notch')).dx,
+        lessThan(t.getCenter(find.text('Use centerline')).dx));
     await tap(find.text('Use notch'));
+    await tap(find.text('Show tips'));
+    expect(find.textContaining('45° notch or teardrop'), findsOneWidget);
+    expect(find.textContaining('automatically converts'), findsOneWidget);
+    expect(find.textContaining('USE HOOK'), findsNothing);
+    expect(find.textContaining('USE CENTERLINE'), findsOneWidget);
+    expect(find.textContaining('Use the factory mark'), findsOneWidget);
+    await tap(find.text('Hide tips'));
     await tap(find.text('Next'));
     await tap(find.text('Next'));
     await enter('Stub Height', '60');
@@ -159,6 +189,8 @@ void main() {
     await tap(find.text('Hide tips'));
     await tap(find.text('Show tips'));
     expect(find.textContaining('Bonus tip'), findsOneWidget);
+    expect(find.textContaining('Mark C is the cut length'), findsOneWidget);
+    expect(find.textContaining('angle for each shot'), findsOneWidget);
     expect(find.textContaining('between the two middle shots'), findsNothing);
     await tap(find.text('Show all marks'));
     expect(find.text('Shot 1'), findsOneWidget);
@@ -172,6 +204,7 @@ void main() {
     expect(find.text('56206'), findsOneWidget);
     await tap(find.text('Klein (Angle Setter) 51606'));
     expect(find.textContaining('Klein (Angle Setter) 51606'), findsOneWidget);
+    await tap(find.text('Stub 90'));
     expect(find.text('Use notch'), findsOneWidget);
     await tap(find.byIcon(Icons.refresh));
     await tap(find.text('Rigid'));
@@ -181,7 +214,16 @@ void main() {
     await t.pump(const Duration(milliseconds: 350));
     await tap(find.text('Select Bender Brand'));
     await tap(find.text('Greenlee 1818').last);
+    expect(find.text('Reverse feed for each piece’s last shot'), findsNothing);
+    await tap(find.text('Arc Only'));
+    expect(t.getCenter(find.text('Use hook')).dx,
+        lessThan(t.getCenter(find.text('Use centerline')).dx));
     await tap(find.text('Use hook'));
+    await tap(find.text('Show tips'));
+    expect(find.textContaining('front edge of the hook'), findsOneWidget);
+    expect(find.textContaining('USE NOTCH'), findsNothing);
+    expect(find.textContaining('USE CENTERLINE'), findsOneWidget);
+    await tap(find.text('Hide tips'));
     await tap(find.text('Reverse feed for each piece’s last shot'));
     await tap(find.text('Next'));
     await enter('Measured Radius', '72');
@@ -206,6 +248,7 @@ void main() {
       // New bends retain the prior size; select EMT explicitly for this case.
       expect(find.text('1"'), findsOneWidget);
       await tap(find.text('EMT'));
+      await tap(find.text('Arc Only'));
       await tap(find.text('Next'));
       expect(find.text('Radius from Pipe Length'), findsNothing);
       await tap(find.text('From Length'));

@@ -581,7 +581,6 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
         context: context,
         builder: (dialog) => StatefulBuilder(
             builder: (dialog, update) => BoxAppDialog(
-                  backgroundColor: const Color(0xFF242424),
                   title: Text('Device ${index + 1}',
                       style: const TextStyle(color: Colors.white)),
                   scrollable: true,
@@ -1018,7 +1017,6 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
         context: context,
         builder: (context) => StatefulBuilder(
             builder: (context, update) => BoxAppDialog(
-                  backgroundColor: const Color(0xFF242424),
                   title: const Text('Assign circuit',
                       style: TextStyle(color: Colors.white)),
                   content: SizedBox(
@@ -1399,11 +1397,7 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
             key: _printBoundary,
             child: SizedBox(
                 height: viewportHeight,
-                child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: const Color(0xFF171E22),
-                        borderRadius: BorderRadius.circular(10)),
-                    child: Padding(
+                child: Padding(
                         padding: const EdgeInsets.all(3),
                         child: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
@@ -1622,8 +1616,8 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
                                                                 scale +
                                                             ty),
                                                 Positioned(
-                                                    top: 6,
-                                                    right: 6,
+                                                    top: 2,
+                                                    right: 2,
                                                     child: Container(
                                                         decoration: BoxDecoration(
                                                             color: const Color(
@@ -1643,6 +1637,8 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
                                                               IconButton(
                                                                   key: const ValueKey(
                                                                       'box-undo'),
+                                                                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                                                                  padding: EdgeInsets.zero,
                                                                   tooltip:
                                                                       'Undo',
                                                                   color: Colors
@@ -1659,10 +1655,12 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
                                                                       Icons
                                                                           .undo,
                                                                       size:
-                                                                          21)),
+                                                                          18)),
                                                               IconButton(
                                                                   key: const ValueKey(
                                                                       'box-redo'),
+                                                                  constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+                                                                  padding: EdgeInsets.zero,
                                                                   tooltip:
                                                                       'Redo',
                                                                   color: Colors
@@ -1679,10 +1677,10 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
                                                                       Icons
                                                                           .redo,
                                                                       size:
-                                                                          21)),
+                                                                          18)),
                                                             ]))),
                                               ])));
-                                }))))));
+                                })))));
       });
   Widget _entry(BoxInteriorPipe pipe, int index, double y) {
     const h = 44.0;
@@ -1985,11 +1983,13 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
           null,
           active: _step == 2));
 
-  Widget _buildFramedViewport() => DecoratedBox(
+  Widget _buildFramedViewport() => Container(
       key: const ValueKey('box-fixed-frame'),
-      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-          border: Border.all(color: widget.statusColor, width: 2),
+          color: const Color(0xFF151719),
+          borderRadius: BorderRadius.circular(10)),
+      foregroundDecoration: BoxDecoration(
+          border: Border.all(color: Colors.green, width: 2),
           borderRadius: BorderRadius.circular(10)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (widget.fillAvailableSpace)
@@ -2050,7 +2050,7 @@ class _BoxConnectionWorkspaceState extends State<BoxConnectionWorkspace> {
           _junctionDetails(_reviewedSplice!)
         else
           Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
               child: Row(spacing: 4, children: [
                 if (_page == 0) ...[
                   Expanded(
@@ -2172,15 +2172,30 @@ class _GridPainter extends CustomPainter {
   }
 
   void _text(Canvas canvas, String text, Offset point,
-      {Color color = Colors.white70, double width = 92, double fontSize = 10}) {
+      {Color color = Colors.white70,
+      double width = 92,
+      double fontSize = 10,
+      bool? wireOnLeft}) {
     final painter = TextPainter(
         text: TextSpan(
-            text: text, style: TextStyle(fontSize: fontSize, color: color)),
+            text: text,
+            style: TextStyle(
+                fontSize: fontSize,
+                color: color,
+                shadows: wireOnLeft == null
+                    ? null
+                    : const [Shadow(color: Colors.black, blurRadius: 4)])),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…')
       ..layout(maxWidth: width);
+    if (wireOnLeft != null) {
+      const gap = 10.0;
+      point += Offset(wireOnLeft ? gap : -gap - painter.width,
+          -painter.height - 5);
+    }
     painter.paint(canvas, point);
+    painter.dispose();
   }
 
   void _line(Canvas canvas, Path path, Color color,
@@ -2220,18 +2235,6 @@ class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _wirePaths.clear();
-    final box = Offset.zero & size;
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(box.deflate(2), const Radius.circular(8)),
-        Paint()..color = const Color(0xFF171E22));
-    for (var x = 24.0; x < size.width; x += 24) {
-      canvas.drawLine(Offset(x, 8), Offset(x, size.height - 8),
-          Paint()..color = Colors.white.withAlpha(12));
-    }
-    for (var y = 24.0; y < size.height; y += 24) {
-      canvas.drawLine(Offset(8, y), Offset(size.width - 8, y),
-          Paint()..color = Colors.white.withAlpha(12));
-    }
     final byId = {for (final port in ports) port.end.id: port};
     if (devices > 0 && draft.showDevices) {
       final targets = {
@@ -2255,26 +2258,34 @@ class _GridPainter extends CustomPainter {
         final from = link.pigtail && sources.isNotEmpty
             ? sources.first.point + Offset(neutral ? -17 : 17, 0)
             : port.tip;
-        final terminal = Offset(
-            neutral ? target.left : target.right,
-            target.top +
-                12 +
-                (sideIndex + 1) *
-                    (target.height - 38) /
-                    (sideLinks.length + 1));
         final perimeterLinks = draft.deviceLinks
             .where((l) => (byId[l.wireId]?.end.wire.role == 'N') == neutral)
             .toList();
-        final inset =
-            math.min(40.0 + perimeterLinks.indexOf(link) * 7, size.width * .22);
+        final laneIndex = perimeterLinks.indexOf(link);
+        final inset = math.min(40.0 + laneIndex * 7, size.width * .22);
         final lane = neutral ? inset : size.width - inset;
+        final multipleDevices = targets.length > 1;
+        // Approach from above so a lead to a farther device stays visible
+        // instead of running underneath the device beside it.
+        final terminal = multipleDevices
+            ? Offset(
+                (neutral ? target.left : target.center.dx) +
+                    (sideIndex + 1) * target.width / 2 / (sideLinks.length + 1),
+                target.top)
+            : Offset(
+                neutral ? target.left : target.right,
+                target.top + 12 +
+                    (sideIndex + 1) * (target.height - 38) / (sideLinks.length + 1));
+        final approachY = multipleDevices
+            ? terminal.dy - 8 - laneIndex * 6
+            : terminal.dy;
         _line(
             canvas,
             Path()
               ..moveTo(from.dx, from.dy)
               ..lineTo(lane, from.dy)
-              ..lineTo(lane, terminal.dy)
-              ..lineTo(terminal.dx, terminal.dy)
+              ..lineTo(lane, approachY)
+              ..lineTo(terminal.dx, approachY)
               ..lineTo(terminal.dx, terminal.dy),
             _color(port.end),
             wires: [link.wireId]);
@@ -2423,8 +2434,10 @@ class _GridPainter extends CustomPainter {
       final circuits = (draft.circuits[port.end.id]?.toList() ?? [])..sort();
       final label =
           '${port.end.code}${circuits.isEmpty ? "" : " · C${circuits.join('/')}"}';
-      _text(canvas, label,
-          port.tip + Offset(port.end.pipeIndex.isEven ? 10 : -96, -14),
+      _text(canvas, label, port.tip,
+          wireOnLeft: port.end.pipeIndex.isEven,
+          width: (size.width / 2 - port.tip.dx).abs().clamp(10, 102).toDouble() -
+              10,
           color: focused == null
               ? Colors.white70
               : focused!.split('|').contains(port.end.id)

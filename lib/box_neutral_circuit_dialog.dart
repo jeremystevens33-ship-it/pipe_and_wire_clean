@@ -16,7 +16,6 @@ Future<(Set<int>, String)?> showBoxNeutralCircuits(BuildContext context,
     context: context,
     builder: (dialog) => StatefulBuilder(
         builder: (dialog, update) => BoxAppDialog(
-              backgroundColor: const Color(0xFF242424),
               title: const Text('Neutral circuits',
                   style: TextStyle(color: Colors.white)),
               content: SizedBox(

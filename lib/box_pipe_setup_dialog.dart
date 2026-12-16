@@ -91,7 +91,7 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                   const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              backgroundColor: const Color(0xFF242424),
+              backgroundColor: const Color(0xFF1D2124),
               title: Text('$title · setup',
                   style: const TextStyle(color: Colors.white)),
               content: SizedBox(
@@ -119,6 +119,7 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                                 update(() => byColor = v.single)),
                       BoxPanelNameField(
                           initialValue: panel,
+                          fillColor: const Color(0xFF111416),
                           onChanged: (value) {
                             panel = value;
                             panelEdited = true;
@@ -233,6 +234,8 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                   ))),
               actions: [
                 TextButton(
+                    style: TextButton.styleFrom(
+                        backgroundColor: Colors.transparent),
                     onPressed: () {
                       cancelled = true;
                       Navigator.pop(context);
@@ -240,6 +243,9 @@ Future<(BoxConnectionDraft, bool)?> showBoxPipeSetup(
                     child: const Text('Cancel')),
                 TextButton(
                     key: const ValueKey('box-pipe-setup-save'),
+                    style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFFB71C1C),
+                        side: const BorderSide(color: Color(0xFFF1746C))),
                     onPressed: () {
                       Navigator.pop(context, (prepared(), byColor));
                     },

@@ -14,6 +14,25 @@ import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 import 'package:pipe_and_wire_clean/keypad_6.dart' show AlphaInputKeypad;
 
 void main() {
+  testWidgets('Radius Arc Finder opens measurements on a method tap', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RadiusArcFinderScreen()));
+    expect(find.text('Next'), findsNothing);
+    for (final (method, measurement) in [
+      ('Inside Arc', 'Across (chord line)'),
+      ('Diameter', 'Full Diameter'),
+      ('Circumference', 'Circumference'),
+      ('Outside Arc', 'X (Tangent Distance)'),
+    ]) {
+      await tester.tap(find.text(method));
+      await tester.pump();
+      expect(find.text(measurement), findsOneWidget);
+      expect(find.text('Calculate'), findsOneWidget);
+      await tester.tap(find.text('1. SELECT METHOD'));
+      await tester.pump();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Back-to-Back numeric and naming keypads clear the gesture bar', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(430, 950);

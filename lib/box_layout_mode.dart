@@ -2298,6 +2298,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kOuterPad),
       child: Container(
+        key: const ValueKey('box-layout-preview'),
         height: 148,
         padding: hasStrut ? null : const EdgeInsets.all(kInnerPad),
         decoration: BoxDecoration(
@@ -2605,11 +2606,9 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
           children: [
             IntrinsicHeight(
                 child: Row(
-              crossAxisAlignment: _mainTipsExpanded
-                  ? CrossAxisAlignment.start
-                  : isSuccess
-                      ? CrossAxisAlignment.stretch
-                      : CrossAxisAlignment.center,
+              crossAxisAlignment: isSuccess
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.center,
               children: [
                 if (totalTxt.isNotEmpty) ...[
                   AnimatedBuilder(
@@ -2710,7 +2709,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                         width: 1.5,
                       ),
                     ),
-                    child: _withMainTips(isSuccess
+                    child: isSuccess
                         ? Builder(builder: (context) {
                             Widget buildLegendRow(
                                 String label,
@@ -2766,7 +2765,7 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                               ],
                             );
                           })
-                        : Column(
+                        : _withMainTips(Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Builder(builder: (_) {
@@ -5996,46 +5995,84 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
     _saveCurrentToHistory();
   }
 
-  Widget _withMainTips(Widget guidance) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          button: true,
-          expanded: _mainTipsExpanded,
-          child: InkWell(
-            key: const ValueKey('box-main-tips-toggle'),
-            borderRadius: BorderRadius.circular(kRadius),
-            onTap: _toggleMainTips,
-            child: Row(children: [
-              Expanded(child: guidance),
-              const SizedBox(width: 4),
-              Icon(
-                _mainTipsExpanded ? Icons.expand_less : Icons.expand_more,
-                size: 20,
-                color: Colors.white,
-                semanticLabel: _mainTipsExpanded ? 'Hide tips' : 'Show tips',
-              ),
-            ]),
+  Widget _withMainTips(Widget guidance, {bool opensUp = true}) {
+    return Semantics(
+      button: true,
+      expanded: _mainTipsExpanded,
+      child: InkWell(
+        key: const ValueKey('box-main-tips-toggle'),
+        borderRadius: BorderRadius.circular(kRadius),
+        onTap: _toggleMainTips,
+        child: Row(children: [
+          Expanded(child: guidance),
+          const SizedBox(width: 4),
+          Icon(
+            _mainTipsExpanded == opensUp ? Icons.expand_more : Icons.expand_less,
+            size: 20,
+            color: Colors.white,
+            semanticLabel: _mainTipsExpanded ? 'Hide tips' : 'Show tips',
           ),
-        ),
-        if (_mainTipsExpanded) _buildMainTipsDetails(),
-      ],
+        ]),
+      ),
     );
   }
 
   Widget _buildMainTipsDetails() {
-    final guidance = isSuccess &&
-            _tipsTopic == null &&
-            _step == WorkflowStep.done
-        ? 'Each bottom measurement runs from the back of the box to the center of the pipe directly above it. It includes the strut stack (or offset height) plus half that pipe’s outside diameter. Scroll sideways to see all conduits.\n\n'
-            'Expand Box View opens the editable drawing. Done saves all rows to MR 1. Start New Box saves before clearing; MR reopens a saved layout.\n\n'
-            'To the Rack transfers the selected row to Rack Builder for parallel conduit runs on strut racks.\n\n'
-            'Use PW at the top to open a .pw file or print/share this layout.'
-        : _mainTipText;
+    return Material(
+      color: const Color(0xFF29292D),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kRadius),
+        side: const BorderSide(color: Color(0xFF9E9E9E), width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: _buildTipsText(_mainTipText),
+    );
+  }
+
+  Widget _buildResultsTips(double maxTextHeight) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.fromLTRB(kOuterPad, 4, kOuterPad, 0),
+      child: Material(
+        color: const Color(0xFF29292D),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(kRadius),
+          side: const BorderSide(color: Color(0xFF9E9E9E), width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _withMainTips(
+              const Padding(
+                padding: EdgeInsets.fromLTRB(10, 9, 6, 9),
+                child: Text(
+                  'How to mark your pipe centers',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+              ),
+              opensUp: false,
+            ),
+            if (_mainTipsExpanded)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxTextHeight),
+                child: _buildTipsText(
+                  'Top row: Start at the left edge along the top of the box. Pull the tape once across and use the top-row numbers to mark every horizontal pipe center.\n\n'
+                  'Bottom row: At each horizontal mark, measure from the back of the box toward the front. Use the bottom-row number for that pipe to mark its vertical center. These numbers include the support or offset height and half the pipe’s outside diameter.\n\n'
+                  'Scroll sideways to see all the pipes. Use Expand Box View to add or remove pipes, change pipe sizes, or adjust their positions. Use PW to open, print, or share a layout.',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTipsText(String guidance) {
+    return SingleChildScrollView(
+      key: const ValueKey('box-main-tips-scroll'),
+      primary: false,
+      padding: const EdgeInsets.all(10),
       child: Text(
         guidance,
         key: const ValueKey('box-main-tips-text'),
@@ -6164,11 +6201,19 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                 const SizedBox(height: 6),
                 _buildMeasurementRuler(),
               ],
-              const SizedBox(height: 6),
-              _buildDisplayBar(),
             ],
+          ],
+        );
+        final scrollableControls = SingleChildScrollView(
+          primary: false,
+          child: controls,
+        );
+        final footer = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 4),
+            _buildDisplayBar(),
             if (_hasCompletedOnce &&
-                _step != WorkflowStep.spacing &&
                 _pipes.isNotEmpty &&
                 !_pipes.contains('--') &&
                 _parseInches(_boxWidth) > 0)
@@ -6196,12 +6241,10 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
                           icon:
                               const Icon(Icons.open_in_full),
                           label: const Text('EXPAND BOX VIEW')))),
+            if (isSuccess)
+              _buildResultsTips(math.min(150.0, bounds.maxHeight * .22)),
             const SizedBox(height: 6),
           ],
-        );
-        final scrollableControls = SingleChildScrollView(
-          primary: false,
-          child: controls,
         );
         return Align(
           key: const ValueKey('box-fit-calculator'),
@@ -6219,12 +6262,35 @@ class _BoxLayoutModeState extends State<_BoxLayoutModeWidget>
               ),
             ),
             clipBehavior: Clip.hardEdge,
-            child: enteringSpacing
-                ? Column(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(child: scrollableControls),
-                    _buildSpacingPrompt(),
-                  ])
-                : scrollableControls,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: Stack(
+                  children: [
+                    scrollableControls,
+                    if (_mainTipsExpanded && !enteringSpacing && !isSuccess)
+                      Positioned.fill(
+                        left: kOuterPad,
+                        right: kOuterPad,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: math.min(180.0, bounds.maxHeight * .28),
+                              minWidth: double.infinity,
+                            ),
+                            child: _buildMainTipsDetails(),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (enteringSpacing) ...[
+                const SizedBox(height: 6),
+                _buildSpacingPrompt(),
+              ] else
+                footer,
+            ]),
           ),
         );
       },

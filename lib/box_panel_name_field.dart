@@ -4,9 +4,13 @@ import 'keypad_6.dart' show AlphaInputKeypad;
 /// Quick names use the same simple keypad as custom bender names.
 class BoxPanelNameField extends StatefulWidget {
   const BoxPanelNameField(
-      {super.key, required this.initialValue, required this.onChanged});
+      {super.key,
+      required this.initialValue,
+      required this.onChanged,
+      this.fillColor});
   final String initialValue;
   final ValueChanged<String> onChanged;
+  final Color? fillColor;
   @override
   State<BoxPanelNameField> createState() => _BoxPanelNameFieldState();
 }
@@ -42,12 +46,17 @@ class _BoxPanelNameFieldState extends State<BoxPanelNameField> {
                 enableInteractiveSelection: false,
                 onTap: () => setState(() => _typing = !_typing),
                 style: const TextStyle(color: Colors.white, fontSize: 17),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
+                    filled: widget.fillColor != null,
+                    fillColor: widget.fillColor,
                     hintText: 'Panel name',
-                    hintStyle: TextStyle(color: Colors.white38),
-                    suffixIcon:
-                        Icon(Icons.keyboard_outlined, color: Colors.white70),
-                    labelStyle: TextStyle(color: Colors.white70))),
+                    hintStyle: TextStyle(
+                        color: widget.fillColor == null
+                            ? Colors.white38
+                            : Colors.white54),
+                    suffixIcon: const Icon(Icons.keyboard_outlined,
+                        color: Colors.white70),
+                    labelStyle: const TextStyle(color: Colors.white70))),
             if (_typing)
               AlphaInputKeypad(
                   extraKeys: const ['-', '/'],

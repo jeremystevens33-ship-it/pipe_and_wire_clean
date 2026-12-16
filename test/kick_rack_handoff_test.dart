@@ -52,6 +52,15 @@ void main() {
           final dynamic state = tester.state(find.byType(kick
               ? Kick90Screen : BackToBack90ScreenV2));
           expect(RackState.parseInches(state.takeUpCtrl.text), rigid ? rigidTakeup : emtTakeup);
+          if (kick) {
+            expect(find.text('Setback'), findsOneWidget);
+            final field = tester.widget<TextField>(find.byWidgetPredicate(
+              (widget) => widget is TextField && widget.controller == state.setbackCtrl,
+            ));
+            expect(RackState.parseInches(field.controller!.text),
+              RackState.parseInches(state.takeUpCtrl.text) -
+                  RackState.parseInches(state.gainCtrl.text));
+          }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 4));
