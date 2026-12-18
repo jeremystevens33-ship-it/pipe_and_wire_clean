@@ -128,14 +128,14 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                 .hasMatch(_name.text));
     final boxLabel = fixedBox
         ? '${_name.text.startsWith('4-11/16') ? '5S' : '4S'}${_name.text.endsWith('shallow') ? ' Shallow' : _name.text.endsWith('deep') ? ' Deep' : ''} box'
-        : _name.text;
+        : materialDisplayName(_category, _name.text);
+    final isNut =
+        _category == 'Fasteners' && _name.text.toLowerCase() == 'nuts';
     final sizes = _sizeKind == 'inches'
         ? (widget.choice?.quickSizes.isNotEmpty == true
             ? widget.choice!.quickSizes
             : inchSizes)
-        : _sizeKind == 'gauge'
-            ? wireSizes
-            : <String>[];
+        : <String>[];
     final units = <String>{
       _unit,
       ...?widget.choice?.units,
@@ -355,28 +355,32 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                       if (_name.text == 'Screws')
                         Wrap(
                             spacing: 6,
-                            children: ['Regular', 'Self-tapping']
-                                .map((type) => ActionChip(
+                            children: ['Regular', 'Self-tapping', 'Kit']
+                                .map((type) => ChoiceChip(
                                     label: Text(type),
-                                    onPressed: () =>
+                                    selected: _type.text == type,
+                                    onSelected: (_) =>
                                         setState(() => _type.text = type)))
                                 .toList()),
-                      JobInputField(
-                          controller: _type,
-                          decoration: InputDecoration(
-                              labelText: _category == 'Lights'
-                                  ? 'Name / type (optional)'
-                                  : 'Style / type (optional)',
-                              hintText:
-                                  _category == 'Lights' ? 'Type 11' : null)),
-                      const SizedBox(height: 12),
-                      JobInputField(
-                          controller: _length,
-                          kind: JobKeypadKind.inches,
-                          inlineKeyboard: true,
-                          decoration: const InputDecoration(
-                              labelText: 'Length (optional)',
-                              hintText: '3 ft or 6 inches')),
+                      if (!isNut || _type.text.isNotEmpty)
+                        JobInputField(
+                            controller: _type,
+                            decoration: InputDecoration(
+                                labelText: _category == 'Lights'
+                                    ? 'Name / type (optional)'
+                                    : 'Style / type (optional)',
+                                hintText:
+                                    _category == 'Lights' ? 'Type 11' : null)),
+                      if (!isNut || _length.text.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        JobInputField(
+                            controller: _length,
+                            kind: JobKeypadKind.inches,
+                            inlineKeyboard: true,
+                            decoration: const InputDecoration(
+                                labelText: 'Length (optional)',
+                                hintText: '3 ft or 6 inches')),
+                      ],
                       if (_category == 'Fasteners') ...[
                         const SizedBox(height: 12),
                         JobInputField(
@@ -414,10 +418,13 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                 ? formatSpokenQuantity(text)
                                 : text;
                           },
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                               labelText: 'Quantity',
+                              suffix: _unit == 'each'
+                                  ? null
+                                  : Text(_unit == 'feet' ? 'ft' : _unit),
                               helperText: 'Leave blank if unknown',
-                              border: OutlineInputBorder()),
+                              border: const OutlineInputBorder()),
                           validator: (value) {
                             if (_buttonOnly) return null;
                             if (value == null || value.trim().isEmpty) {
@@ -539,7 +546,6 @@ class MaterialCategoryPicker extends StatefulWidget {
 class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
   String? _category;
   String? _family;
-  bool _largeWire = false;
   MaterialChoice? _sizeChoice;
 
   void _choose(MaterialChoice choice) {
@@ -634,19 +640,20 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                               style: const TextStyle(color: Colors.white70)),
                           const SizedBox(height: 8),
                           if (_category == 'Wire') ...[
-                            MaterialButtonGrid(buttons: [
-                              for (final large in [false, true])
-                                MaterialPickerButton(
-                                    large ? 'Large' : 'Standard',
-                                    () => setState(() => _largeWire = large),
-                                    selected: _largeWire == large),
-                            ]),
+                            TextButton(
+                                onPressed: () => _pick(
+                                    materialChoices.firstWhere((choice) =>
+                                        choice.category == 'Wire' &&
+                                        choice.name == 'Wire')),
+                                child: const Text('Custom gauge')),
                             MaterialButtonGrid(
-                                key: ValueKey('wire-gauges-$_largeWire'),
+                                key: const ValueKey('wire-gauges'),
+                                scrollRows: 4,
                                 buttons: [
-                                  for (final size in _largeWire
-                                      ? largeWireSizes
-                                      : wireSizes)
+                                  for (final size in [
+                                    ...wireSizes,
+                                    ...largeWireSizes
+                                  ])
                                     MaterialPickerButton(
                                         size,
                                         () => _pick(materialChoices
@@ -654,12 +661,6 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                                                 choice.category == 'Wire' &&
                                                 choice.name == 'Wire')
                                             .withSize(size))),
-                                  MaterialPickerButton(
-                                      'Custom gauge',
-                                      () => _pick(materialChoices.firstWhere(
-                                          (choice) =>
-                                              choice.category == 'Wire' &&
-                                              choice.name == 'Wire'))),
                                 ]),
                           ],
                           MaterialButtonGrid(
@@ -695,10 +696,12 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                           ],
                           if (_sizeChoice != null) ...[
                             const SizedBox(height: 10),
-                            Text('Choose ${_sizeChoice!.name} size',
+                            Text('Choose ${_sizeChoice!.buttonLabel} size',
                                 style: const TextStyle(color: Colors.white70)),
                             const SizedBox(height: 8),
                             MaterialButtonGrid(
+                                scrollRows:
+                                    _sizeChoice!.name == 'Nuts' ? 2 : null,
                                 key: ValueKey(
                                     'material-sizes-${_sizeChoice!.name}'),
                                 buttons: [

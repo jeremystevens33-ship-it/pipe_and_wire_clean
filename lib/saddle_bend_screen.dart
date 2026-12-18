@@ -587,9 +587,9 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
               ]),
             ]),
           )),
-          AlphaInputKeypad(onTap: _onNameKeyTap),
+          SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
         ]),
-        if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
+        if (_isKeypadVisible) SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
       ]),
     );
   }

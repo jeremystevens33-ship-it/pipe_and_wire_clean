@@ -1945,7 +1945,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                 decoration: BoxDecoration(
                     color: kBlack, borderRadius: BorderRadius.circular(6)),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 3.5),
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 9.5),
                   child: Stack(
                     children: [
                       Column(

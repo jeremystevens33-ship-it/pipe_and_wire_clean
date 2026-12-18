@@ -77,15 +77,21 @@ void main() {
     await tap('ADD DAILY NOTE');
     expect(find.text('Link to task'), findsNothing);
     await tester.enterText(
-        find.widgetWithText(TextFormField, 'What did you work on today?'),
+        find.descendant(
+            of: find.byType(JobInputField),
+            matching: find.byType(TextFormField)),
         'Installed lights. Waiting on connectors.');
-    await tap('Save note');
+    await tap('Save');
     final prefs = await SharedPreferences.getInstance();
     final saved = jsonDecode(prefs.getString('job_board_v1')!)['daily'] as List;
     expect(saved.single['task'], 'lighting');
     expect(saved.single['text'], 'Installed lights. Waiting on connectors.');
+    await tester.scrollUntilVisible(find.text('1. Task list'), -200,
+        scrollable: find.byType(Scrollable).first);
     await tap('1. Task list');
-    await tap('5. Daily notes');
+    await tester.scrollUntilVisible(find.text('6. Daily notes'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tap('6. Daily notes');
     expect(
         find.text('Installed lights. Waiting on connectors.'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -22,6 +22,33 @@ import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
+  test('four 2-inch 555C same-plane kicks match the reported MAX STUB marks', () {
+    final rack = RackState()
+      ..setPipeProgressionOffsets(
+          List.generate(4, (i) => i * 4.197), sizes: List.filled(4, '2"'))
+      ..setCalcMode(RackCalcMode.kick90);
+    addTearDown(rack.dispose);
+    void calculate(double stub) => rack.setKick90Inputs(
+      stub: stub, height: 8, angle: 15, leg: 65, matchBendDistance: 0,
+      gain: 6.167, takeup: 15.375, clr: 9.25, pipeOD: 2.197,
+      method: b.BendingMethod.hook, style: Kick90RackStyle.sameAngleSamePlane,
+    );
+    calculate(34.3125);
+    final maxStub = rack.maximumKickStub()!;
+    expect(RackState.inchFmt(maxStub), '34 15/16"');
+    calculate(maxStub);
+    expect(rack.allConduits.map((p) => [p.markA, p.markB, p.ol]
+      .map(RackState.inchFmt).toList()).toList(), [
+      ['19 9/16"', '67"', '94 13/16"'],
+      ['23 3/4"', '71 3/16"', '103 3/16"'],
+      ['27 15/16"', '75 3/8"', '111 5/8"'],
+      ['32 1/8"', '79 5/8"', '120"'],
+    ]);
+    expect(rack.allConduits.last.ol, closeTo(120, 1e-8));
+    expect(rack.allConduits.expand(rack.kickBenderFitFindingsFor)
+      .where((finding) => finding.code == 'invalid'), isEmpty);
+  });
+
   for (final (size, emtTakeup, rigidTakeup) in [
     ('1/2"', 7.0, 7.5), ('1"', 10.75, 11.0), ('2"', 15.375, 16.125),
   ]) {

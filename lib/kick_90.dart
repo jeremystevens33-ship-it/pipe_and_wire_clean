@@ -1206,12 +1206,12 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                     ),
                   ),
                 ),
-                AlphaInputKeypad(onTap: _onNameKeyTap),
+                SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
               ],
             ),
 
           if (_isKeypadVisible)
-            NumericInputKeypad(onTap: _onKeypadTap),
+            SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
       ),
       ),

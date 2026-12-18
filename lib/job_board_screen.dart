@@ -14,6 +14,8 @@ import 'job_material_button_editor.dart';
 import 'crew_sharing_screen.dart';
 import 'crew_changes.dart';
 import 'crew_packet.dart';
+import 'job_material_print.dart';
+import 'pw_pdf_preview.dart';
 
 const _silver = Color(0xFFC0C0C0);
 const _red = Color(0xFFE53935);
@@ -356,6 +358,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       setState(() {
         _openMainSection = null;
         _activeBoardSection = null;
+        _infoText = _gettingStartedTip;
       });
     }
   }
@@ -409,7 +412,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     }
   }
 
-  String _infoText = 'Add a task, or open a section to work on your job.';
+  static const _gettingStartedTip =
+      'Choose Foreman to organize the job or Worker to view your assignments. Open Task list to add or manage tasks, or choose another section below.';
+  String _infoText = _gettingStartedTip;
 
   String _mainSectionTip(int section) => _sectionTip(switch (section) {
         1 => '1. Task list',
@@ -1801,7 +1806,17 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                             if (mainSection != null)
                               _mainExpanded(mainSection, expanded);
                             onExpanded?.call(expanded);
-                            if (!expanded) return;
+                            if (!expanded) {
+                              if (mainSection == null &&
+                                  _infoText ==
+                                      (infoTip ?? _sectionTip(title))) {
+                                setState(() => _infoText =
+                                    _openMainSection == null
+                                        ? _gettingStartedTip
+                                        : _mainSectionTip(_openMainSection!));
+                              }
+                              return;
+                            }
                             setState(() =>
                                 _infoText = infoTip ?? _sectionTip(title));
                             if (!scrollOnOpen && mainSection == null) return;
@@ -2439,7 +2454,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               icon: const Icon(Icons.inventory_2_outlined),
               label: const Text('INVENTORY')),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
       ]);
 
   void _openInventory() => Navigator.push<void>(
@@ -2468,30 +2483,74 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       ..._tasks.where((task) => !task.isComplete),
     ].where((task) => task.materials.isNotEmpty).toList();
     if (groups.isEmpty) return;
+    final printGroups = [
+      for (final task in groups)
+        JobMaterialPrintGroup(
+            title: task.title,
+            location: task.location,
+            rows: [
+              for (final material in task.materials)
+                JobMaterialPrintRow(
+                  quantity:
+                      material.quantity.isEmpty ? 'TBD' : material.quantity,
+                  unit: material.unit == 'each'
+                      ? 'ea'
+                      : material.unit == 'feet'
+                          ? 'ft'
+                          : material.unit,
+                  size: material.size,
+                  name: _materialLabel(material),
+                  details: [
+                    if (material.materialType.isNotEmpty &&
+                        material.materialType != material.name)
+                      material.materialType,
+                    if (material.length.isNotEmpty)
+                      'Length: ${material.length}',
+                    if (material.specification.isNotEmpty)
+                      material.specification,
+                  ].join('\n'),
+                ),
+            ]),
+    ];
+    var jobName = '';
+    try {
+      final raw = (await SharedPreferences.getInstance())
+          .getString('pipe_wire_crew_v1');
+      if (raw != null) {
+        final profile = jsonDecode(raw);
+        if (profile is Map && profile['job'] is String) {
+          jobName = (profile['job'] as String).trim();
+        }
+      }
+    } on FormatException {
+      // The material list is still available when the optional profile is missing or unreadable.
+    }
+    if (!mounted) return;
+    final preparedDate = _date(DateTime.now());
     final summary = StringBuffer('PIPE & WIRE — JOB MATERIALS\n');
-    summary.writeln('Prepared ${_date(DateTime.now())}');
-    for (final task in groups) {
-      summary.writeln('\n${task.title}');
+    if (jobName.isNotEmpty) summary.writeln('Job: $jobName');
+    summary.writeln('Prepared $preparedDate');
+    for (final task in printGroups) {
+      summary.writeln('\n${task.title.toUpperCase()}');
       if (task.location.isNotEmpty)
         summary.writeln('Location: ${task.location}');
-      for (final material in task.materials) {
-        final details = [
-          if (material.size.isNotEmpty) 'Size: ${material.size}',
-          if (material.materialType.isNotEmpty)
-            'Type: ${material.materialType}',
-          material.quantity.isEmpty
-              ? 'Quantity needed'
-              : 'Quantity: ${material.quantity}${material.unit == 'each' ? '' : ' ${material.unit}'}',
-          if (material.length.isNotEmpty) 'Length: ${material.length}',
-          if (material.specification.isNotEmpty)
-            'Specification: ${material.specification}',
-          material.state,
-        ];
-        summary.writeln('• ${material.name} — ${details.join(' • ')}');
+      for (final material in task.rows) {
+        final description = [
+          if (material.size.isNotEmpty) material.size,
+          material.name,
+        ].join(' ');
+        final quantity = material.quantity == 'TBD'
+            ? 'Qty TBD'
+            : '${material.quantity} ${material.unit}';
+        summary.writeln('• $quantity — $description');
+        for (final detail
+            in material.details.split('\n').where((line) => line.isNotEmpty)) {
+          summary.writeln('  $detail');
+        }
       }
     }
     final text = summary.toString().trim();
-    final share = await _showJobDialog<bool>(
+    final share = await _showJobDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
               insetPadding:
@@ -2505,26 +2564,39 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                         const Text(
-                            'Choose the app and person on the next screen.'),
+                            'Share a formatted PDF or send the quick text list. Choose the recipient in the phone’s share menu.'),
                         const SizedBox(height: 16),
                         SelectableText(text),
                       ]))),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.pop(context, false),
+                    onPressed: () => Navigator.pop(context),
                     child: const Text('Cancel')),
-                FilledButton.icon(
-                    onPressed: () => Navigator.pop(context, true),
+                TextButton.icon(
+                    onPressed: () => Navigator.pop(context, 'text'),
                     icon: const Icon(Icons.share_outlined),
-                    label: const Text('Share')),
+                    label: const Text('Share text')),
+                FilledButton.icon(
+                    onPressed: () => Navigator.pop(context, 'pdf'),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Share PDF')),
               ],
             ));
-    if (share != true || !mounted) return;
+    if (share == null || !mounted) return;
     // Let the confirmation close before presenting a native share sheet.
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     try {
-      await AppShare.text(title: 'Job materials', text: text);
+      if (share == 'pdf') {
+        final bytes = await buildJobMaterialsPdf(
+            jobName: jobName, preparedDate: preparedDate, groups: printGroups);
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => PwPdfPreview(
+                bytes: bytes, filename: 'pipe-and-wire-job-materials.pdf')));
+      } else {
+        await AppShare.text(title: 'Job materials', text: text);
+      }
     } on PlatformException catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -2534,6 +2606,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Sharing is unavailable in this installed build.')));
+    } catch (error) {
+      if (mounted)
+        _message('Could not prepare the materials export. Please try again.');
     }
   }
 
@@ -2605,20 +2680,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               icon: const Icon(Icons.clear)),
       ]));
 
-  String _materialLabel(JobMaterial material) {
-    if (material.category == 'Boxes' &&
-        RegExp(r'^4(?:-11/16)?-inch square box(?: shallow| deep)?$')
-            .hasMatch(material.name)) {
-      final family = material.name.startsWith('4-11/16') ? '5S' : '4S';
-      final depth = material.name.endsWith('deep')
-          ? ' Deep'
-          : material.name.endsWith('shallow')
-              ? ' Shallow'
-              : '';
-      return '$family$depth box';
-    }
-    return material.name;
-  }
+  String _materialLabel(JobMaterial material) =>
+      materialDisplayName(material.category, material.name);
 
   Widget _materialRow(BoardTask task, JobMaterial material) => Theme(
       data: _jobBoardTheme.copyWith(dividerColor: Colors.transparent),
@@ -2686,7 +2749,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                       final index = task.materials.indexOf(material);
                       task.materials.remove(material);
                       _save();
+                      ScaffoldMessenger.of(context).clearSnackBars();
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          persist: false,
                           duration: const Duration(seconds: 8),
                           content: Text('Removed $label'),
                           action: SnackBarAction(
@@ -2783,12 +2848,15 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 width: double.maxFinite,
                 child: SingleChildScrollView(
                     child: Text(
-                        'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes. Add a location when adding or editing a task.\n\nOpen Task list, then open a task. Workers, Materials, Details & progress, Daily notes, and Dates & completion fold out inside it.\n\n'
+                        'GETTING STARTED\nChoose Foreman or Worker at the top of Job Board. Create or edit your profile, or select your name from the crew list and tap That’s Me. Use Change profile to switch identities.\n\n'
+                        'FOREMAN\nOpen Task List and tap Add to create a task. Assign workers, enter its location, dates and materials, and add instructions. Use Manage Crew Roster to add your crew. When assignments are ready, return to Foreman and tap Share Job Board. Choose the recipient in your phone’s share menu to send the job file. Send Report shares individual work changes or messages.\n\n'
+                        'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and tap Open File below your assignments. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
+                        'RECEIVING UPDATES\nThe foreman taps Open Pipe & Wire File, reviews the received report and taps Save report. In Foreman, open Received Reports and tap Apply Changes to update the board. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
+                        'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes. Open a task to see its workers, materials, details, daily notes and dates.\n\n'
                         'Use the left/right arrows to browse five tasks at a time. Hold a task to drag it within its page. Your order is saved. The up arrow hides task summaries; the down arrow shows workers, location, progress and due dates. Opening a task shows those details in either view.\n\nCheck a task’s box to move it to Completed. Uncheck it to reopen it. Due dates show overdue and due-today work.\n\n'
-                        'Your entries are stored on this phone.\n\n'
                         'Materials: tap a category, then a type. Choose or type a size and enter the quantity. Custom materials can be saved as quick buttons for other tasks. Removing a saved button leaves task materials intact.\n\n'
                         'Speak material: try “Add twelve half-inch EMT connectors.” Review the heard sentence, then check the material, size and quantity before adding. One material per sentence for now. If the microphone is unavailable, type your entry.\n\n'
-                        'Workers: view assignments, start/due dates and progress. Use Request Material for task supplies and Send Update for progress or blockers. Open File lets you review a received .pw update. Restore Previous Board replaces this board with the backup saved before the last board import. Enter crew names separated by commas.\n\nTry a daily note such as “Finished boxes on level one. Waiting on fixtures.”\n\n'
+                        'Enter crew names separated by commas. Try a daily note such as “Finished boxes on level one. Waiting on fixtures.”\n\n'
                         'Tap the keyboard beside a field to type. Highlight a word to replace it with typing or voice. Tap the microphone again to stop recording.',
                         style: TextStyle(fontSize: 16, height: 1.4)))),
             actions: [
@@ -2921,7 +2989,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                                   _generalMaterials, material))
                                               .toList(),
                                           tileKey: ValueKey(
-                                              'unassigned-${_materialPickerRevision[_generalMaterials.id] ?? 0}')),
+                                              'unassigned-${_materialPickerRevision[_generalMaterials.id] ?? 0}'),
+                                          bottomMargin: 8),
                                     for (final task in open
                                         .where((t) => t.materials.isNotEmpty))
                                       _card(
@@ -2931,7 +3000,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                               .map((m) => _materialRow(task, m))
                                               .toList(),
                                           subtitle:
-                                              '${task.materials.where((m) => m.state == 'Needed').length} items needed'),
+                                              '${task.materials.where((m) => m.state == 'Needed').length} items needed',
+                                          bottomMargin: 8),
                                     if (_generalMaterials.materials.isEmpty &&
                                         !open
                                             .any((t) => t.materials.isNotEmpty))

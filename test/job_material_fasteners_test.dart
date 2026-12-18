@@ -12,7 +12,9 @@ void main() {
       '12 quarter-inch fender washers': 'Fender washer',
       '8 three-eighths-inch nuts': 'Nuts',
       '60 half-inch all-thread': 'Threaded rod',
-      '25 6-32 screws': 'Screws'
+      '25 6-32 screws': 'Screws',
+      '25 10-32 screws': 'Screws',
+      '25 three-eighths-inch bolts': 'Screws'
     }.entries) {
       final item = parseMaterialCommand(pair.key, []);
       expect(item.name, pair.value);
@@ -59,15 +61,24 @@ void main() {
                       picked = c;
                       return true;
                     })))));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Wire'));
+    await tester.tap(find.text('Wire'));
     await tester.pumpAndSettle();
     expect(find.text('THHN'), findsNothing);
     await tester.tap(find.text('#12 AWG'));
     await tester.pumpAndSettle();
     expect(picked!.defaultSize, '#12 AWG');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Fasteners'));
+    await tester.tap(find.text('Wire'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Washers'));
+    expect(find.text('Custom gauge'), findsOneWidget);
+    final wireGrid = find.byKey(const ValueKey('wire-gauges'));
+    await tester.drag(wireGrid, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('500 kcmil'));
+    await tester.pumpAndSettle();
+    expect(picked!.defaultSize, '500 kcmil');
+    await tester.tap(find.text('Fasteners'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Washers'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fender'));
     await tester.pumpAndSettle();
@@ -75,6 +86,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked!.name, 'Fender washer');
     expect(picked!.defaultSize, '1/4"');
+    await tester.tap(find.text('Fasteners'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nuts'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('material-sizes-Nuts')),
+        const Offset(0, -140));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1"'));
+    await tester.pumpAndSettle();
+    expect(picked!.defaultSize, '1"');
   });
   testWidgets('Inline keypad changes the actual field on a small screen',
       (tester) async {
@@ -100,6 +121,33 @@ void main() {
     await tester.tap(find.text('8'));
     await tester.pump();
     expect(controller.text, '18');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Nut entry keeps thread and quantity; screw entry offers kit',
+      (tester) async {
+    final nuts = materialChoices.firstWhere((choice) => choice.name == 'Nuts');
+    final screws =
+        materialChoices.firstWhere((choice) => choice.name == 'Screws');
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: MaterialEntryDialog(choice: nuts))));
+    await tester.pumpAndSettle();
+    expect(find.text('Thread / specification (optional)'), findsOneWidget);
+    expect(find.text('Style / type (optional)'), findsNothing);
+    expect(find.text('Length (optional)'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: MaterialEntryDialog(choice: screws.withSize('10-32')))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kit'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Kit'))
+            .selected,
+        isTrue);
+    expect(find.text('Size: 10-32'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

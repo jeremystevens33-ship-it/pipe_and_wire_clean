@@ -12,8 +12,9 @@ class MaterialPickerButton {
 
 /// Keeps the existing choice order, with three columns and five rows per page.
 class MaterialButtonGrid extends StatefulWidget {
-  const MaterialButtonGrid({super.key, required this.buttons});
+  const MaterialButtonGrid({super.key, required this.buttons, this.scrollRows});
   final List<MaterialPickerButton> buttons;
+  final int? scrollRows;
   @override
   State<MaterialButtonGrid> createState() => _MaterialButtonGridState();
 }
@@ -21,14 +22,22 @@ class MaterialButtonGrid extends StatefulWidget {
 class _MaterialButtonGridState extends State<MaterialButtonGrid> {
   int _page = 0;
   static const _pageSize = 15;
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (widget.buttons.isEmpty) return const SizedBox.shrink();
     final lastPage = (widget.buttons.length - 1) ~/ _pageSize;
     _page = _page.clamp(0, lastPage).toInt();
-    final visible =
-        widget.buttons.skip(_page * _pageSize).take(_pageSize).toList();
+    final visible = widget.scrollRows == null
+        ? widget.buttons.skip(_page * _pageSize).take(_pageSize).toList()
+        : widget.buttons;
     return LayoutBuilder(builder: (context, constraints) {
       final width = (constraints.maxWidth - 12) / 3;
       const style = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
@@ -43,7 +52,8 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
         height = math.max(height, painter.height + 20);
         painter.dispose();
       }
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      final rows =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var row = 0; row < (visible.length + 2) ~/ 3; row++)
           Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -60,7 +70,7 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
                                   _button(visible[row * 3 + column], style))),
                 ],
               ])),
-        if (lastPage > 0)
+        if (widget.scrollRows == null && lastPage > 0)
           Row(children: [
             IconButton.outlined(
                 tooltip: 'Previous material buttons',
@@ -77,6 +87,17 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
                 icon: const Icon(Icons.chevron_right)),
           ]),
       ]);
+      final scrollRows = widget.scrollRows;
+      if (scrollRows == null || visible.length <= scrollRows * 3) return rows;
+      return SizedBox(
+        height: scrollRows * (height + 6),
+        child: Scrollbar(
+          controller: _scrollController,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+              controller: _scrollController, primary: false, child: rows),
+        ),
+      );
     });
   }
 

@@ -1,11 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pipe_and_wire_clean/job_board_info_bar.dart';
+import 'package:pipe_and_wire_clean/job_board_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/fraction_calculator_1.dart' as fraction;
 import 'package:pipe_and_wire_clean/feet_inch_fraction_calculator.dart' as feet;
 
 void main() {
+  testWidgets('Job Board restores getting-started tips when a section closes',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    t.view.physicalSize = const Size(420, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await t.pumpAndSettle();
+    String tips() =>
+        t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text!;
+    final general = tips();
+    expect(general, contains('Foreman'));
+    for (final section in ['2. Job materials', '1. Task list']) {
+      final header = find.text(section);
+      await t.ensureVisible(header);
+      await t.pumpAndSettle();
+      await t.tap(header);
+      await t.pumpAndSettle();
+      expect(tips(), isNot(general));
+      await t.ensureVisible(header);
+      await t.pumpAndSettle();
+      await t.tap(header);
+      await t.pumpAndSettle();
+      expect(tips(), general);
+    }
+    await t.tap(find.byTooltip('Job Board guide'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Share Job Board'), findsOneWidget);
+    expect(find.textContaining('My Assignments'), findsOneWidget);
+  });
   testWidgets('shared guidance starts closed, updates live, and reopens closed',
       (t) async {
     Widget app(String text) => MaterialApp(
@@ -93,9 +126,7 @@ void main() {
       await t.ensureVisible(header);
       await t.tap(header);
       await t.pump();
-      expect(
-          find.text('Press ✓ for answer. Long-press ✓ to convert to inches.'),
-          findsOneWidget);
+      expect(find.textContaining('Long-press ✓'), findsOneWidget);
       await t.ensureVisible(find.byTooltip('Hide tips'));
       await t.tap(find.byTooltip('Hide tips'));
       await t.pump();

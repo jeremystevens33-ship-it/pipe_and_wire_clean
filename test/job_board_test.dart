@@ -27,14 +27,14 @@ void main() {
         .text
         .style
         ?.color;
-    expect(textColor('ADD TASK'), Colors.white);
     await tester.tap(find.text('1. Task list'));
     await tester.pumpAndSettle();
+    expect(textColor('ADD'), Colors.white);
     expect(
         textColor('Level one lighting')!.computeLuminance(), greaterThan(0.5));
-    await tester.tap(find.text('ADD TASK'));
+    await tester.tap(find.text('ADD'));
     await tester.pumpAndSettle();
-    expect(Theme.of(tester.element(find.byType(AlertDialog))).brightness,
+    expect(Theme.of(tester.element(find.byType(Dialog))).brightness,
         Brightness.dark);
     expect(
         tester
@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('1. Task list'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ADD TASK'));
+    await tester.tap(find.text('ADD'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextFormField).at(0), 'Lighting on level one');
@@ -119,7 +119,9 @@ void main() {
         find.byType(TextFormField).at(2), 'Four fixtures in the hallway');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.text('1 open • 0 completed'), findsOneWidget);
+    final createdPrefs = await SharedPreferences.getInstance();
+    final created = jsonDecode(createdPrefs.getString('job_board_v1')!) as Map;
+    expect((created['tasks'] as List).single['title'], 'Lighting on level one');
     await tester.tap(find.text('Lighting on level one'));
     await tester.pumpAndSettle();
     expect(find.text('Details & progress'), findsOneWidget);
@@ -173,8 +175,8 @@ void main() {
     await tester.tap(find.text('1. Task list'));
     await tester.pumpAndSettle();
     expect(find.text('Lighting on level one'), findsOneWidget);
-    expect(find.text('Mike • Not started'), findsOneWidget);
-    expect(find.text('1 open • 0 completed'), findsOneWidget);
+    expect((stored['tasks'] as List).single['worker'], 'Mike');
+    expect((stored['tasks'] as List).single['status'], 'Not started');
     expect(tester.takeException(), isNull);
   });
 }

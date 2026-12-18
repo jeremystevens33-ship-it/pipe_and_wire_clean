@@ -1,10 +1,111 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/job_board_screen.dart';
+import 'package:pipe_and_wire_clean/job_input_field.dart';
+import 'package:pipe_and_wire_clean/job_material_print.dart';
+import 'package:pipe_and_wire_clean/pw_pdf_preview.dart';
+
+Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+        (w) => w is JobInputField && w.decoration.labelText == label),
+    matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('Material share preview uses clear quantities without statuses',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'job_board_v1': jsonEncode({
+        'tasks': [],
+        'daily': [],
+        'generalMaterials': [
+          JobMaterial(
+                  name: 'EMT',
+                  size: '1"',
+                  quantity: '60',
+                  category: 'Pipe',
+                  unit: 'feet')
+              .toJson(),
+          JobMaterial(
+                  name: 'Rigid threadless coupling',
+                  size: '1"',
+                  quantity: '12',
+                  category: 'Couplings',
+                  state: 'Purchased')
+              .toJson(),
+        ],
+      }),
+      'pipe_wire_crew_v1': jsonEncode({
+        'job': 'Riverside Renovation',
+        'name': 'Jeremy',
+        'foreman': true,
+        'roster': [],
+        'reports': [],
+        'applied': []
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2. Job materials'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Share job materials'));
+    await tester.pumpAndSettle();
+    final preview = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(preview.data, contains('60 ft — 1" EMT'));
+    expect(preview.data, contains('12 ea — 1" Rigid threadless coupling'));
+    expect(preview.data, isNot(contains('Needed')));
+    expect(preview.data, isNot(contains('Purchased')));
+    expect(preview.data, contains('Riverside Renovation'));
+    await tester.tap(find.text('Share PDF'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 1));
+    final pdf = tester.widget<PwPdfPreview>(find.byType(PwPdfPreview));
+    expect(String.fromCharCodes(pdf.bytes.take(5)), '%PDF-');
+    expect(pdf.filename, endsWith('.pdf'));
+    await tester.runAsync(() async {
+      final output = File('build/pdf_qa/job_materials.pdf');
+      await output.parent.create(recursive: true);
+      await output.writeAsBytes(pdf.bytes);
+    });
+  });
+
+  test('Long material groups export across pages', () async {
+    final bytes = await buildJobMaterialsPdf(
+        jobName: 'Riverside Renovation',
+        preparedDate: 'Dec 17, 2026',
+        groups: [
+          JobMaterialPrintGroup(
+              title: 'Unassigned materials',
+              location: '',
+              rows: [
+                for (var index = 1; index <= 65; index++)
+                  JobMaterialPrintRow(
+                      quantity: '$index',
+                      unit: 'ft',
+                      size: '1"',
+                      name: 'EMT conduit $index',
+                      details: 'For the corridor rough-in'),
+              ]),
+          const JobMaterialPrintGroup(
+              title: 'Panel feeders',
+              location: 'Electrical room',
+              rows: [
+                JobMaterialPrintRow(
+                    quantity: '12',
+                    unit: 'ea',
+                    size: '2"',
+                    name: 'Rigid threadless coupling')
+              ]),
+        ]);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    final output = File('build/pdf_qa/job_materials_long.pdf');
+    await output.parent.create(recursive: true);
+    await output.writeAsBytes(bytes);
+  });
+
   testWidgets(
       'General material entry persists and can be assigned without copying',
       (tester) async {
@@ -23,13 +124,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.text('3. Job materials'));
+    await tap(find.text('2. Job materials'));
     await tap(find.text('Couplings'));
     await tap(find.text('EMT'));
     await tap(find.text('Type not specified'));
     await tap(find.text('1/2"'));
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Quantity'), '12');
+    await tester.enterText(field('Quantity'), '12');
     await tap(find.text('Add'));
     final prefs = await SharedPreferences.getInstance();
     Map data() => jsonDecode(prefs.getString('job_board_v1')!) as Map;
@@ -41,10 +141,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
-    await tap(find.text('3. Job materials'));
+    await tap(find.text('2. Job materials'));
+    await tap(find.text('Unassigned materials (1)'));
     await tap(find.text('EMT coupling • 1/2"'));
-    await tap(find.byTooltip('Assign material to task'));
-    await tap(find.text('Unassigned materials'));
+    await tap(find.text('Assign to task'));
+    await tap(find.text('Unassigned materials').last);
     await tap(find.text('Lighting').last);
     await tap(find.text('Assign'));
     expect(data()['generalMaterials'], isEmpty);
@@ -82,17 +183,16 @@ void main() {
     expect(find.byTooltip('Edit task'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('complete-done')));
     await tester.pumpAndSettle();
-    expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
-            .selected,
-        isTrue);
-    await tester.tap(find.byTooltip('Edit task'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('header-done')), findsOneWidget);
     await tester.tap(find.text('Lighting'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Task actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit task'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(field('Task name'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Workers'), findsOneWidget);
     expect(tester.takeException(), isNull);

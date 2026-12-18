@@ -7,6 +7,13 @@ import 'package:pipe_and_wire_clean/job_board_screen.dart';
 import 'package:pipe_and_wire_clean/job_material_catalog.dart';
 import 'package:pipe_and_wire_clean/job_material_entry.dart';
 import 'package:pipe_and_wire_clean/job_material_voice.dart';
+import 'package:pipe_and_wire_clean/job_input_field.dart';
+import 'package:pipe_and_wire_clean/job_material_buttons.dart';
+
+Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+        (w) => w is JobInputField && w.decoration.labelText == label),
+    matching: find.byType(TextFormField));
 
 void main() {
   testWidgets('Custom coupling saves a reusable type with size separate',
@@ -28,8 +35,7 @@ void main() {
                 )))));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Quantity'), '12');
+    await tester.enterText(field('Quantity'), '12');
     await tester.ensureVisible(find.text('Add'));
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
@@ -45,11 +51,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Liquid-tight coupling'), findsOneWidget);
     expect(
-        tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Size (optional)'))
-            .controller!
-            .text,
+        tester.widget<TextFormField>(field('Size (optional)')).controller!.text,
         isEmpty);
   });
 
@@ -69,6 +71,10 @@ void main() {
 
   testWidgets('Board opens with five closed cards and retains saved tasks',
       (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final task = BoardTask(id: 'closed', title: 'Saved lighting');
     final saved = jsonEncode({
       'tasks': [task.toJson()],
@@ -77,7 +83,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'job_board_v1': saved});
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('ADD TASK'), findsOneWidget);
+    expect(find.text('ADD'), findsNothing);
     final tiles =
         tester.widgetList<ExpansionTile>(find.byType(ExpansionTile)).toList();
     expect(tiles, hasLength(5));
@@ -221,7 +227,11 @@ void main() {
         isTrue);
     await tap('Add');
     await tap('Boxes');
-    expect(find.widgetWithText(InputChip, '8 × 8 box'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(MaterialButtonGrid),
+            matching: find.text('8 × 8 box')),
+        findsOneWidget);
     await tap('8 × 8 box');
     expect(find.text('Material name'), findsNothing);
     expect(tester.takeException(), isNull);

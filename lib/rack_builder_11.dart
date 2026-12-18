@@ -2308,7 +2308,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                     const SizedBox(height: 2.5),
                     if (_showTravelField)
                       _rackBenderResultRow(
-                        '90° Arc Length',
+                        '90° Travel',
                         RackState.inchFmt(travel90),
                       ),
                     _rackBenderResultRow(
@@ -2336,8 +2336,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                               : RackState.inchFmt(bender.clr)),
                       onTap: _isEditMode ? () => _showKeypad(radiusCtl) : null,
                     ),
-                    const SizedBox(height: 4),
                     if (_isEditMode) ...[
+                      const SizedBox(height: 2.5),
                       Row(
                         children: [
                           Expanded(
@@ -2364,7 +2364,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                         ],
                       ),
                     ],
-                    const SizedBox(height: 4),
+                    SizedBox(height: _isEditMode ? 5 : 2.5),
                     _SectionTitleButton(
                       isActive: true,
                       isCheckmark: true,

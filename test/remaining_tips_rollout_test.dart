@@ -33,15 +33,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Back-to-Back numeric and naming keypads clear the gesture bar', (tester) async {
+  for (final screen in <Widget>[
+    const BackToBack90ScreenV2(), const Kick90Screen(),
+    const BenderStartingPointScreen(), const SaddleBendScreen(),
+  ]) {
+  testWidgets('${screen.runtimeType} custom bender keypads clear the gesture bar', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(430, 950);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
-    tester.view.padding = const FakeViewPadding(bottom: 24);
+    tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPadding);
-    await tester.pumpWidget(const MaterialApp(home: BackToBack90ScreenV2()));
+    await tester.pumpWidget(MaterialApp(home: screen));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('Select Pipe Size'));
     await tester.pump();
@@ -54,14 +58,44 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(NumericInputKeypad), findsOneWidget);
-    expect(tester.getRect(find.byType(NumericInputKeypad)).bottom, lessThanOrEqualTo(926));
+    expect(tester.getRect(find.byType(NumericInputKeypad)).bottom, lessThanOrEqualTo(810));
     final save = find.text('Save Custom Bender');
     await tester.ensureVisible(save);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(save);
     await tester.pump();
     expect(find.byType(AlphaInputKeypad), findsOneWidget);
-    expect(tester.getRect(find.byType(AlphaInputKeypad)).bottom, lessThanOrEqualTo(926));
+    expect(tester.getRect(find.byType(AlphaInputKeypad)).bottom, lessThanOrEqualTo(810));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
+  });
+  }
+
+  testWidgets('Offset measurements keypad clears the iPhone gesture bar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(const MaterialApp(home: OffsetStartingPointScreen()));
+    await tester.pump();
+    for (final label in ['SKIP BENDER INFO', 'Full', 'YES']) {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    final row = find.ancestor(of: find.text('Offset Height'), matching: find.byType(Row)).first;
+    final field = find.descendant(of: row, matching: find.byType(TextField));
+    await tester.ensureVisible(field);
+    await tester.tapAt(tester.getCenter(field));
+    await tester.pump();
+    final keypad = find.byType(NumericInputKeypad);
+    expect(keypad, findsOneWidget);
+    expect(tester.getBottomLeft(keypad).dy, lessThanOrEqualTo(810));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));

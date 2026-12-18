@@ -954,12 +954,12 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                     ),
                   ),
                 ),
-                AlphaInputKeypad(onTap: _onNameKeyTap),
+                SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
               ],
             ),
 
           if (_isKeypadVisible)
-            NumericInputKeypad(onTap: _onKeypadTap),
+            SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
       ),
     );

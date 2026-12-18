@@ -194,6 +194,9 @@ void main() {
         state.stub2Ctrl.text = '9';
         state.backToBackDistanceCtrl.text = '60';
       } else {
+        await tap('DONE');
+        await tap('Full');
+        await tap('YES');
         state.distanceCtl.text = '30';
         state.offsetHeightCtl.text = '8';
         state.angleCtl.text = '30';

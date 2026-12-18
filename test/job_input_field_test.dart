@@ -50,7 +50,9 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ADD TASK'));
+    await tester.tap(find.text('1. Task list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ADD'));
     await tester.pumpAndSettle();
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.keyboardType, TextInputType.none);
@@ -64,7 +66,43 @@ void main() {
     expect(data['tasks'].single['title'], 'Exit signs on levels 1 and 2');
     expect(tester.takeException(), isNull);
   });
-  testWidgets('Phone-service mode is visible and no keyboard opens for voice',
+  testWidgets('Inline task keypad Done retains draft and Cancel discards it',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1. Task list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ADD'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Type Task name'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('b'));
+    await tester.tap(find.text('b'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<JobInputField>(find.byWidgetPredicate(
+        (w) => w is JobInputField && w.decoration.labelText == 'Task name'));
+    expect(field.controller.text, 'b');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('b'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+        (jsonDecode(prefs.getString('job_board_v1') ?? '{"tasks":[]}')['tasks']
+            as List),
+        isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+      'Phone-service voice enters a number without opening the keyboard',
       (tester) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
@@ -91,7 +129,6 @@ void main() {
     await tester.tap(find.byTooltip('Speak Quantity'));
     await tester.pumpAndSettle();
     expect(controller.text, '12');
-    expect(find.textContaining('Phone voice service:'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).keyboardType,
         TextInputType.none);
@@ -230,6 +267,7 @@ void main() {
         home: Scaffold(
             body: JobInputField(
                 controller: controller,
+                inlineKeyboard: false,
                 decoration: const InputDecoration(labelText: 'Name')))));
     expect(tester.widget<TextField>(find.byType(TextField)).keyboardType,
         TextInputType.none);
@@ -276,15 +314,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('5. Daily notes');
+    await tester.scrollUntilVisible(find.text('6. Daily notes'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tap('6. Daily notes');
     await tap('ADD DAILY NOTE');
     await tap('General');
     await tap('Lighting');
-    await tester.tap(find.byTooltip('Speak What did you work on today?'));
+    await tester.tap(find.byTooltip('Speak Daily note'));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(jsonDecode(prefs.getString('job_board_v1')!)['daily'], isEmpty);
-    await tap('Save note');
+    await tap('Save');
     final note =
         (jsonDecode(prefs.getString('job_board_v1')!)['daily'] as List).single;
     expect(note['text'], 'Installed 12 1 1/2" connectors');

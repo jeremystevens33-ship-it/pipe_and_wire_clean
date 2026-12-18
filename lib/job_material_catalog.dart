@@ -24,6 +24,7 @@ class MaterialChoice {
       defaultSize: size);
 
   String get buttonLabel {
+    if (category == 'Fasteners' && name == 'Screws') return 'Screws / bolts';
     final clean = splitMaterialName(category, name).name;
     final suffix = switch (category) {
       'Connectors' => r'\s+(?:connectors?|fittings?)$',
@@ -63,6 +64,7 @@ class MaterialChoice {
 
 /// Familiar box labels without changing stored material identities.
 String materialDisplayName(String category, String name) {
+  if (category == 'Fasteners' && name == 'Screws') return 'Screws / bolts';
   if (category == 'Boxes' &&
       RegExp(r'^4(?:-11/16)?-inch square box(?: shallow| deep)?$',
               caseSensitive: false)
@@ -136,6 +138,8 @@ const materialChoices = [
       family: 'Rigid', variant: 'Myers hub'),
   MaterialChoice('Connectors', 'Rigid three-piece connector',
       family: 'Rigid', variant: 'Three-piece'),
+  MaterialChoice('Connectors', 'Rigid threadless connector',
+      family: 'Rigid', variant: 'Threadless'),
   MaterialChoice('Connectors', 'PVC connector',
       family: 'PVC', variant: 'Type not specified'),
   MaterialChoice('Connectors', 'PVC male adapter',
@@ -154,6 +158,8 @@ const materialChoices = [
       family: 'Rigid', variant: 'Standard'),
   MaterialChoice('Couplings', 'Rigid three-piece coupling',
       family: 'Rigid', variant: 'Three-piece'),
+  MaterialChoice('Couplings', 'Rigid threadless coupling',
+      family: 'Rigid', variant: 'Threadless'),
   MaterialChoice('Couplings', 'PVC coupling'),
   MaterialChoice('Couplings', 'Flex coupling'),
   MaterialChoice('Couplings', 'Liquid-tight coupling'),
@@ -224,8 +230,19 @@ const materialChoices = [
   MaterialChoice('Lights', 'Exit sign', sizeKind: 'text'),
   MaterialChoice('Fasteners', 'Anchors',
       quickSizes: ['1/4"', '3/8"', '1/2"', '3/4"']),
-  MaterialChoice('Fasteners', 'Screws',
-      sizeKind: 'text', quickSizes: ['6-32', '8-32', '1/4-20', '3/8"', '1/2"']),
+  MaterialChoice('Fasteners', 'Screws', sizeKind: 'text', quickSizes: [
+    '6-32',
+    '8-32',
+    '10-32',
+    '12-24',
+    '1/4-20',
+    '5/16"',
+    '3/8"',
+    '1/2"',
+    '5/8"',
+    '3/4"',
+    '1"'
+  ]),
   MaterialChoice('Fasteners', 'Washers',
       family: 'Washers',
       variant: 'Type not specified',
@@ -236,7 +253,17 @@ const materialChoices = [
       family: 'Washers', variant: 'Fender', quickSizes: ['1/4"', '3/8"']),
   MaterialChoice('Fasteners', 'Square washer',
       family: 'Washers', variant: 'Square', quickSizes: ['1/4"', '3/8"']),
-  MaterialChoice('Fasteners', 'Nuts', quickSizes: ['1/4"', '3/8"']),
+  MaterialChoice('Fasteners', 'Nuts', quickSizes: [
+    '1/4"',
+    '5/16"',
+    '3/8"',
+    '7/16"',
+    '1/2"',
+    '5/8"',
+    '3/4"',
+    '7/8"',
+    '1"'
+  ]),
   MaterialChoice('Fasteners', 'Threaded rod',
       units: ['feet', 'sticks'], quickSizes: ['1/4"', '3/8"', '1/2"']),
 ];
@@ -266,6 +293,8 @@ const inchSizes = [
   '4"'
 ];
 const wireSizes = [
+  '#18 AWG',
+  '#16 AWG',
   '#14 AWG',
   '#12 AWG',
   '#10 AWG',
@@ -282,8 +311,11 @@ const largeWireSizes = [
   '3/0 AWG',
   '4/0 AWG',
   '250 kcmil',
+  '300 kcmil',
   '350 kcmil',
+  '400 kcmil',
   '500 kcmil',
+  '600 kcmil',
   '750 kcmil',
   '1000 kcmil'
 ];

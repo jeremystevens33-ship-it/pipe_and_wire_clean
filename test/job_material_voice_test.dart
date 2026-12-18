@@ -5,6 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/job_board_screen.dart';
 import 'package:pipe_and_wire_clean/job_material_voice.dart';
+import 'package:pipe_and_wire_clean/job_input_field.dart';
+
+Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+        (w) => w is JobInputField && w.decoration.labelText == label),
+    matching: find.byType(TextFormField));
 
 void main() {
   test('PVC adapters and prefab bends retain type, angle, size and count', () {
@@ -163,23 +169,17 @@ void main() {
       expect(methods.where((method) => method == 'listen').length,
           available ? 1 : 0);
       if (!available) {
-        expect(find.textContaining('Offline voice is unavailable'),
-            findsOneWidget);
+        expect(
+            find.textContaining('Voice is unavailable here'), findsOneWidget);
         await tester.enterText(find.byType(TextField).first,
             'Add twelve half-inch EMT connectors');
       }
       await tap('Review');
-      expect(
-          tester
-              .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, 'Quantity'))
-              .controller!
-              .text,
+      expect(tester.widget<TextFormField>(field('Quantity')).controller!.text,
           '12');
       expect(
           tester
-              .widget<TextFormField>(
-                  find.widgetWithText(TextFormField, 'Size (optional)'))
+              .widget<TextFormField>(field('Size (optional)'))
               .controller!
               .text,
           '1/2"');
@@ -191,8 +191,7 @@ void main() {
           ((data()['tasks'] as List).single['materials'] as List)
               .single['name'],
           'EMT connector');
-      expect(methods,
-          available ? ['available', 'status', 'listen'] : ['available']);
+      expect(methods, available ? ['available', 'listen'] : ['available']);
       expect(tester.takeException(), isNull);
     });
   }

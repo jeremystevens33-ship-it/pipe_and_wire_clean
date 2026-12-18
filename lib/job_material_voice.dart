@@ -92,8 +92,9 @@ VoiceMaterialDraft parseMaterialCommand(
             : '#$number AWG';
     text = text.replaceRange(gaugeMatch.start, gaugeMatch.end, ' ');
   }
-  if (RegExp(r'\bscrews?\b').hasMatch(text)) {
-    final threadMatch = RegExp(r'\b(?:6-32|8-32|1/4-20)\b').firstMatch(text);
+  if (RegExp(r'\b(?:screws?|bolts?)\b').hasMatch(text)) {
+    final threadMatch =
+        RegExp(r'\b(?:6-32|8-32|10-32|12-24|1/4-20)\b').firstMatch(text);
     if (threadMatch != null) {
       thread = threadMatch[0]!;
       text = text.replaceRange(threadMatch.start, threadMatch.end, ' ');
@@ -221,6 +222,7 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAll(RegExp(r'\bnuts\b'), 'nut')
       .replaceAll(RegExp(r'\banchors\b'), 'anchor')
       .replaceAll(RegExp(r'\bscrews\b'), 'screw')
+      .replaceAll(RegExp(r'\bbolts?\b'), 'screw')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
   final remaining = normalized(text);

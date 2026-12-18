@@ -1,6 +1,40 @@
 # Pipe & Wire — Release Work
 
-Updated December 10, 2026.
+Updated December 17, 2026.
+
+## December 16 walkthrough and release checklist
+
+The latest `origin/codex/phone-sync` checkpoint includes the December 17 walkthrough updates and branded PDF exports. The matching Android build is installed on the Motorola. Build this checkpoint on the Mac for iPhone. This checklist supersedes the older walkthrough statuses below. A completed walkthrough can still have a targeted device or field check listed separately.
+
+1. **Done · Digital Reference Hub** — Jeremy accepted the latest chart layout; optional follow-up during field use.
+2. **Done · Power Hub Solver walkthrough** — iPhone accepted. Enlarged dials, selection haptics and keypad safe area added; Jeremy confirmed 120 V × 5 A = 600 W, AC Lab controls and Show Work accessible, and Home returns to main menu. Verify revised keypad, dial sizing and haptics on next iPhone build.
+3. **Done · Job Board walkthrough** — Material text export cleaned up, unit suffix added, threadless rigid fittings added and Undo timeout corrected. Material list spacing balanced; nuts and screws/bolts options expanded, simplified nut entry, kit option and a four-row scrolling wire gauge picker added. Review the new material entry layout and PDF sharing on both phones.
+   - **PDF formatting:** Jeremy selected Option 2, the charcoal/red branded style. Implemented Job Materials PDF preview/sharing (job name, assigned/unassigned groups, clear quantities and specifications) and Box Layout PDF (branded header, dimensioned vector diagram, center-mark tables, paginated detailed views). Quick text sharing is still available. Eleven focused export/preview and pagination tests passed; rendered examples reviewed. Android debug build installed successfully on the Motorola. Verify PDF text-message attachment delivery and opening on both phones.
+   - **Dec. 17 Job Board test review:** All 57 tests in `job*_test.dart` passed, including the previous 14 failures. Updated outdated controls, field finders, accordion navigation and compact viewport checks. Verified inline keypad Done retains the draft and Cancel discards it, reordering and edge scrolling, daily-note linkage, task creation/completion/reopening and material reuse.
+   - **Guidance:** Closing main or nested sections restores context-appropriate tips. Main help now explains Foreman and Worker profiles, My Assignments, Share Job Board, Send Update, and saving and applying received reports. Confirm presentation on the next phone build. The user completed the main Job Board walkthrough; cross-device PDF export remains open.
+4. **Done · iPhone checkpoint** — Jeremy confirmed the Pipe Dashboard, Wire Summary, Box View and Box Layout tips/results. Follow up on first-screen Pipe & Box Fill tips spacing and the Offset/custom-bender keypad bottom inset.
+5. **Verify · Saved work and Rack Builder Hub** — Check saved rack continuation, supports, degrees and stock totals, and a saved Load Calculator circuit. The new four-pipe 555C kick results matched; revisit the invalid-dimensions warning only if it recurs.
+6. **Verify · Kick 90 in the field** — Retry the 1-inch Ideal iron 74-003 case with the matching bender selected and record the result before revisiting the math.
+7. **Deferred · Two-phone Job Board exchange** — When resumed, check a known worker update through receipt, save, and explicit Apply Changes; keep direct Messages opening and crew phone shortcuts parked.
+8. **Release · Rerun the full suite and triage remaining failures** — Start from the Dec. 8 baseline; the pull-through preview and Saved Circuits test expectations have since been updated.
+9. **Release · Prepare signed beta builds** — Verify app IDs, version/build numbers, signing, privacy/store information, and tester instructions before deciding on public release.
+10. **Done · Bending walkthroughs** — Kick 90, Back-to-Back 90, Offsets, Saddles, Segmented 90, and Rack Builder’s bend-order and multi-stick review.
+11. **Done · Calculator walkthroughs** — Triangle & Shrink, Box Layout, Feet–Inch–Fraction, Pipe & Box Fill/Derate/Voltage Drop, Load Calculator, and Radius Arc Finder; see item 4 for current-build iPhone checks.
+12. **Done · Angle Finder and Code UI** — Keep their accepted layouts; include outstanding reference-source checks in release triage.
+13. **Later · Website, YouTube and feature backlog** — Keep photo/video uploads, help-video links, the Back-to-Back photo, two bends on one pipe, Quick Regular 90, duct-bank sizing, and bender photo/spec contributions on the list.
+
+<details>
+<summary>Walkthrough notes</summary>
+
+- **Digital Reference Hub** — The existing swipe pages remain; tap a row to select it. Color Codes scales as a whole with its original proportions and centered columns. Box Fill uses field names 4S, 4/O and 5S, including their shallow/deep variants; the 5S note identifies 4-11/16-inch square boxes. Common Bending, Pipe O.D. and Decimals frames now fit their contents. The support chart distinguishes ordinary intervals from size-based and installation-dependent allowances. Corrected the 25 A grounding row to #10 Cu / #8 Al. Reference cross-checks: [NFPA 2023 cycle box-fill report](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2022_NEC_P09_FD_BallotFinal.pdf), [NFPA support report](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2022_NEC_P08_SD_PCStatements.pdf), [EC&M 2023 metal-conduit guide](https://www.ecmweb.com/national-electrical-code/code-basics/article/21262943/nec-requirements-for-metal-conduits). Jeremy accepted Bending, Pipe O.D. and Breakers/Ground readability; check the latest frame and color-chart refinements on phone.
+- **Box Layout** — Jeremy confirmed the iPhone Strut sheet, full-width Clear Gap/Center-to-Center switch, expanded depth/thickness ticks, and the later tips/results layout.
+- **Pipe & Box Fill** — Jeremy confirmed the iPhone Pipe Dashboard, Wire Summary and Box View; the first-screen Show Tips still hugged the bottom. Added six logical pixels below the tips and safe-area padding to the Offset, Kick 90, Saddles and standalone bender numeric/naming keypads. Targeted widget tests passed; check the changes on the next iPhone build.
+- **Rack Builder warning** — Jeremy could not reproduce the invalid-dimensions warning and accepted moving on. The 2-inch EMT Greenlee 555C example (8-inch kick, 15°, 65-inch leg) matches every reported mark with the same-angle/same-plane layout, hook reference and 2-inch inferred clear spacing. MAX STUB calculates 34 15/16 inches, while the reported input was 34 5/16 inches; the reported marks match the calculated maximum. Revisit only if the discrepancy or warning recurs. Renamed the setup readout 90° Travel and reduced the gap above Continue.
+- **Job Board** — The older landscape keyboard note is superseded by the portrait workflow. Android-to-iPhone editable Box Layout import was previously accepted. Direct Messages attachment opening on Motorola remains unresolved. A saved Crew Report only establishes receipt until a known change is applied.
+- **Full suite** — Dec. 8 logged 1,111 passes and 34 failures on `e8bb62e`. Reassess remaining failures on the release checkpoint, including stale test labels, Greenlee 881 warning expectations, and the 245-inch rise support-count expectation. The accepted multi-stick cut workflow and the support-count expectation are separate checks.
+- **Reference and launch** — Keep recorded source checks such as Table C.9 in triage. Decide which website items are needed for launch, including privacy/store links and any public signup or upload promises. Future calculator and bender-content ideas are in [FUTURE.md](FUTURE.md).
+
+</details>
 
 ## December 10 phone checkpoint
 
@@ -54,7 +88,7 @@ Use sample projects for edits and imports.
 | Radius / Arc Finder | Use a known radius and angle. Check the reported arc and verify that it updates when an input changes. | Pending | Pending |
 | Angle Finder & Level | Compare a flat surface with a known tilt. Check updates, zero/reset and orientation behavior. | Pending | Pending |
 | Digital Reference Hub | Open a chart, find a known conduit OD, open phase colors, and return without losing navigation. | Pending | Pending |
-| Power Hub Solver | In the DC equation, enter 120 V and 5 A and expect 600 W. Switch to an AC configuration and check the mode-specific inputs. | Pending | Pending |
+| Power Hub Solver | In the DC equation, enter 120 V and 5 A and expect 600 W. Switch to AC Lab and check controls and Show Work. | Pending | Passed Dec. 17 |
 | Job Board | Add a sample worker and task, assign it, complete it, add a daily note and reopen after relaunch. Check the keyboard and Save/Cancel in portrait. | Pending | Pending |
 | Code | Find a known reference, open it and return. Check that longer content scrolls and headings stay readable. | Pending | Pending |
 

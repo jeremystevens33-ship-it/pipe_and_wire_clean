@@ -766,8 +766,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                   );
                 }))),
         if (!_isKeypadVisible && !_isNameEntryMode) _buildInfoBarWidget(),
-        if (_isNameEntryMode) AlphaInputKeypad(onTap: _onNameKeyTap),
-        if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
+        if (_isNameEntryMode) SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
+        if (_isKeypadVisible) SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
       ]),
     );
   }

@@ -6,6 +6,12 @@ import 'package:pipe_and_wire_clean/job_board_screen.dart';
 import 'package:pipe_and_wire_clean/job_material_catalog.dart';
 import 'package:pipe_and_wire_clean/job_material_entry.dart';
 import 'package:pipe_and_wire_clean/job_material_voice.dart';
+import 'package:pipe_and_wire_clean/job_input_field.dart';
+
+Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+        (w) => w is JobInputField && w.decoration.labelText == label),
+    matching: find.byType(TextFormField));
 
 void main() {
   test('Speech retains fitting subtype and separates size and count', () {
@@ -50,6 +56,19 @@ void main() {
     await tester.tap(find.text('Three-piece'));
     await tester.pumpAndSettle();
     expect(selected!.name, 'Rigid three-piece coupling');
+    for (final category in ['Connectors', 'Couplings']) {
+      await tester.tap(find.text(category));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rigid'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Threadless'));
+      await tester.pumpAndSettle();
+      expect(
+          selected!.name,
+          category == 'Connectors'
+              ? 'Rigid threadless connector'
+              : 'Rigid threadless coupling');
+    }
     expect(tester.takeException(), isNull);
   });
   test('Legacy materials retain name, quantity, availability and custom unit',
@@ -126,7 +145,7 @@ void main() {
     await tap('Type not specified');
     expect(find.text('Quantity basis'), findsNothing);
     await tap('1/2"');
-    final quantity = find.widgetWithText(TextFormField, 'Quantity');
+    final quantity = field('Quantity');
     await tester.enterText(quantity, '-1');
     await tap('Add');
     expect(find.text('Enter a quantity greater than zero'), findsOneWidget);
@@ -146,13 +165,13 @@ void main() {
     expect(materials.last['unit'], 'each');
     expect(find.text('Choose connectors type'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Needed'), findsNothing);
+    await tap('Added materials (2)');
     await tap('EMT connector • 1/2"');
     expect(find.widgetWithText(ChoiceChip, 'Needed'), findsOneWidget);
     await tap('EMT connector • 1/2"');
-    await tap('Add custom material');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Material name'),
-        'Weatherproof cover');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '3');
+    await tap('ADD CUSTOM MATERIAL');
+    await tester.enterText(field('Material name'), 'Weatherproof cover');
+    await tester.enterText(field('Quantity'), '3');
     expect(
         tester
             .widget<CheckboxListTile>(
@@ -169,35 +188,31 @@ void main() {
     await tap('Custom');
     await tap('Weatherproof cover');
     expect(find.text('Material name'), findsNothing);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '2');
+    await tester.enterText(field('Quantity'), '2');
     await tap('Add');
     expect((data()['materialButtons'] as List).length, 1);
     expect(((data()['tasks'] as List).single['materials'] as List).length, 4);
     await tap('Pipe');
     await tap('EMT');
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Size (optional)'),
-        'three-quarter inch');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '6');
+    await tester.enterText(field('Size (optional)'), 'three-quarter inch');
+    await tester.enterText(field('Quantity'), '6');
     await tap('Add');
     var lastMaterial =
         ((data()['tasks'] as List).single['materials'] as List).last;
     expect(lastMaterial['size'], '3/4"');
-    expect(lastMaterial['unit'], 'sticks');
+    expect(lastMaterial['unit'], 'feet');
     await tap('Wire');
-    await tap('THHN / THWN-2');
     await tap('#12 AWG');
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Quantity'), '100');
+    await tester.enterText(field('Quantity'), '100');
     await tap('Add');
     lastMaterial = ((data()['tasks'] as List).single['materials'] as List).last;
     expect(lastMaterial['size'], '#12 AWG');
     expect(lastMaterial['unit'], 'feet');
     await tap('Custom');
-    final remove = find.byTooltip('Remove saved button');
+    final remove = find.text('Weatherproof cover').first;
     await tester.ensureVisible(remove);
     await tester.pumpAndSettle();
-    await tester.tap(remove);
+    await tester.longPress(remove);
     await tester.pumpAndSettle();
     await tap('Remove');
     expect((data()['materialButtons'] as List), isEmpty);

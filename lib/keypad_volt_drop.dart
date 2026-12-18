@@ -91,47 +91,52 @@ class _VoltDropKeypadState extends State<VoltDropKeypad> {
       height: MediaQuery.of(context).size.height * widget.heightFraction,
       color: kBlack.withValues(alpha: 0.9),
       padding: const EdgeInsets.fromLTRB(4.0, 8.0, 4.0, 4.0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ADDED: Display the title if provided
-          if (widget.title != null) ...[
-            Text(
-              widget.title!,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: kLight,
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // ADDED: Display the title if provided
+            if (widget.title != null) ...[
+              Text(
+                widget.title!,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: kLight,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
+              const SizedBox(height: 8),
+            ],
+            if (widget.showDisplay) ...[
+              _buildDisplay(),
+              const SizedBox(height: 8),
+            ],
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildRow(['1', '2', '3']),
+                  _buildRow(['4', '5', '6']),
+                  _buildRow(['7', '8', '9']),
+                  _buildRow(['.', '0', '⌫']),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2.0),
+                child: _buildButton('✔'),
+              ),
+            ),
           ],
-          if (widget.showDisplay) ...[
-            _buildDisplay(),
-            const SizedBox(height: 8),
-          ],
-          Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildRow(['1', '2', '3']),
-                _buildRow(['4', '5', '6']),
-                _buildRow(['7', '8', '9']),
-                _buildRow(['.', '0', '⌫']),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 52,
-            width: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2.0),
-              child: _buildButton('✔'),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
