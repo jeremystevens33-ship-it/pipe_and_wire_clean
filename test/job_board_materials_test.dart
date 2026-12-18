@@ -65,6 +65,7 @@ void main() {
     final pdf = tester.widget<PwPdfPreview>(find.byType(PwPdfPreview));
     expect(String.fromCharCodes(pdf.bytes.take(5)), '%PDF-');
     expect(pdf.filename, endsWith('.pdf'));
+    expect(pdf.pageFormat, jobMaterialsPageFormat);
     await tester.runAsync(() async {
       final output = File('build/pdf_qa/job_materials.pdf');
       await output.parent.create(recursive: true);
@@ -102,6 +103,93 @@ void main() {
         ]);
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     final output = File('build/pdf_qa/job_materials_long.pdf');
+    await output.parent.create(recursive: true);
+    await output.writeAsBytes(bytes);
+  });
+
+  test('Phone-width materials preview preserves groups and optional details',
+      () async {
+    final bytes = await buildJobMaterialsPdf(
+        jobName: 'Riverside Renovation',
+        preparedDate: 'Dec 17, 2026',
+        groups: const [
+          JobMaterialPrintGroup(
+              title: 'Unassigned materials',
+              location: '',
+              rows: [
+                JobMaterialPrintRow(
+                    quantity: '100',
+                    unit: 'ft',
+                    size: '1"',
+                    name: 'EMT conduit'),
+                JobMaterialPrintRow(
+                    quantity: '20',
+                    unit: 'ea',
+                    size: '1"',
+                    name: 'EMT set screw connector'),
+                JobMaterialPrintRow(
+                    quantity: '12',
+                    unit: 'ea',
+                    size: '1"',
+                    name: 'Rigid threadless coupling'),
+                JobMaterialPrintRow(
+                    quantity: '250',
+                    unit: 'ft',
+                    size: '#12 AWG',
+                    name: 'THHN / THWN-2 wire',
+                    details: 'Black, stranded'),
+              ]),
+          JobMaterialPrintGroup(
+              title: 'Lighting rough-in',
+              location: 'Level 1, East corridor',
+              rows: [
+                JobMaterialPrintRow(
+                    quantity: '60',
+                    unit: 'ft',
+                    size: '3/4"',
+                    name: 'EMT conduit'),
+                JobMaterialPrintRow(
+                    quantity: '16',
+                    unit: 'ea',
+                    size: '3/4"',
+                    name: 'EMT coupling',
+                    details: 'Set screw'),
+                JobMaterialPrintRow(
+                    quantity: '8',
+                    unit: 'ea',
+                    size: '4S',
+                    name: 'Deep square box'),
+                JobMaterialPrintRow(
+                    quantity: '25',
+                    unit: 'ea',
+                    size: '10-32',
+                    name: 'Screws / bolts',
+                    details: 'Grounding screw kit'),
+              ]),
+          JobMaterialPrintGroup(
+              title: 'Panel feeders',
+              location: 'Electrical room',
+              rows: [
+                JobMaterialPrintRow(
+                    quantity: '40',
+                    unit: 'ft',
+                    size: '2"',
+                    name: 'Rigid conduit'),
+                JobMaterialPrintRow(
+                    quantity: '4',
+                    unit: 'ea',
+                    size: '2"',
+                    name: 'Rigid three-piece coupling'),
+                JobMaterialPrintRow(
+                    quantity: '6',
+                    unit: 'ea',
+                    size: '3/8"',
+                    name: 'Nuts',
+                    details: 'Coarse thread'),
+              ]),
+        ]);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    final output = File('build/pdf_qa/job_materials_phone_sample.pdf');
     await output.parent.create(recursive: true);
     await output.writeAsBytes(bytes);
   });

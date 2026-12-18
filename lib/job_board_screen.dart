@@ -2593,7 +2593,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         if (!mounted) return;
         await Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => PwPdfPreview(
-                bytes: bytes, filename: 'pipe-and-wire-job-materials.pdf')));
+                bytes: bytes,
+                filename: 'pipe-and-wire-job-materials.pdf',
+                pageFormat: jobMaterialsPageFormat)));
       } else {
         await AppShare.text(title: 'Job materials', text: text);
       }
