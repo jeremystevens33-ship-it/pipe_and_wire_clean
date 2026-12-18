@@ -26,6 +26,51 @@ class JobMaterialPrintGroup {
   final List<JobMaterialPrintRow> rows;
 }
 
+const jobMaterialsTextColumns = 36;
+
+/// Figure spaces approximate digit widths in proportional messaging fonts and
+/// preserve a fixed-width column in the in-app preview.
+String formatJobMaterialsText(
+    List<JobMaterialPrintRow> rows, String preparedDate) {
+  if (rows.isEmpty) return 'Job Materials\n$preparedDate';
+  final quantities = rows
+      .map((row) => row.quantity == 'TBD'
+          ? 'Qty TBD'
+          : '${row.quantity} ${row.unit}'.trim())
+      .toList();
+  final quantityWidth = quantities
+      .map((quantity) => quantity.length)
+      .reduce((a, b) => a > b ? a : b);
+  final indent = '\u2007' * (quantityWidth + 5);
+  final descriptionWidth = (jobMaterialsTextColumns - indent.length)
+      .clamp(18, jobMaterialsTextColumns);
+  final summary = StringBuffer('Job Materials\n$preparedDate\n\n');
+
+  void writeWrapped(String value, String prefix) {
+    var line = '';
+    for (final word in value.trim().split(RegExp(r'\s+'))) {
+      if (line.isNotEmpty && line.length + word.length + 1 > descriptionWidth) {
+        summary.writeln('$prefix$line');
+        prefix = indent;
+        line = '';
+      }
+      line = line.isEmpty ? word : '$line $word';
+    }
+    if (line.isNotEmpty) summary.writeln('$prefix$line');
+  }
+
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    final description = [if (row.size.isNotEmpty) row.size, row.name].join(' ');
+    final quantity = quantities[i].padRight(quantityWidth, '\u2007');
+    writeWrapped(description, '• $quantity — ');
+    for (final detail in row.details.split('\n')) {
+      if (detail.trim().isNotEmpty) writeWrapped(detail, indent);
+    }
+  }
+  return summary.toString().trimRight();
+}
+
 Future<Uint8List> buildJobMaterialsPdf(
     {required String jobName,
     required String preparedDate,

@@ -67,13 +67,18 @@ void main() {
     await tester.tap(find.byTooltip('Share job materials'));
     await tester.pumpAndSettle();
     final preview = tester.widget<SelectableText>(find.byType(SelectableText));
-    expect(preview.data, contains('60 ft — 1" EMT'));
-    expect(preview.data, contains('12 ea — 1" Rigid threadless coupling'));
+    expect(preview.data, contains('60 ft\u2007 — 1" EMT'));
+    expect(
+        preview.data,
+        contains(
+            '12 ea\u2007 — 1" Rigid threadless\n${'\u2007' * 11}coupling'));
     expect(preview.data, isNot(contains('Needed')));
     expect(preview.data, isNot(contains('Purchased')));
     expect(preview.data, startsWith('Job Materials\n'));
-    expect(preview.data,
-        contains('100 ft — #12 AWG THHN wire\n  Black, stranded'));
+    expect(
+        preview.data,
+        contains(
+            '100 ft — #12 AWG THHN wire\n${'\u2007' * 11}Black, stranded'));
     for (final label in [
       'Riverside Renovation',
       'PIPE & WIRE',
@@ -96,6 +101,38 @@ void main() {
       await output.parent.create(recursive: true);
       await output.writeAsBytes(pdf.bytes);
     });
+  });
+
+  test('Plain text aligns separators and indents long descriptions and details',
+      () {
+    final text = formatJobMaterialsText(const [
+      JobMaterialPrintRow(
+          quantity: '6', unit: 'ea', size: '1"', name: 'EMT connector'),
+      JobMaterialPrintRow(
+          quantity: '1250',
+          unit: 'ft',
+          size: '#12 AWG',
+          name: 'THHN wire',
+          details: 'Black stranded conductor'),
+      JobMaterialPrintRow(
+          quantity: '12',
+          unit: 'ea',
+          size: '2"',
+          name: 'Rigid threadless three-piece connector'),
+    ], '12/17/2026');
+    final lines = text.split('\n').skip(3).toList();
+    final bullets = lines.where((line) => line.startsWith('•')).toList();
+    expect(bullets, hasLength(3));
+    final dashIndex = bullets.first.indexOf('—');
+    expect(bullets.every((line) => line.indexOf('—') == dashIndex), isTrue);
+    final continuation = '\u2007' * (dashIndex + 2);
+    expect(
+        lines
+            .where((line) => !line.startsWith('•'))
+            .every((line) => line.startsWith(continuation)),
+        isTrue);
+    expect(lines.any((line) => line.contains('Black stranded')), isTrue);
+    expect(lines.any((line) => line.contains('three-piece connector')), isTrue);
   });
 
   test('Long material groups export across pages', () async {

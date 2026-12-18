@@ -2527,22 +2527,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     }
     if (!mounted) return;
     final preparedDate = _date(DateTime.now());
-    final summary = StringBuffer('Job Materials\n$preparedDate\n\n');
-    for (final material in printGroups.expand((group) => group.rows)) {
-      final description = [
-        if (material.size.isNotEmpty) material.size,
-        material.name,
-      ].join(' ');
-      final quantity = material.quantity == 'TBD'
-          ? 'Qty TBD'
-          : '${material.quantity} ${material.unit}';
-      summary.writeln('• $quantity — $description');
-      for (final detail
-          in material.details.split('\n').where((line) => line.isNotEmpty)) {
-        summary.writeln('  $detail');
-      }
-    }
-    final text = summary.toString().trim();
+    final text = formatJobMaterialsText(
+        printGroups.expand((group) => group.rows).toList(), preparedDate);
     final share = await _showJobDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
@@ -2559,8 +2545,16 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                         const Text(
                             'Share a formatted PDF or send the quick text list. Choose the recipient in the phone’s share menu.'),
                         const SizedBox(height: 16),
-                        SelectableText(text,
-                            style: const TextStyle(fontSize: 17, height: 1.35)),
+                        LayoutBuilder(builder: (context, constraints) {
+                          final fontSize = (constraints.maxWidth /
+                                  (jobMaterialsTextColumns * .61))
+                              .clamp(12.0, 16.0);
+                          return SelectableText(text,
+                              style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: fontSize,
+                                  height: 1.4));
+                        }),
                       ]))),
               actions: [
                 TextButton(
