@@ -2527,26 +2527,19 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     }
     if (!mounted) return;
     final preparedDate = _date(DateTime.now());
-    final summary = StringBuffer('PIPE & WIRE — JOB MATERIALS\n');
-    if (jobName.isNotEmpty) summary.writeln('Job: $jobName');
-    summary.writeln('Prepared $preparedDate');
-    for (final task in printGroups) {
-      summary.writeln('\n${task.title.toUpperCase()}');
-      if (task.location.isNotEmpty)
-        summary.writeln('Location: ${task.location}');
-      for (final material in task.rows) {
-        final description = [
-          if (material.size.isNotEmpty) material.size,
-          material.name,
-        ].join(' ');
-        final quantity = material.quantity == 'TBD'
-            ? 'Qty TBD'
-            : '${material.quantity} ${material.unit}';
-        summary.writeln('• $quantity — $description');
-        for (final detail
-            in material.details.split('\n').where((line) => line.isNotEmpty)) {
-          summary.writeln('  $detail');
-        }
+    final summary = StringBuffer('Job Materials\n$preparedDate\n\n');
+    for (final material in printGroups.expand((group) => group.rows)) {
+      final description = [
+        if (material.size.isNotEmpty) material.size,
+        material.name,
+      ].join(' ');
+      final quantity = material.quantity == 'TBD'
+          ? 'Qty TBD'
+          : '${material.quantity} ${material.unit}';
+      summary.writeln('• $quantity — $description');
+      for (final detail
+          in material.details.split('\n').where((line) => line.isNotEmpty)) {
+        summary.writeln('  $detail');
       }
     }
     final text = summary.toString().trim();
@@ -2566,7 +2559,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                         const Text(
                             'Share a formatted PDF or send the quick text list. Choose the recipient in the phone’s share menu.'),
                         const SizedBox(height: 16),
-                        SelectableText(text),
+                        SelectableText(text,
+                            style: const TextStyle(fontSize: 17, height: 1.35)),
                       ]))),
               actions: [
                 TextButton(

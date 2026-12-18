@@ -18,7 +18,21 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'job_board_v1': jsonEncode({
-        'tasks': [],
+        'tasks': [
+          BoardTask(
+              id: 'lighting',
+              title: 'Lighting rough-in',
+              location: 'East corridor',
+              materials: [
+                JobMaterial(
+                    name: 'THHN wire',
+                    quantity: '100',
+                    unit: 'feet',
+                    size: '#12 AWG',
+                    category: 'Wire',
+                    specification: 'Black, stranded')
+              ]).toJson()
+        ],
         'daily': [],
         'generalMaterials': [
           JobMaterial(
@@ -57,7 +71,18 @@ void main() {
     expect(preview.data, contains('12 ea — 1" Rigid threadless coupling'));
     expect(preview.data, isNot(contains('Needed')));
     expect(preview.data, isNot(contains('Purchased')));
-    expect(preview.data, contains('Riverside Renovation'));
+    expect(preview.data, startsWith('Job Materials\n'));
+    expect(preview.data,
+        contains('100 ft — #12 AWG THHN wire\n  Black, stranded'));
+    for (final label in [
+      'Riverside Renovation',
+      'PIPE & WIRE',
+      'UNASSIGNED MATERIALS',
+      'LIGHTING ROUGH-IN',
+      'East corridor'
+    ]) {
+      expect(preview.data, isNot(contains(label)));
+    }
     await tester.tap(find.text('Share PDF'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
