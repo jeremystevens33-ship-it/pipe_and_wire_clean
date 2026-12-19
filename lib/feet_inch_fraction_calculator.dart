@@ -9,6 +9,14 @@ import 'main_menu_screen.dart';
 // Enum is now simplified to just two modes
 enum InputMode { feet, inches }
 
+typedef _HistoryEntry = ({
+  String equation,
+  String answer,
+  List<String> steps,
+  double result,
+  bool feetMode
+});
+
 class FeetInchFractionCalculator extends StatefulWidget {
   const FeetInchFractionCalculator({super.key});
 
@@ -35,6 +43,8 @@ class _FeetInchFractionCalculatorState
   // --- State for the new calculation engine ---
   final List<dynamic> _expression =
       []; // Holds numbers (as doubles) and operators (as strings)
+  final List<String> _expressionLabels = [];
+  final List<_HistoryEntry> _history = [];
   String _displayString =
       ''; // The final string shown in the display bar - STARTS EMPTY
   bool _isResultShown =
@@ -103,7 +113,8 @@ class _FeetInchFractionCalculatorState
       if (inchesPart.isNotEmpty) inchesPart += ' ';
       inchesPart += _fractionInput;
     }
-    if (_percentInput) return "${_feetInput.isNotEmpty ? _feetInput : inchesPart}%";
+    if (_percentInput)
+      return "${_feetInput.isNotEmpty ? _feetInput : inchesPart}%";
     if (inchesPart.isNotEmpty) display += '$inchesPart"';
     return display.trim();
   }
@@ -166,6 +177,7 @@ class _FeetInchFractionCalculatorState
       _percentInput = false;
       _hasUsedFeetMode = false;
       _expression.clear();
+      _expressionLabels.clear();
       _isResultShown = false;
       _lastResultInInches = null; // Clear the stored result
       _isCheckmarkGreen = false; // Reset checkmark color
@@ -195,16 +207,19 @@ class _FeetInchFractionCalculatorState
     return ratio;
   }
 
-  double _evaluateExpression(int length) {
+  double _evaluateExpression(int length, {List<String>? steps}) {
     var result = _expression[0] as double;
     for (var i = 1; i < length; i += 2) {
       final value = _expression[i + 1] as double;
+      final previous = result;
       result = switch (_expression[i]) {
         '+' => result + value,
         '-' => result - value,
         '×' => result * value,
         _ => result / value,
       };
+      steps?.add(
+          '${_formatOutput(previous)} ${_expression[i]} ${_expressionLabels[i + 1]} = ${_formatOutput(result)}');
     }
     return result;
   }
@@ -212,7 +227,14 @@ class _FeetInchFractionCalculatorState
   void _handleMeasurementInput(String key) {
     // If a result is already shown, any new key press starts a new calculation.
     if (_isResultShown) {
+      final previous = _lastResultInInches;
+      final feetMode = _hasUsedFeetMode;
       _clearAllInputs();
+      if (['+', '-', '×', '÷'].contains(key) && previous?.isFinite == true) {
+        _hasUsedFeetMode = feetMode;
+        _expression.add(previous!);
+        _expressionLabels.add(_formatOutput(previous));
+      }
     }
 
     final isFraction = key.contains('/');
@@ -232,6 +254,7 @@ class _FeetInchFractionCalculatorState
           _feetInput = _feetInput.substring(0, _feetInput.length - 1);
         } else if (_expression.isNotEmpty) {
           _expression.removeLast();
+          _expressionLabels.removeLast();
           if (_expression.isEmpty || _expression.last is double) {
             _isCheckmarkGreen = false;
           }
@@ -251,14 +274,17 @@ class _FeetInchFractionCalculatorState
                 _inchesInput.isNotEmpty ||
                 _fractionInput.isNotEmpty)) {
           _expression.add(currentVal);
+          _expressionLabels.add(_formatCurrentInput());
         }
 
         // Handle operator replacement or addition.
         if (_expression.isNotEmpty) {
           if (_expression.last is String) {
             _expression.last = key; // Replace the last operator
+            _expressionLabels.last = key;
           } else {
             _expression.add(key); // Add the new operator
+            _expressionLabels.add(key);
           }
         }
 
@@ -282,17 +308,29 @@ class _FeetInchFractionCalculatorState
                 _inchesInput.isNotEmpty ||
                 _fractionInput.isNotEmpty)) {
           _expression.add(currentVal);
+          _expressionLabels.add(_formatCurrentInput());
         }
         // Don't calculate if the expression is empty or ends in an operator
         if (_expression.isEmpty || _expression.last is String) return;
 
         // --- Perform Calculation (Left to Right) ---
-        final result = _evaluateExpression(_expression.length);
+        final steps = <String>[];
+        final result = _evaluateExpression(_expression.length, steps: steps);
 
         _lastResultInInches = result; // Store the final result.
 
         // Use smart formatting based on user mode history
         _displayString = _formatOutput(result);
+        if (result.isFinite) {
+          _history.insert(0, (
+            equation: _expressionLabels.join(' '),
+            answer: _displayString,
+            steps: steps,
+            result: result,
+            feetMode: _hasUsedFeetMode
+          ));
+          if (_history.length > 20) _history.removeLast();
+        }
 
         // Set the flag for the next calculation
         _isResultShown = true;
@@ -353,6 +391,109 @@ class _FeetInchFractionCalculatorState
   void _onInputModeSelected(InputMode mode) {
     setState(() {
       _inputMode = mode;
+    });
+  }
+
+  Future<void> _showHistory() async {
+    final entry = await showModalBottomSheet<_HistoryEntry>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFF171719),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: Color(0xFF9E9E9E), width: 1.2),
+      ),
+      builder: (context) => SafeArea(
+        top: false,
+        child: FractionallySizedBox(
+          heightFactor: .72,
+          child: Column(children: [
+            Container(
+                decoration: const BoxDecoration(
+                    color: Color(0xFF303034),
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(16)),
+                    border: Border(
+                        bottom:
+                            BorderSide(color: Color(0xFFE53935), width: 2))),
+                child: ListTile(
+                  title: const Text('Calculation History',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 23)),
+                  trailing: IconButton(
+                      tooltip: 'Close history',
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.pop(context)),
+                )),
+            if (_history.isEmpty)
+              const Expanded(
+                  child: Center(
+                      child: Text('Complete a calculation to see it here.',
+                          style: TextStyle(color: Colors.white70))))
+            else
+              Expanded(
+                  child: ListView.separated(
+                padding: const EdgeInsets.all(10),
+                itemCount: _history.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = _history[index];
+                  return Material(
+                      color: index.isEven
+                          ? const Color(0xFF2D2D30)
+                          : const Color(0xFF222225),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: Color(0xFF77777B))),
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        iconColor: Colors.white,
+                        collapsedIconColor: Colors.white70,
+                        title: Text(item.equation,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 18)),
+                        subtitle: Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  padding: EdgeInsets.zero),
+                              onPressed: () => Navigator.pop(context, item),
+                              child: Text('= ${item.answer}  ·  Recall',
+                                  style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold)),
+                            )),
+                        children: [
+                          for (final step in item.steps)
+                            Container(
+                                width: double.infinity,
+                                color: const Color(0xFF19191B),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 10),
+                                child: Text(step,
+                                    style: const TextStyle(
+                                        color: Colors.white, fontSize: 18))),
+                        ],
+                      ));
+                },
+              )),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || entry == null) return;
+    _clearAllInputs();
+    setState(() {
+      _hasUsedFeetMode = entry.feetMode;
+      _lastResultInInches = entry.result;
+      _displayString = entry.answer;
+      _isResultShown = true;
     });
   }
 
@@ -455,7 +596,11 @@ class _FeetInchFractionCalculatorState
                       ],
                     ),
                   ),
-                  actions: [HelpVideoActions(screen: 'Feet - Inch - Fraction', onClose: () => Navigator.pop(context))],
+                  actions: [
+                    HelpVideoActions(
+                        screen: 'Feet - Inch - Fraction',
+                        onClose: () => Navigator.pop(context))
+                  ],
                 ),
               );
             },
@@ -491,7 +636,9 @@ class _FeetInchFractionCalculatorState
                         child: Column(children: [
                   _BottomDisplayBar(
                     value: _displayString,
-                    onConvertCm: _isResultShown && _lastResultInInches?.isFinite == true
+                    onHistory: _showHistory,
+                    onConvertCm: _isResultShown &&
+                            _lastResultInInches?.isFinite == true
                         ? () {
                             if (_lastResultInInches != null) {
                               final totalCm = _lastResultInInches! * 2.54;
@@ -548,13 +695,14 @@ class _InfoBar extends StatelessWidget {
   Widget build(BuildContext context) => const CollapsibleTipsBar(
         horizontalMargin: 0,
         bottomMargin: 0,
-      topMargin: 0,
+        topMargin: 0,
         text:
             '1. Choose Feet or Inches, then enter your measurement. Use the decimal point for either unit, or tap a fraction in Inches mode. For mixed units, enter Feet first and then switch to Inches.\n\n'
             '2. Choose an operation, enter the next measurement, then press ✓ for the answer.\n\n'
             'Decimal feet: For a grade reading like 2.75 ft, tap Feet, enter 2.75, and press ✓ to see 2′ 9″. Each tenth of a foot is 1.2 inches.\n\n'
             'Use % after entering a percentage. For example, 12″ × 10% gives 10% of 12″, and 12″ + 10% adds a 10% allowance.\n\n'
-            'Long-press ✓ after an answer to show total inches. Long-press ← to clear everything. Use the cm button beside an answer to convert to metric.',
+            'Long-press ✓ after an answer to show total inches. Long-press ← to clear the display. Use the cm button beside an answer to convert to metric.\n\n'
+            'Tap the history icon in the display to review recent calculations. Expand an equation for its steps, or tap Recall to reuse the answer in another calculation.',
       );
 }
 
@@ -764,10 +912,12 @@ class _OperatorBar extends StatelessWidget {
 }
 
 class _BottomDisplayBar extends StatelessWidget {
-  const _BottomDisplayBar({this.value, this.onConvertCm});
+  const _BottomDisplayBar(
+      {this.value, this.onConvertCm, required this.onHistory});
 
   final String? value;
   final VoidCallback? onConvertCm;
+  final VoidCallback onHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -828,6 +978,16 @@ class _BottomDisplayBar extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.topRight,
+            child: IconButton(
+              tooltip: 'Calculation history',
+              onPressed: onHistory,
+              icon: const Icon(Icons.history, color: Colors.white70, size: 22),
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+              padding: EdgeInsets.zero,
             ),
           ),
         ],

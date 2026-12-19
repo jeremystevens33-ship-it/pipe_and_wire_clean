@@ -18,6 +18,9 @@ class CollapsibleTipsBar extends StatefulWidget {
     this.summary,
     this.topMargin = 4,
     this.expandUp = false,
+    this.cornerRadius = 10,
+    this.borderWidth = 1.4,
+    this.contentHorizontalPadding = 12,
   }) : assert((text == null) != (child == null), 'Provide text or child.');
 
   final String? text;
@@ -32,14 +35,14 @@ class CollapsibleTipsBar extends StatefulWidget {
   final String? summary;
   final double topMargin;
   final bool expandUp;
-
-  static const double _borderWidth = 1.4;
+  final double cornerRadius, borderWidth, contentHorizontalPadding;
 
   static double _summaryRowHeight(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(15) * 2.5 + 12;
 
-  static double collapsedSummaryHeight(BuildContext context) =>
-      _summaryRowHeight(context) + 2 * _borderWidth;
+  static double collapsedSummaryHeight(BuildContext context,
+          {double borderWidth = 1.4}) =>
+      _summaryRowHeight(context) + 2 * borderWidth;
 
   @override
   State<CollapsibleTipsBar> createState() => _CollapsibleTipsBarState();
@@ -67,12 +70,14 @@ class _CollapsibleTipsBarState extends State<CollapsibleTipsBar> {
         width: double.infinity,
         margin: EdgeInsets.fromLTRB(widget.horizontalMargin, widget.topMargin,
             widget.horizontalMargin, widget.bottomMargin),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding:
+            EdgeInsets.symmetric(horizontal: widget.contentHorizontalPadding),
         decoration: BoxDecoration(
           color:
               widget.large ? const Color(0xFF29292D) : const Color(0xFF171717),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: widget.borderColor, width: CollapsibleTipsBar._borderWidth),
+          borderRadius: BorderRadius.circular(widget.cornerRadius),
+          border:
+              Border.all(color: widget.borderColor, width: widget.borderWidth),
         ),
         child: LayoutBuilder(builder: (context, constraints) {
           final media = MediaQuery.of(context);
@@ -85,7 +90,7 @@ class _CollapsibleTipsBarState extends State<CollapsibleTipsBar> {
             expanded: _expanded,
             child: InkWell(
               onTap: _toggle,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(widget.cornerRadius),
               child: SizedBox(
                 height: widget.summary == null
                     ? 48
@@ -144,7 +149,6 @@ class _CollapsibleTipsBarState extends State<CollapsibleTipsBar> {
               if (!widget.expandUp && _expanded) details,
             ],
           );
-
         }),
       ),
     );

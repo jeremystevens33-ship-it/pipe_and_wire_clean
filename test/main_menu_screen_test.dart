@@ -206,6 +206,8 @@ void main() {
       expectLogoClear();
       final expandedLogo =
           tester.getRect(find.byKey(const ValueKey('main-menu-logo-frame')));
+      expect(expandedLogo.width, closeTo(initialLogo.width, .25));
+      expect(expandedLogo.height, closeTo(initialLogo.height, .25));
       if (size.height < 800 || size.width > size.height) {
         await tester.ensureVisible(find.text('Triangle + Shrink'));
       }

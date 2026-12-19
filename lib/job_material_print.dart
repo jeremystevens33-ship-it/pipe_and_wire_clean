@@ -26,47 +26,38 @@ class JobMaterialPrintGroup {
   final List<JobMaterialPrintRow> rows;
 }
 
-const jobMaterialsTextColumns = 36;
-
-/// Figure spaces approximate digit widths in proportional messaging fonts and
-/// preserve a fixed-width column in the in-app preview.
+/// Use ordinary spaces and let the receiving messaging app wrap long lines.
 String formatJobMaterialsText(
     List<JobMaterialPrintRow> rows, String preparedDate) {
-  if (rows.isEmpty) return 'Job Materials\n$preparedDate';
-  final quantities = rows
-      .map((row) => row.quantity == 'TBD'
-          ? 'Qty TBD'
-          : '${row.quantity} ${row.unit}'.trim())
-      .toList();
-  final quantityWidth = quantities
-      .map((quantity) => quantity.length)
-      .reduce((a, b) => a > b ? a : b);
-  final indent = '\u2007' * (quantityWidth + 5);
-  final descriptionWidth = (jobMaterialsTextColumns - indent.length)
-      .clamp(18, jobMaterialsTextColumns);
-  final summary = StringBuffer('Job Materials\n$preparedDate\n\n');
-
-  void writeWrapped(String value, String prefix) {
-    var line = '';
-    for (final word in value.trim().split(RegExp(r'\s+'))) {
-      if (line.isNotEmpty && line.length + word.length + 1 > descriptionWidth) {
-        summary.writeln('$prefix$line');
-        prefix = indent;
-        line = '';
-      }
-      line = line.isEmpty ? word : '$line $word';
+  final summary = StringBuffer('JOB MATERIALS\n$preparedDate\n\n');
+  String clean(String value) => value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  for (final row in rows) {
+    final unit = clean(row.unit).toLowerCase();
+    final each = unit == 'ea' || unit == 'each' || unit.isEmpty;
+    final quantity = clean(row.quantity);
+    final count = quantity.isEmpty || quantity == 'TBD'
+        ? 'TBD'
+        : [quantity, if (!each) unit].join(' ');
+    var name = clean(row.name);
+    if (each && (double.tryParse(quantity) ?? 0) > 1) {
+      name = name.replaceFirstMapped(
+          RegExp(
+              r'\b(connector|coupling|strap|adapter|bend|hub|pigtail|washer|fixture|sign|anchor|nut|screw|box)$',
+              caseSensitive: false),
+          (match) =>
+              '${match[0]}${match[0]!.toLowerCase() == 'box' ? 'es' : 's'}');
     }
-    if (line.isNotEmpty) summary.writeln('$prefix$line');
-  }
-
-  for (var i = 0; i < rows.length; i++) {
-    final row = rows[i];
-    final description = [if (row.size.isNotEmpty) row.size, row.name].join(' ');
-    final quantity = quantities[i].padRight(quantityWidth, '\u2007');
-    writeWrapped(description, '• $quantity — ');
-    for (final detail in row.details.split('\n')) {
-      if (detail.trim().isNotEmpty) writeWrapped(detail, indent);
-    }
+    final description =
+        [clean(row.size), name].where((part) => part.isNotEmpty).join(' ');
+    final details = row.details
+        .split('\n')
+        .map(clean)
+        .where((part) => part.isNotEmpty)
+        .join(', ');
+    summary.writeln(
+        '($count) $description${details.isEmpty ? '' : ' ($details)'}'
+            .toUpperCase());
+    summary.writeln();
   }
   return summary.toString().trimRight();
 }
@@ -88,7 +79,7 @@ Future<Uint8List> buildJobMaterialsPdf(
               style: pw.TextStyle(
                   fontSize: heading ? 13 : 17,
                   fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-                  color: heading ? pwPdfMuted : pwPdfCharcoal)));
+                  color: heading ? PdfColors.white : pwPdfCharcoal)));
 
   pw.Widget materialCell(JobMaterialPrintRow row) => pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
@@ -115,11 +106,11 @@ Future<Uint8List> buildJobMaterialsPdf(
       children: [
         pw.TableRow(
             repeat: true,
-            decoration: const pw.BoxDecoration(color: pwPdfTint),
+            decoration: const pw.BoxDecoration(color: pwPdfCharcoal),
             children: [
               for (final label in ['QTY', 'SIZE'])
                 cell(label, bold: true, heading: true),
-              cell('MATERIAL / ${group.title}', bold: true, heading: true),
+              cell('MATERIAL', bold: true, heading: true),
             ]),
         for (var index = 0; index < group.rows.length; index++)
           pw.TableRow(
@@ -127,8 +118,14 @@ Future<Uint8List> buildJobMaterialsPdf(
                   color: index.isOdd ? pwPdfTint : PdfColors.white),
               children: [
                 cell(
-                    '${group.rows[index].quantity} ${group.rows[index].unit}'
-                        .trim(),
+                    [
+                      group.rows[index].quantity,
+                      if (![
+                        'ea',
+                        'each'
+                      ].contains(group.rows[index].unit.toLowerCase().trim()))
+                        group.rows[index].unit
+                    ].join(' ').trim(),
                     bold: true),
                 cell(group.rows[index].size, bold: true),
                 materialCell(group.rows[index]),
@@ -176,7 +173,13 @@ Future<Uint8List> buildJobMaterialsPdf(
                             color: PdfColors.white,
                             fontSize: 16,
                             fontWeight: pw.FontWeight.bold))),
-                if (group.location.trim().isNotEmpty) ...[
+                if (group.location.trim().isNotEmpty &&
+                    !RegExp(
+                            r'(^|\W)' +
+                                RegExp.escape(group.location.trim()) +
+                                r'($|\W)',
+                            caseSensitive: false)
+                        .hasMatch(group.title)) ...[
                   pw.SizedBox(width: 8),
                   pw.Expanded(
                       flex: 2,

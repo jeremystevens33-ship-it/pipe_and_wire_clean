@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/job_board_screen.dart';
@@ -14,8 +15,60 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('Saved location can be cancelled and the saved job reopens',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'job_board_v1': jsonEncode({
+        'tasks': [
+          BoardTask(id: 'existing', title: 'Lighting', location: 'Room 201')
+              .toJson()
+        ],
+        'daily': [],
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1. Task list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ADD'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Task name'), 'New task');
+    await tester.ensureVisible(find.text('Choose saved location'));
+    await tester.tap(find.text('Choose saved location'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('New task'), findsOneWidget);
+    await tester.tap(find.text('Choose saved location'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Room 201'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save current job'));
+    await tester.pumpAndSettle();
+    expect(find.text('Job saved on this phone. Reopen Job Board to continue.'),
+        findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1. Task list'));
+    await tester.pumpAndSettle();
+    expect(find.text('New task'), findsOneWidget);
+    expect(find.text('Lighting'), findsOneWidget);
+  });
+
   testWidgets('Material share preview uses clear quantities without statuses',
       (tester) async {
+    const printing = MethodChannel('net.nfet.printing');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        printing,
+        (call) async =>
+            call.method == 'printingInfo' ? {'canRaster': false} : null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(printing, null));
     SharedPreferences.setMockInitialValues({
       'job_board_v1': jsonEncode({
         'tasks': [
@@ -67,18 +120,13 @@ void main() {
     await tester.tap(find.byTooltip('Share job materials'));
     await tester.pumpAndSettle();
     final preview = tester.widget<SelectableText>(find.byType(SelectableText));
-    expect(preview.data, contains('60 ft\u2007 — 1" EMT'));
+    expect(preview.data, contains('(60 FT) 1" EMT'));
+    expect(preview.data, contains('(12) 1" RIGID THREADLESS COUPLINGS'));
+    expect(preview.data, isNot(contains('NEEDED')));
+    expect(preview.data, isNot(contains('PURCHASED')));
+    expect(preview.data, startsWith('JOB MATERIALS\n'));
     expect(
-        preview.data,
-        contains(
-            '12 ea\u2007 — 1" Rigid threadless\n${'\u2007' * 11}coupling'));
-    expect(preview.data, isNot(contains('Needed')));
-    expect(preview.data, isNot(contains('Purchased')));
-    expect(preview.data, startsWith('Job Materials\n'));
-    expect(
-        preview.data,
-        contains(
-            '100 ft — #12 AWG THHN wire\n${'\u2007' * 11}Black, stranded'));
+        preview.data, contains('(100 FT) #12 AWG THHN WIRE (BLACK, STRANDED)'));
     for (final label in [
       'Riverside Renovation',
       'PIPE & WIRE',
@@ -86,7 +134,7 @@ void main() {
       'LIGHTING ROUGH-IN',
       'East corridor'
     ]) {
-      expect(preview.data, isNot(contains(label)));
+      expect(preview.data, isNot(contains(label.toUpperCase())));
     }
     await tester.tap(find.text('Share PDF'));
     await tester.pump();
@@ -103,8 +151,7 @@ void main() {
     });
   });
 
-  test('Plain text aligns separators and indents long descriptions and details',
-      () {
+  test('Plain text uses parenthesized quantities and one line per item', () {
     final text = formatJobMaterialsText(const [
       JobMaterialPrintRow(
           quantity: '6', unit: 'ea', size: '1"', name: 'EMT connector'),
@@ -120,19 +167,14 @@ void main() {
           size: '2"',
           name: 'Rigid threadless three-piece connector'),
     ], '12/17/2026');
-    final lines = text.split('\n').skip(3).toList();
-    final bullets = lines.where((line) => line.startsWith('•')).toList();
-    expect(bullets, hasLength(3));
-    final dashIndex = bullets.first.indexOf('—');
-    expect(bullets.every((line) => line.indexOf('—') == dashIndex), isTrue);
-    final continuation = '\u2007' * (dashIndex + 2);
-    expect(
-        lines
-            .where((line) => !line.startsWith('•'))
-            .every((line) => line.startsWith(continuation)),
-        isTrue);
-    expect(lines.any((line) => line.contains('Black stranded')), isTrue);
-    expect(lines.any((line) => line.contains('three-piece connector')), isTrue);
+    final lines =
+        text.split('\n').skip(3).where((line) => line.isNotEmpty).toList();
+    expect(text, contains('EMT CONNECTORS\n\n(1250 FT)'));
+    expect(lines, [
+      '(6) 1" EMT CONNECTORS',
+      '(1250 FT) #12 AWG THHN WIRE (BLACK STRANDED CONDUCTOR)',
+      '(12) 2" RIGID THREADLESS THREE-PIECE CONNECTORS',
+    ]);
   });
 
   test('Long material groups export across pages', () async {

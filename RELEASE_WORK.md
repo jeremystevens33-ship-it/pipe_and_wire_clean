@@ -1,6 +1,34 @@
 # Pipe & Wire — Release Work
 
-Updated December 17, 2026.
+Updated December 18, 2026.
+
+## Current release checklist
+
+### Phone review
+
+1. [ ] **Job Materials** — final phone pass: six rows of categories, washer-to-lock-ring selection, anchor choices, reducing fitting sizes, mud ring depth and Job Board opening response. Jeremy accepted the main catalog and preferred parentheses-style text export after Motorola-to-iPhone sharing; recheck the added blank lines.
+2. [ ] **Fraction Calculator** — Jeremy verified history and recall on Motorola; check the new bordered history cards and larger lettering on the next build.
+3. [ ] **Job Board saving** — cancel the saved-location picker without losing the draft; add a naming dialog to the Save icon and verify reopening named jobs for editing.
+4. [ ] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Recheck revised PDF headings, shaded column labels and quantities without EA on the next build.
+5. [ ] **Box Layout** — verify landscape PDF and sharing.
+6. [ ] **iPhone layout** — home logo size (all six menu viewport tests passed), Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics.
+7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
+8. [ ] **Job Board sharing** — investigate the 45 changes ready to send count, Send Update/Save flow, and tapping Share PW with no visible response. Recheck Foreman/Worker guidance and verify receipt and application of a known change before closing the exchange item.
+
+### Release preparation
+
+9. [ ] Run the full test suite and resolve or document remaining failures.
+10. [ ] Confirm reference-source checks and release version/build numbers.
+11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
+12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
+
+The final materials and voice regression run passed 20 tests, and the history, Job Board, PDF and menu regression run passed 29 tests. The earlier category-grid build was installed on the Motorola; the latest PDF/history polish and EA/extension boxes are included in the source checkpoint for the next phone builds. Physical phone checks above remain open for this handoff, which started at `1fbe40f`.
+
+### Future development
+
+- Verify the applicable Ugly’s edition and pages for concentric 90s.
+- Compound 90s with two angles totaling 90°, one tape pull and existing centerline adjustment.
+- Back-to-Back photo refresh and other items in [FUTURE.md](FUTURE.md).
 
 ## December 16 walkthrough and release checklist
 

@@ -13,6 +13,78 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  test('EA boxes and extension boxes resolve with depth', () {
+    final ea = parseMaterialCommand('25 two and an eighth inch EA boxes', []);
+    expect(ea.name, 'EA box');
+    expect(ea.quantity, '25');
+    expect(ea.size, '2 1/8"');
+    final extension = parseMaterialCommand('10 1 1/2" 5S extension boxes', []);
+    expect(extension.name, '5S extension box');
+    expect(extension.size, '1 1/2"');
+  });
+  test('Reducing fitting voice entry preserves both trade sizes', () {
+    final draft = parseMaterialCommand(
+        '25 one inch to three-quarter inch reducing washers', []);
+    expect(draft.name, 'Reducing washer');
+    expect(draft.quantity, '25');
+    expect(draft.size, '1" x 3/4"');
+  });
+  test('CADDY support models retain part number and quantity', () {
+    for (final pair in {
+      'KX': 'Cable to rod clip',
+      'K8': 'Cable to rod clip',
+      'K20': 'Cable to rod clip',
+      'TSGB1624': 'TSGB support bracket',
+      'TSGB1624S': 'TSGB support bracket',
+      'TSRBS1625': 'Sliding box bracket',
+      'TSGLDR1': 'Box mount glider clip'
+    }.entries) {
+      final draft = parseMaterialCommand('25 ${pair.key}', []);
+      expect(draft.name, pair.value);
+      expect(draft.size, pair.key);
+      expect(draft.quantity, '25');
+    }
+  });
+  test('Ninety-degree connector and mini hanger names resolve', () {
+    expect(parseMaterialCommand('12 half-inch MC 90s', []).name,
+        'MC 90-degree connector');
+    expect(
+        parseMaterialCommand(
+            '6 three-quarter inch liquid tight 90 connectors', []).name,
+        'Liquid-tight 90-degree connector');
+    expect(parseMaterialCommand('25 half-inch mini straps', []).name,
+        'Conduit hanger');
+  });
+  test('Cable orders and new grounding materials retain sizes and quantities',
+      () {
+    final cable = parseMaterialCommand('100 feet 12-2 MC cable', []);
+    expect(cable.name, 'MC cable');
+    expect(cable.quantity, '100');
+    expect(cable.size, '12-2');
+    expect(cable.unit, 'feet');
+    final lug = parseMaterialCommand('25 #12 ground lugs', []);
+    expect(lug.name, 'Ground lug');
+    expect(lug.size, '#12 AWG');
+    expect(lug.quantity, '25');
+    expect(parseMaterialCommand('20 Wagos', []).name, 'Wago');
+  });
+  test('Spoken inch and a half and strap homophones resolve to catalog items',
+      () {
+    final coupling =
+        parseMaterialCommand('25 inch and a half rigid couplings', []);
+    expect(coupling.quantity, '25');
+    expect(coupling.size, '1 1/2"');
+    expect(coupling.name, 'Rigid coupling');
+    for (final phrase in ['one whole', 'one hole', '1 hole', 'one-hole']) {
+      final strap = parseMaterialCommand('25 half-inch $phrase straps', []);
+      expect(strap.quantity, '25');
+      expect(strap.size, '1/2"');
+      expect(strap.name, 'One-hole strap');
+    }
+    final noCount = parseMaterialCommand('one whole strap', []);
+    expect(noCount.name, 'One-hole strap');
+    expect(noCount.quantity, isEmpty);
+  });
   test('PVC adapters and prefab bends retain type, angle, size and count', () {
     for (final pair in {'MA': 'male', 'FA': 'female'}.entries) {
       final draft = parseMaterialCommand('12 half-inch PVC ${pair.key}', []);

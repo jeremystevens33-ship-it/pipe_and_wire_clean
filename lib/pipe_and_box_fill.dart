@@ -1969,7 +1969,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
                           SizedBox(height: _bottomDividerBottomGap),
                           _buildResetAndSteppersWithCcOverlay(),
                           SizedBox(
-                            height: CollapsibleTipsBar.collapsedSummaryHeight(context),
+                            height: CollapsibleTipsBar.collapsedSummaryHeight(context, borderWidth: 1),
                           ),
                         ],
                       ),
@@ -2130,7 +2130,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
 
   // 1) Wire steppers row (NO CC overlay inside here)
   Widget _buildWireSteppers() {
-    const spacing = 4.0;
+    const spacing = 6.0;
 
     final hotCount = _activePipe.wires
         .where((w) => !w.isNeutral && !w.isGround)
@@ -2146,7 +2146,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
         _selectedInsulation != null;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      padding: const EdgeInsets.only(top: 4, bottom: 6),
       child: Row(
         children: [
           Expanded(
@@ -2650,6 +2650,9 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
       horizontalMargin: 0,
       topMargin: 0,
       bottomMargin: 0,
+      cornerRadius: 6,
+      borderWidth: 1,
+      contentHorizontalPadding: 10,
       expandUp: true,
       text: extra,
       summary: _pipes.length > 1

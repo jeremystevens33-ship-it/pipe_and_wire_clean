@@ -456,7 +456,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   Future<void> _load() async {
@@ -1011,6 +1013,19 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     });
   }
 
+  Future<void> _saveCurrentJob() async {
+    _save();
+    await _pendingSave;
+    if (!mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    if (prefs.getString(_storageKey) == jsonEncode(_boardData())) {
+      _message('Job saved on this phone. Reopen Job Board to continue.');
+    } else {
+      _message('Could not confirm the job was saved. Please try again.');
+    }
+  }
+
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   String _date(DateTime? date) =>
@@ -1192,18 +1207,50 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                   if (labels.contains(
                                           'Location / room (optional)') &&
                                       _locations.isNotEmpty)
-                                    DropdownButtonFormField<String>(
-                                        isExpanded: true,
-                                        decoration: const InputDecoration(
-                                            labelText: 'Choose saved location',
-                                            border: OutlineInputBorder()),
-                                        items: _locations
-                                            .map((location) => DropdownMenuItem(
-                                                value: location,
-                                                child: Text(location)))
-                                            .toList(),
-                                        onChanged: (location) {
-                                          if (location == null) return;
+                                    OutlinedButton.icon(
+                                        icon: const Icon(
+                                            Icons.location_on_outlined),
+                                        label:
+                                            const Text('Choose saved location'),
+                                        style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(
+                                                double.infinity, 48)),
+                                        onPressed: () async {
+                                          final location =
+                                              await _showJobDialog<String>(
+                                            context: context,
+                                            builder: (pickerContext) =>
+                                                AlertDialog(
+                                              title: const Text(
+                                                  'Choose saved location'),
+                                              content: SizedBox(
+                                                  width: double.maxFinite,
+                                                  child: SingleChildScrollView(
+                                                      child: Column(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                        for (final saved
+                                                            in _locations)
+                                                          ListTile(
+                                                              title:
+                                                                  Text(saved),
+                                                              onTap: () =>
+                                                                  Navigator.pop(
+                                                                      pickerContext,
+                                                                      saved)),
+                                                      ]))),
+                                              actions: [
+                                                TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                            pickerContext),
+                                                    child: const Text('Cancel'))
+                                              ],
+                                            ),
+                                          );
+                                          if (location == null ||
+                                              !context.mounted) return;
                                           final controller = controllers[
                                               labels.indexOf(
                                                   'Location / room (optional)')];
@@ -1458,7 +1505,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   Future<bool> _material(BoardTask task,
       {MaterialChoice? choice,
       JobMaterial? material,
-      VoiceMaterialDraft? draft}) async {
+      VoiceMaterialDraft? draft,
+      String category = 'Custom'}) async {
     if (draft?.buttonOnly == true) {
       return _createMaterialButton(task, draft!.name, draft.size);
     }
@@ -1477,7 +1525,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             initialUnit: draft?.unit,
             sourceText: draft?.transcript,
             unit: material?.unit ?? 'each',
-            category: draft?.category ?? material?.category ?? 'Custom',
+            category: draft?.category ?? material?.category ?? category,
             sizeKind: material?.sizeKind ?? 'text'));
     if (values == null || !mounted) return false;
     if (values.buttonOnly)
@@ -2439,6 +2487,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 'materials-${task.id}-${_materialPickerRevision[task.id] ?? 0}'),
             remembered: _rememberedMaterials,
             onPick: (choice) => _material(task, choice: choice),
+            onCustom: (category) => _material(task, category: category),
             onForget: _forgetMaterial),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -2447,14 +2496,14 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             icon: const Icon(Icons.add),
             label: const Text('ADD CUSTOM MATERIAL')),
         if (identical(task, _generalMaterials)) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           FilledButton.icon(
               style: _wideMaterialButtonStyle,
               onPressed: _openInventory,
               icon: const Icon(Icons.inventory_2_outlined),
               label: const Text('INVENTORY')),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ]);
 
   void _openInventory() => Navigator.push<void>(
@@ -2545,16 +2594,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                         const Text(
                             'Share a formatted PDF or send the quick text list. Choose the recipient in the phone’s share menu.'),
                         const SizedBox(height: 16),
-                        LayoutBuilder(builder: (context, constraints) {
-                          final fontSize = (constraints.maxWidth /
-                                  (jobMaterialsTextColumns * .61))
-                              .clamp(12.0, 16.0);
-                          return SelectableText(text,
-                              style: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: fontSize,
-                                  height: 1.4));
-                        }),
+                        SelectableText(text,
+                            style: const TextStyle(fontSize: 16, height: 1.4)),
                       ]))),
               actions: [
                 TextButton(
@@ -2685,6 +2726,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                     material.materialType != material.name)
                   material.materialType,
                 if (material.category == 'Wire' &&
+                    material.sizeKind == 'gauge' &&
                     material.materialType.isEmpty)
                   'Type not specified',
                 if (material.size.isNotEmpty) material.size,
@@ -2765,7 +2807,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                   style: const TextStyle(color: Colors.white70)),
               Wrap(
                   spacing: 6,
-                  children: ['Needed', 'On hand', 'Purchased']
+                  children: ['Needed', 'Purchased', 'On hand']
                       .map((s) => ChoiceChip(
                           label: Text(s),
                           selected: material.state == s,
@@ -2891,6 +2933,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               backgroundColor: Colors.black,
               actions: [
                 IconButton(
+                    tooltip: 'Save current job',
+                    onPressed: _loading || _loadFailed ? null : _saveCurrentJob,
+                    icon: const Icon(Icons.save_outlined)),
+                IconButton(
                     tooltip: 'Clear board',
                     onPressed: _loading || _loadFailed ? null : _clearBoard,
                     icon: const Icon(Icons.delete_sweep_outlined)),
@@ -2960,7 +3006,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                                     icon:
                                                         Icons.person_outline)),
                                           ])),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 8),
                                 ])),
                             _taskListSliver(
                                 visible, open, completed, matching.length),
@@ -2999,8 +3045,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                           'Add materials here, then assign them to a task when ready.'),
                                   ],
                                   mainSection: 2,
+                                  contentPadding:
+                                      const EdgeInsets.fromLTRB(6, 0, 6, 0),
                                   tileKey: _materialsHeaderKey,
-                                  subtitle: 'Needed • On hand • Purchased',
+                                  subtitle: 'Needed • Purchased • On hand',
                                   onExpanded: (expanded) => setState(
                                       () => _jobMaterialsOpen = expanded),
                                   headerAction: !_jobMaterialsOpen
@@ -3066,12 +3114,15 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                               ? _red
                                               : Colors.white,
                                           subtitle:
-                                              '${_tasks.where((task) => _locationKey(task.location) == _locationKey(location)).length} tasks'),
+                                              '${_tasks.where((task) => _locationKey(task.location) == _locationKey(location)).length} tasks',
+                                          bottomMargin: 8),
                                     if (_locations.isEmpty && _tasks.isEmpty)
                                       _empty(
                                           'Add a location when adding or editing a task.'),
                                   ],
                                   mainSection: 3,
+                                  contentPadding:
+                                      const EdgeInsets.fromLTRB(6, 0, 6, 0),
                                   tileKey: _locationsHeaderKey,
                                   subtitle: 'See tasks by room or area'),
                               _card(
@@ -3096,12 +3147,15 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                               ? const Color(0xFF66BB6A)
                                               : _red,
                                           subtitle:
-                                              _workerAssignmentSummary(worker)),
+                                              _workerAssignmentSummary(worker),
+                                          bottomMargin: 8),
                                     if (workers.isEmpty)
                                       _empty(
                                           'Assign a worker when adding or editing a task.'),
                                   ],
                                   mainSection: 4,
+                                  contentPadding:
+                                      const EdgeInsets.fromLTRB(6, 0, 6, 0),
                                   tileKey: _workersHeaderKey,
                                   subtitle: 'View tasks by worker'),
                               _card(

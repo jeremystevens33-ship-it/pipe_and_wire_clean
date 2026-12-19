@@ -59,7 +59,12 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
               ? widget.choice!.name
               : '');
   late final _length = TextEditingController(text: widget.length);
-  late final _specification = TextEditingController(text: widget.specification);
+  late final _specification = TextEditingController(
+      text: widget.specification.isEmpty &&
+              !widget.editing &&
+              widget.choice?.category == 'Ground Pigtails'
+          ? '10-32 ground screw'
+          : widget.specification);
   static const _wireColors = [
     'Black',
     'Red',
@@ -101,7 +106,8 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
   late String _sizeKind = widget.choice?.sizeKind ?? widget.sizeKind;
   late String _unit =
       widget.initialUnit ?? widget.choice?.units.first ?? widget.unit;
-  late bool _remember = widget.choice == null && !widget.editing;
+  late bool _remember =
+      widget.choice == null && !widget.editing && widget.category != 'Lights';
   late bool _buttonOnly = widget.buttonOnly;
 
   @override
@@ -188,7 +194,8 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                               .toList(),
                           onChanged: (category) => setState(() {
                                 _category = category!;
-                                _sizeKind = category == 'Wire'
+                                _sizeKind = category == 'Wire' ||
+                                        category == 'Ground Pigtails'
                                     ? 'gauge'
                                     : [
                                         'Pipe',
@@ -197,7 +204,9 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                         'Straps',
                                         'Prefab bends',
                                         'Supports',
-                                        'Fasteners'
+                                        'Fasteners',
+                                        'Anchors',
+                                        'Washers & Bushings'
                                       ].contains(category)
                                         ? 'inches'
                                         : 'text';
@@ -215,6 +224,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                           style: const TextStyle(
                               fontSize: 18, fontWeight: FontWeight.bold))
                     else if (!fixedBox &&
+                        _sizeKind != 'fixed' &&
                         (_category != 'Prefab bends' || _customSize))
                       JobInputField(
                           inlineKeyboard: true,
@@ -266,7 +276,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                               setState(() => _customSize = !_customSize),
                           child: const Text('Custom size')),
                     ],
-                    if (_category == 'Wire') ...[
+                    if (_category == 'Wire' && _sizeKind == 'gauge') ...[
                       const Text('Stranded / solid',
                           style: TextStyle(color: Colors.white70)),
                       const SizedBox(height: 6),
@@ -350,7 +360,24 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                             decoration: const InputDecoration(
                                 labelText: 'Custom wire type')),
                     ],
-                    if (_category == 'Lights' || _category == 'Fasteners') ...[
+                    if (_category == 'Ground Pigtails') ...[
+                      const SizedBox(height: 12),
+                      JobInputField(
+                          controller: _length,
+                          kind: JobKeypadKind.inches,
+                          inlineKeyboard: true,
+                          decoration: const InputDecoration(
+                              labelText: 'Length (optional)',
+                              hintText: '6 inches')),
+                      const SizedBox(height: 12),
+                      JobInputField(
+                          controller: _specification,
+                          decoration: const InputDecoration(
+                              labelText: 'Screw / style (optional)',
+                              border: OutlineInputBorder())),
+                    ],
+                    if (['Lights', 'Fasteners', 'Anchors', 'Washers & Bushings']
+                        .contains(_category)) ...[
                       const SizedBox(height: 12),
                       if (_name.text == 'Screws')
                         Wrap(
@@ -371,17 +398,18 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                     : 'Style / type (optional)',
                                 hintText:
                                     _category == 'Lights' ? 'Type 11' : null)),
-                      if (!isNut || _length.text.isNotEmpty) ...[
+                      if (_category != 'Washers & Bushings' &&
+                          (!isNut || _length.text.isNotEmpty)) ...[
                         const SizedBox(height: 12),
                         JobInputField(
                             controller: _length,
                             kind: JobKeypadKind.inches,
                             inlineKeyboard: true,
                             decoration: const InputDecoration(
-                                labelText: 'Length (optional)',
-                                hintText: '3 ft or 6 inches')),
+                              labelText: 'Length (optional)',
+                            )),
                       ],
-                      if (_category == 'Fasteners') ...[
+                      if (['Fasteners', 'Anchors'].contains(_category)) ...[
                         const SizedBox(height: 12),
                         JobInputField(
                             controller: _specification,
@@ -392,6 +420,40 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                         ? 'Outside diameter (optional)'
                                         : 'Thread / specification (optional)')),
                       ],
+                    ],
+                    if ([
+                          'Wire Connectors',
+                          'Grounding & Bonding',
+                          'Box Covers',
+                          'Fittings',
+                          'Devices',
+                          'Supports'
+                        ].contains(_category) ||
+                        (_category == 'Wire' && _sizeKind != 'gauge')) ...[
+                      const SizedBox(height: 12),
+                      if (_category == 'Box Covers' && _name.text == 'Mud ring')
+                        Wrap(spacing: 6, runSpacing: 4, children: [
+                          for (final depth in [
+                            'Blank',
+                            '1/2"',
+                            '5/8"',
+                            '3/4"',
+                            '1"',
+                            '2"'
+                          ])
+                            ChoiceChip(
+                                label: Text(depth),
+                                selected: _specification.text == depth,
+                                onSelected: (selected) => setState(() =>
+                                    _specification.text =
+                                        selected ? depth : '')),
+                        ]),
+                      JobInputField(
+                        controller: _specification,
+                        decoration: const InputDecoration(
+                            labelText: 'Specification (optional)',
+                            border: OutlineInputBorder()),
+                      ),
                     ],
                     const SizedBox(height: 12),
                     if (!widget.editing && custom)
@@ -485,7 +547,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Save as a quick button'),
                           subtitle: Text(
-                              'Keep this button under $_category for other tasks'),
+                              'Add the material now and keep a reusable button under $_category.'),
                           value: _remember,
                           onChanged: (value) =>
                               setState(() => _remember = value!)),
@@ -535,10 +597,12 @@ class MaterialCategoryPicker extends StatefulWidget {
       {super.key,
       required this.remembered,
       required this.onPick,
-      required this.onForget});
+      required this.onForget,
+      this.onCustom});
   final List<MaterialChoice> remembered;
   final Future<bool> Function(MaterialChoice) onPick;
   final ValueChanged<MaterialChoice> onForget;
+  final Future<bool> Function(String category)? onCustom;
   @override
   State<MaterialCategoryPicker> createState() => _MaterialCategoryPickerState();
 }
@@ -547,12 +611,28 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
   String? _category;
   String? _family;
   MaterialChoice? _sizeChoice;
+  String? _reducerFirstSize;
+  final _sizePanelKey = GlobalKey();
+
+  bool get _isReducer =>
+      ['Reducing washer', 'Reducing bushing'].contains(_sizeChoice?.name);
 
   void _choose(MaterialChoice choice) {
     if (choice.quickSizes.isEmpty) {
       _pick(choice);
     } else {
-      setState(() => _sizeChoice = choice);
+      setState(() {
+        _family = choice.family;
+        _sizeChoice = choice;
+        _reducerFirstSize = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final panel = _sizePanelKey.currentContext;
+        if (!mounted || panel == null || _sizeChoice != choice) return;
+        Scrollable.ensureVisible(panel,
+            duration: const Duration(milliseconds: 220),
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      });
     }
   }
 
@@ -563,6 +643,7 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
         _category = null;
         _family = null;
         _sizeChoice = null;
+        _reducerFirstSize = null;
       });
     }
   }
@@ -582,16 +663,43 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
             () => setState(() {
                   _family = _family == family ? null : family;
                   _sizeChoice = null;
+                  _reducerFirstSize = null;
                 }),
             selected: _family == family),
-      if (_category != 'Wire')
+      if (_category == 'Wire' || _category == 'Grounding & Bonding')
+        MaterialPickerButton(
+            'Ground Pigtails',
+            () => setState(() {
+                  _family = null;
+                  _sizeChoice = _sizeChoice?.category == 'Ground Pigtails'
+                      ? null
+                      : materialChoices.firstWhere(
+                          (choice) => choice.category == 'Ground Pigtails');
+                }),
+            selected: _sizeChoice?.category == 'Ground Pigtails'),
+      if (_category != 'Wire' && _category != 'Ground Pigtails')
         for (final choice in choices.where((choice) => choice.family == null))
-          MaterialPickerButton(choice.buttonLabel, () => _choose(choice)),
-      for (final choice
-          in widget.remembered.where((choice) => choice.category == _category))
+          MaterialPickerButton(choice.buttonLabel, () => _choose(choice),
+              selected: _sizeChoice == choice),
+      for (final choice in widget.remembered.where((choice) =>
+          choice.category == _category ||
+          (_category == 'Wire' && choice.category == 'Ground Pigtails')))
         MaterialPickerButton(
             choice.variant ?? choice.buttonLabel, () => _choose(choice),
             onLongPress: () => _removeSaved(choice)),
+      if (_category == 'Lights' && widget.onCustom != null)
+        MaterialPickerButton('Other light', () async {
+          if (await widget.onCustom!('Lights') && mounted) {
+            setState(() {
+              _category = null;
+              _family = null;
+              _sizeChoice = null;
+            });
+          }
+        }),
+      if (_category == 'Custom' && widget.onCustom != null)
+        MaterialPickerButton(
+            'Other material', () => widget.onCustom!('Custom')),
     ];
   }
 
@@ -600,20 +708,23 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         MaterialButtonGrid(
             key: const ValueKey('material-categories'),
+            paginate: false,
             buttons: [
               for (final category in <String>{
                 ...materialCategories,
                 ...widget.remembered.map((choice) => choice.category)
-              }.where((category) =>
-                  category != 'Custom' ||
-                  widget.remembered
-                      .any((choice) => choice.category == category)))
+              }.where((category) => category != 'Ground Pigtails'))
                 MaterialPickerButton(
-                    category,
+                    category == 'Wire'
+                        ? 'Wire & Cable'
+                        : category == 'Custom'
+                            ? 'Miscellaneous'
+                            : category,
                     () => setState(() {
                           _category = _category == category ? null : category;
                           _family = null;
                           _sizeChoice = null;
+                          _reducerFirstSize = null;
                         }),
                     selected: _category == category),
             ]),
@@ -635,11 +746,18 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                         children: [
                           Text(
                               _category == 'Wire'
-                                  ? 'Choose wire gauge'
-                                  : 'Choose ${_category!.toLowerCase()} type',
+                                  ? 'Choose wire gauge or cable'
+                                  : _category == 'Ground Pigtails'
+                                      ? 'Choose ground pigtail gauge'
+                                      : 'Choose ${_category!.toLowerCase()} type',
                               style: const TextStyle(color: Colors.white70)),
                           const SizedBox(height: 8),
-                          if (_category == 'Wire') ...[
+                          MaterialButtonGrid(
+                              key: ValueKey('material-types-$_category'),
+                              buttons: _typeButtons()),
+                          if (_category == 'Wire' &&
+                              _family == null &&
+                              _sizeChoice == null) ...[
                             TextButton(
                                 onPressed: () => _pick(
                                     materialChoices.firstWhere((choice) =>
@@ -663,9 +781,6 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                                             .withSize(size))),
                                 ]),
                           ],
-                          MaterialButtonGrid(
-                              key: ValueKey('material-types-$_category'),
-                              buttons: _typeButtons()),
                           if (_family != null) ...[
                             const SizedBox(height: 10),
                             Text(
@@ -691,25 +806,51 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                                           choice.category == _category &&
                                           choice.family == _family))
                                     MaterialPickerButton(
-                                        choice.variant!, () => _choose(choice)),
+                                        choice.variant!, () => _choose(choice),
+                                        selected: _sizeChoice == choice),
                                 ]),
                           ],
                           if (_sizeChoice != null) ...[
                             const SizedBox(height: 10),
-                            Text('Choose ${_sizeChoice!.buttonLabel} size',
+                            Text(
+                                _isReducer
+                                    ? (_reducerFirstSize == null
+                                        ? 'Choose first size'
+                                        : '$_reducerFirstSize — choose second size')
+                                    : 'Choose ${_sizeChoice!.buttonLabel} ${_sizeChoice!.category == 'Boxes' && (_sizeChoice!.name == 'EA box' || _sizeChoice!.family == 'Extension box') ? 'depth' : 'size'}',
+                                key: _sizePanelKey,
                                 style: const TextStyle(color: Colors.white70)),
                             const SizedBox(height: 8),
                             MaterialButtonGrid(
-                                scrollRows:
-                                    _sizeChoice!.name == 'Nuts' ? 2 : null,
+                                scrollRows: _sizeChoice!.quickSizes.length > 12
+                                    ? 4
+                                    : _sizeChoice!.name == 'Nuts'
+                                        ? 2
+                                        : null,
                                 key: ValueKey(
                                     'material-sizes-${_sizeChoice!.name}'),
                                 buttons: [
                                   for (final size in _sizeChoice!.quickSizes)
+                                    MaterialPickerButton(size, () {
+                                      if (_isReducer &&
+                                          _reducerFirstSize == null) {
+                                        setState(
+                                            () => _reducerFirstSize = size);
+                                      } else if (_isReducer) {
+                                        if (size == _reducerFirstSize) return;
+                                        _pick(_sizeChoice!.withSize(
+                                            '$_reducerFirstSize x $size'));
+                                      } else {
+                                        _pick(_sizeChoice!.withSize(size));
+                                      }
+                                    },
+                                        selected: _isReducer &&
+                                            size == _reducerFirstSize),
+                                  if (_isReducer && _reducerFirstSize != null)
                                     MaterialPickerButton(
-                                        size,
-                                        () =>
-                                            _pick(_sizeChoice!.withSize(size))),
+                                        'Change first size',
+                                        () => setState(
+                                            () => _reducerFirstSize = null)),
                                   MaterialPickerButton(
                                       'Custom size', () => _pick(_sizeChoice!)),
                                 ]),

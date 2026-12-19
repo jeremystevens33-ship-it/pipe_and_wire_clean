@@ -5,6 +5,33 @@ import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/pipe_and_box_fill.dart';
 
 void main() {
+  testWidgets('History preserves equations, steps and exact recalled answers', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const MaterialApp(home: FeetInchFractionCalculator()));
+    final keypad = t.widget<RulerPad>(find.byType(RulerPad));
+    for (final key in ['12', '+', '10', '%', '×', '2', '✓']) {
+      keypad.onKey!(key);
+    }
+    await t.pump();
+    expect(find.text('26.4"'), findsOneWidget);
+    await t.tap(find.byTooltip('Calculation history'));
+    await t.pumpAndSettle();
+    expect(find.text('12" + 10% × 2"'), findsOneWidget);
+    await t.tap(find.text('12" + 10% × 2"'));
+    await t.pumpAndSettle();
+    expect(find.text('12" + 10% = 13.2"'), findsOneWidget);
+    expect(find.text('13.2" × 2" = 26.4"'), findsOneWidget);
+    await t.tap(find.text('= 26.4"  ·  Recall'));
+    await t.pumpAndSettle();
+    for (final key in ['+', '1/8', '✓']) {
+      keypad.onKey!(key);
+    }
+    await t.pump();
+    expect(find.text('26.525"'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('larger calculator labels fit a narrow screen with scaled text',
       (t) async {
     t.view.physicalSize = const Size(320, 568);

@@ -12,9 +12,14 @@ class MaterialPickerButton {
 
 /// Keeps the existing choice order, with three columns and five rows per page.
 class MaterialButtonGrid extends StatefulWidget {
-  const MaterialButtonGrid({super.key, required this.buttons, this.scrollRows});
+  const MaterialButtonGrid(
+      {super.key,
+      required this.buttons,
+      this.scrollRows,
+      this.paginate = true});
   final List<MaterialPickerButton> buttons;
   final int? scrollRows;
+  final bool paginate;
   @override
   State<MaterialButtonGrid> createState() => _MaterialButtonGridState();
 }
@@ -35,7 +40,7 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
     if (widget.buttons.isEmpty) return const SizedBox.shrink();
     final lastPage = (widget.buttons.length - 1) ~/ _pageSize;
     _page = _page.clamp(0, lastPage).toInt();
-    final visible = widget.scrollRows == null
+    final visible = widget.scrollRows == null && widget.paginate
         ? widget.buttons.skip(_page * _pageSize).take(_pageSize).toList()
         : widget.buttons;
     return LayoutBuilder(builder: (context, constraints) {
@@ -70,7 +75,7 @@ class _MaterialButtonGridState extends State<MaterialButtonGrid> {
                                   _button(visible[row * 3 + column], style))),
                 ],
               ])),
-        if (widget.scrollRows == null && lastPage > 0)
+        if (widget.scrollRows == null && widget.paginate && lastPage > 0)
           Row(children: [
             IconButton.outlined(
                 tooltip: 'Previous material buttons',

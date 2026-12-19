@@ -30,6 +30,18 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAllMapped(RegExp(r'\b(four|five|4|5)[ -]*(?:s|ess)\b'),
           (match) => '${match[1] == 'four' || match[1] == '4' ? '4' : '5'}s')
       .replaceAll(RegExp(r'\be\s+m\s+t\b'), 'emt')
+      .replaceAll(RegExp(r'\be\s+a\s+box(es)?\b'), 'ea box')
+      .replaceAllMapped(
+          RegExp(
+              r'\b(mc|liquid[ -]?tight)\s+(?:90s?|ninety)(?:[ -]+degrees?)?(?:[ -]+connectors?)?\b'),
+          (match) => '${match[1]} 90-degree connector')
+      .replaceAll(
+          RegExp(r'\b(?:minerallac|mineralac|mini)[ -]+(?:straps?|hangers?)\b'),
+          'conduit hanger')
+      .replaceAllMapped(
+          RegExp(r'\b(one|two|1|2)[ -]+(?:whole|hole)[ -]+(?=straps?\b)'),
+          (match) =>
+              '${match[1] == 'one' || match[1] == '1' ? '1' : '2'}-hole ')
       .replaceAll(
           RegExp(
               r'\b(?:uni[ -]?strut|unit[ -]+strut|unistretch|unistrretch)\b'),
@@ -78,8 +90,47 @@ VoiceMaterialDraft parseMaterialCommand(
             'ninety': '90'
           }[match[1]!.replaceAll('-', ' ')]!);
   String size = '';
+  String reducingSize = '';
+  if (RegExp(r'\breducing\s+(?:washers?|bushings?)\b').hasMatch(text)) {
+    text = formatInchMeasurements(text);
+    final pair = RegExp(
+            r'\b(\d+(?:\s+\d+/\d+|/\d+|\.\d+)?)"\s*(?:to|x|×|by)\s*(\d+(?:\s+\d+/\d+|/\d+|\.\d+)?)"')
+        .firstMatch(text);
+    if (pair != null) {
+      reducingSize = '${pair[1]}" x ${pair[2]}"';
+      text = text.replaceRange(pair.start, pair.end, ' ');
+    }
+  }
   String gauge = '';
   String thread = '';
+  String cableSize = '';
+  String supportModel = '';
+  final supportMatch = RegExp(
+          r'\b(kx|k8|k12|k16|k20|tsgb1624s|tsgb1624|tsgb16|tsgb24|tsrbs1625|tb1624hd|tsgldr1|tsgldr2)s?\b')
+      .firstMatch(text);
+  if (supportMatch != null) {
+    supportModel = supportMatch[1]!.toUpperCase();
+    final supportName = supportModel.startsWith('K')
+        ? 'cable to rod clip'
+        : supportModel.startsWith('TSGB')
+            ? 'tsgb support bracket'
+            : supportModel.startsWith('TSGLDR')
+                ? 'box mount glider clip'
+                : 'sliding box bracket';
+    text = text.replaceRange(supportMatch.start, supportMatch.end, supportName);
+  } else {
+    text = text.replaceAll(
+        RegExp(r'\btsgbs?\b(?:\s+(?:support\s+)?brackets?)?'),
+        'tsgb support bracket');
+  }
+  if (RegExp(r'\b(?:mc|ac|nm[- ]?b|uf[- ]?b)\s+cable\b').hasMatch(text)) {
+    final cableMatch =
+        RegExp(r'\b(\d{1,2})\s*[-/]\s*([234])\b').firstMatch(text);
+    if (cableMatch != null) {
+      cableSize = '${cableMatch[1]}-${cableMatch[2]}';
+      text = text.replaceRange(cableMatch.start, cableMatch.end, ' ');
+    }
+  }
   final gaugeMatch = RegExp(
           r'(?:#|number\s+)(\d+)\s*(?:awg|gauge)?\b|\b(\d+(?:/0)?)\s*(awg|gauge|kcmil)\b')
       .firstMatch(text);
@@ -170,6 +221,8 @@ VoiceMaterialDraft parseMaterialCommand(
   String normalized(String value) => value
       .toLowerCase()
       .replaceAll('-', ' ')
+      .replaceAllMapped(RegExp(r'\b(one|two|1|2) hole\b'),
+          (match) => '${match[1] == 'one' || match[1] == '1' ? '1' : '2'} hole')
       .replaceAll(RegExp(r'\bp\s*v\s*c\b'), 'pvc')
       .replaceAll(RegExp(r'\bm[ .-]*a\b\.?'), 'male adapter')
       .replaceAll(RegExp(r'\bf[ .-]*a\b\.?'), 'female adapter')
@@ -222,6 +275,15 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAll(RegExp(r'\bnuts\b'), 'nut')
       .replaceAll(RegExp(r'\banchors\b'), 'anchor')
       .replaceAll(RegExp(r'\bscrews\b'), 'screw')
+      .replaceAll(RegExp(r'\bpigtails\b'), 'pigtail')
+      .replaceAll(RegExp(r'\bwagos\b'), 'wago')
+      .replaceAll(RegExp(r'\blugs\b'), 'lug')
+      .replaceAll(RegExp(r'\bbushings\b'), 'bushing')
+      .replaceAll(RegExp(r'\bclamps\b'), 'clamp')
+      .replaceAll(RegExp(r'\bbrackets\b'), 'bracket')
+      .replaceAll(RegExp(r'\bcovers\b'), 'cover')
+      .replaceAll(RegExp(r'\brings\b'), 'ring')
+      .replaceAll(RegExp(r'\block[ -]?nuts?\b'), 'lock ring')
       .replaceAll(RegExp(r'\bbolts?\b'), 'screw')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
@@ -261,9 +323,15 @@ VoiceMaterialDraft parseMaterialCommand(
   if (choice?.sizeKind != 'inches') {
     size = choice?.sizeKind == 'gauge'
         ? gauge
-        : choice?.name == 'Screws'
-            ? (thread.isNotEmpty ? thread : size)
-            : '';
+        : choice?.category == 'Supports' && supportModel.isNotEmpty
+            ? supportModel
+            : choice?.name.endsWith(' cable') == true
+                ? cableSize
+                : choice?.name.startsWith('Reducing ') == true
+                    ? reducingSize
+                    : choice?.name == 'Screws'
+                        ? (thread.isNotEmpty ? thread : size)
+                        : '';
   }
   return VoiceMaterialDraft(
       name: choice?.name ?? transcript.trim(),

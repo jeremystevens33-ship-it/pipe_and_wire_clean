@@ -14,6 +14,103 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('Grouped boxes, reducing sizes and anchor selections work',
+      (tester) async {
+    MaterialChoice? selected;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: MaterialCategoryPicker(
+                    remembered: const [],
+                    onForget: (_) {},
+                    onPick: (choice) async {
+                      selected = choice;
+                      return true;
+                    })))));
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Boxes');
+    await tap('4/O');
+    await tap('Deep');
+    expect(selected!.name, '4/O deep box');
+    await tap('Boxes');
+    await tap('EA box');
+    await tap('2 1/8"');
+    expect(selected!.name, 'EA box');
+    expect(selected!.defaultSize, '2 1/8"');
+    await tap('Boxes');
+    await tap('Extension box');
+    await tap('5S extension');
+    await tap('1 1/2"');
+    expect(selected!.name, '5S extension box');
+    expect(selected!.defaultSize, '1 1/2"');
+    await tap('Washers & Bushings');
+    expect(find.byTooltip('Next material buttons'), findsNothing);
+    await tap('Washers');
+    expect(find.text('Fender'), findsOneWidget);
+    await tap('Lock ring');
+    expect(find.text('Fender'), findsNothing);
+    expect(find.text('Choose Lock ring size'), findsOneWidget);
+    await tap('Reducing bushing');
+    await tap('1"');
+    await tap('1 1/2"');
+    expect(selected!.defaultSize, '1" x 1 1/2"');
+    await tap('Anchors');
+    await tap('Drop-in anchor');
+    await tap('3/8"');
+    expect(selected!.name, 'Drop-in anchor');
+    expect(selected!.defaultSize, '3/8"');
+    await tap('Grounding & Bonding');
+    await tap('Ground Pigtails');
+    await tap('#12 AWG');
+    expect(selected!.name, 'Ground pigtail');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Expanded picker selects cable size and grounding materials',
+      (tester) async {
+    MaterialChoice? selected;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: MaterialCategoryPicker(
+                    remembered: const [],
+                    onForget: (_) {},
+                    onPick: (choice) async {
+                      selected = choice;
+                      return true;
+                    })))));
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Wire & Cable');
+    await tap('Cable');
+    await tap('MC');
+    await tap('12-2');
+    expect(selected!.name, 'MC cable');
+    expect(selected!.defaultSize, '12-2');
+    expect(selected!.units.first, 'feet');
+    await tap('Wire & Cable');
+    await tap('Ground Pigtails');
+    expect(find.text('#6 AWG'), findsNothing);
+    await tap('#12 AWG');
+    expect(selected!.name, 'Ground pigtail');
+    expect(selected!.defaultSize, '#12 AWG');
+    await tap('Grounding & Bonding');
+    await tap('Ground lug');
+    await tap('#12 AWG');
+    expect(selected!.name, 'Ground lug');
+    expect(selected!.defaultSize, '#12 AWG');
+    expect(tester.takeException(), isNull);
+  });
   test('Speech retains fitting subtype and separates size and count', () {
     final compression =
         parseMaterialCommand('25 half-inch EMT compression connectors', []);
@@ -33,13 +130,14 @@ void main() {
     MaterialChoice? selected;
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-            body: MaterialCategoryPicker(
-                remembered: const [],
-                onForget: (_) {},
-                onPick: (choice) async {
-                  selected = choice;
-                  return true;
-                }))));
+            body: SingleChildScrollView(
+                child: MaterialCategoryPicker(
+                    remembered: const [],
+                    onForget: (_) {},
+                    onPick: (choice) async {
+                      selected = choice;
+                      return true;
+                    })))));
     await tester.tap(find.text('Connectors'));
     await tester.pumpAndSettle();
     expect(find.text('Compression'), findsNothing);
@@ -53,6 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rigid'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Three-piece'));
     await tester.tap(find.text('Three-piece'));
     await tester.pumpAndSettle();
     expect(selected!.name, 'Rigid three-piece coupling');
@@ -61,6 +160,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rigid'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Threadless'));
       await tester.tap(find.text('Threadless'));
       await tester.pumpAndSettle();
       expect(
@@ -185,7 +285,7 @@ void main() {
     await tester.pumpWidget(board());
     await tester.pumpAndSettle();
     await openMaterials();
-    await tap('Custom');
+    await tap('Miscellaneous');
     await tap('Weatherproof cover');
     expect(find.text('Material name'), findsNothing);
     await tester.enterText(field('Quantity'), '2');
@@ -201,14 +301,14 @@ void main() {
         ((data()['tasks'] as List).single['materials'] as List).last;
     expect(lastMaterial['size'], '3/4"');
     expect(lastMaterial['unit'], 'feet');
-    await tap('Wire');
+    await tap('Wire & Cable');
     await tap('#12 AWG');
     await tester.enterText(field('Quantity'), '100');
     await tap('Add');
     lastMaterial = ((data()['tasks'] as List).single['materials'] as List).last;
     expect(lastMaterial['size'], '#12 AWG');
     expect(lastMaterial['unit'], 'feet');
-    await tap('Custom');
+    await tap('Miscellaneous');
     final remove = find.text('Weatherproof cover').first;
     await tester.ensureVisible(remove);
     await tester.pumpAndSettle();

@@ -61,9 +61,13 @@ class _MenuBodyLayout extends MultiChildLayoutDelegate {
             minHeight: expanded ? panelLimit : 0,
             maxHeight: panelLimit));
     positionChild(_MenuPart.panel, Offset.zero);
-    layoutChild(_MenuPart.logo,
-        BoxConstraints.tight(Size(size.width, size.height - panel.height)));
-    positionChild(_MenuPart.logo, Offset(0, panel.height));
+    final logoHeight = size.height - panelLimit;
+    layoutChild(
+        _MenuPart.logo, BoxConstraints.tight(Size(size.width, logoHeight)));
+    positionChild(
+        _MenuPart.logo,
+        Offset(
+            0, panel.height + (size.height - panel.height - logoHeight) / 2));
   }
 
   @override
@@ -77,6 +81,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
       Uri.parse('https://www.youtube.com/@pipeandwire');
   static final _website = Uri.parse('https://pipeandwireapp.com');
   bool _openingLink = false;
+  bool _openingJobBoard = false;
 
   Future<void> _openLink(Uri url, String name) async {
     if (_openingLink) return;
@@ -663,10 +668,13 @@ class _MainMenuScreenState extends State<MainMenuScreen>
           required String title,
           required TextStyle style,
           required Widget Function() builder}) =>
-      Container(
+      AnimatedContainer(
           key: key,
+          duration: const Duration(milliseconds: 100),
           decoration: BoxDecoration(
-              color: Colors.black.withAlpha(180),
+              color: title == 'Job Board' && _openingJobBoard
+                  ? const Color(0xFF59595D)
+                  : Colors.black.withAlpha(180),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.white38, width: 1.2)),
           child: Material(
@@ -679,10 +687,20 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 2),
                       title: Text(title, style: style),
+                      splashColor:
+                          title == 'Job Board' ? Colors.transparent : null,
                       trailing:
                           const Icon(Icons.chevron_right, color: Colors.white),
-                      onTap: () {
+                      onTap: () async {
+                        if (_openingJobBoard) return;
                         HapticFeedback.lightImpact();
+                        if (title == 'Job Board') {
+                          setState(() => _openingJobBoard = true);
+                          await Future<void>.delayed(
+                              const Duration(milliseconds: 220));
+                          if (!mounted) return;
+                          setState(() => _openingJobBoard = false);
+                        }
                         _openTool(builder);
                       }))));
 
