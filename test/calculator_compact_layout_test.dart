@@ -5,10 +5,17 @@ import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/pipe_and_box_fill.dart';
 
 void main() {
-  testWidgets('History preserves equations, steps and exact recalled answers', (t) async {
+  testWidgets('History preserves equations, steps and exact recalled answers',
+      (t) async {
     await t.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    await t.pumpWidget(const MaterialApp(home: FeetInchFractionCalculator()));
+    await t.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                padding: const EdgeInsets.only(bottom: 34),
+                viewPadding: const EdgeInsets.only(bottom: 34)),
+            child: child!),
+        home: const FeetInchFractionCalculator()));
     final keypad = t.widget<RulerPad>(find.byType(RulerPad));
     for (final key in ['12', '+', '10', '%', '×', '2', '✓']) {
       keypad.onKey!(key);
@@ -17,12 +24,14 @@ void main() {
     expect(find.text('26.4"'), findsOneWidget);
     await t.tap(find.byTooltip('Calculation history'));
     await t.pumpAndSettle();
+    expect(t.getRect(find.byKey(const ValueKey('history-panel'))).bottom,
+        lessThanOrEqualTo(844 - 34));
     expect(find.text('12" + 10% × 2"'), findsOneWidget);
-    await t.tap(find.text('12" + 10% × 2"'));
+    await t.tap(find.text('= 26.4"  ·  Recall'));
     await t.pumpAndSettle();
     expect(find.text('12" + 10% = 13.2"'), findsOneWidget);
     expect(find.text('13.2" × 2" = 26.4"'), findsOneWidget);
-    await t.tap(find.text('= 26.4"  ·  Recall'));
+    await t.tap(find.text('Recall answer'));
     await t.pumpAndSettle();
     for (final key in ['+', '1/8', '✓']) {
       keypad.onKey!(key);
@@ -42,7 +51,8 @@ void main() {
     addTearDown(t.view.resetPadding);
     await t.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.5)),
+        data:
+            MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.5)),
         child: child!,
       ),
       home: const FeetInchFractionCalculator(),
@@ -65,10 +75,12 @@ void main() {
     final scroll = find.ancestor(
       of: measurement,
       matching: find.byWidgetPredicate(
-        (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.left,
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.left,
       ),
     );
-    expect(t.state<ScrollableState>(scroll).position.maxScrollExtent, greaterThan(0));
+    expect(t.state<ScrollableState>(scroll).position.maxScrollExtent,
+        greaterThan(0));
 
     await t.tap(find.text('Show tips'));
     await t.pump();
@@ -84,13 +96,15 @@ void main() {
     expect(t.getSize(panel).height, lessThanOrEqualTo(112));
     await t.drag(panel, const Offset(0, -90));
     await t.pump();
-    final tipsScroll = find.descendant(
-      of: panel, matching: find.byType(Scrollable));
-    expect(t.state<ScrollableState>(tipsScroll).position.pixels, greaterThan(0));
+    final tipsScroll =
+        find.descendant(of: panel, matching: find.byType(Scrollable));
+    expect(
+        t.state<ScrollableState>(tipsScroll).position.pixels, greaterThan(0));
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('fraction calculator accepts decimals, fractions, and percentages',
+  testWidgets(
+      'fraction calculator accepts decimals, fractions, and percentages',
       (t) async {
     await t.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -123,7 +137,8 @@ void main() {
   });
 
   for (final size in [const Size(390, 844), const Size(360, 800)]) {
-    testWidgets('fraction tips stay inside frame and safe area at $size', (t) async {
+    testWidgets('fraction tips stay inside frame and safe area at $size',
+        (t) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       t.view.padding = const FakeViewPadding(top: 47, bottom: 34);
@@ -140,6 +155,7 @@ void main() {
         expect(rect.bottom, lessThanOrEqualTo(size.height - 34));
         expect(t.getRect(tips).bottom, lessThan(rect.bottom));
       }
+
       checkBorders();
       expect(t.widget<CollapsibleTipsBar>(tips).text,
           startsWith('1. Choose Feet or Inches'));
@@ -148,11 +164,13 @@ void main() {
       checkBorders();
       expect(find.textContaining('Each tenth of a foot is 1.2 inches'),
           findsOneWidget);
-      expect(find.textContaining('Long-press ✓ after an answer'), findsOneWidget);
+      expect(
+          find.textContaining('Long-press ✓ after an answer'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('pipe and box fit without unnecessary scrolling at $size', (t) async {
+    testWidgets('pipe and box fit without unnecessary scrolling at $size',
+        (t) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       t.view.padding = const FakeViewPadding(top: 47, bottom: 34);

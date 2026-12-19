@@ -333,6 +333,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   Future<void> _pendingSave = Future<void>.value();
+  static const _savedJobsKey = 'job_board_saved_jobs_v1';
+  static const _currentJobNameKey = 'job_board_current_name_v1';
   String _filter = 'All';
   bool _compactTasks = true;
   static const _tasksPerPage = 5;
@@ -622,6 +624,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                           as Map<String, dynamic>;
                     },
                     applyBoard: _applySharedBoard,
+                    beforeReplaceBoard: _archiveCurrentNamedJob,
                     restoreBoard: () async {
                       final raw = (await SharedPreferences.getInstance())
                           .getString('job_board_before_import_v1');
@@ -1014,15 +1017,164 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   }
 
   Future<void> _saveCurrentJob() async {
-    _save();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final jobs = Map<String, dynamic>.from(
+          jsonDecode(prefs.getString(_savedJobsKey) ?? '{}'));
+      final current = prefs.getString(_currentJobNameKey);
+      final crew =
+          jsonDecode(prefs.getString('pipe_wire_crew_v1') ?? '{}') as Map;
+      final controller =
+          TextEditingController(text: current ?? crew['job'] as String? ?? '');
+      final form = GlobalKey<FormState>();
+      final selection = await _showJobDialog<({String? name, bool open})>(
+        context: context,
+        waitForDismissal: true,
+        builder: (context) => AlertDialog(
+          title: const Text('Save Job Board'),
+          content: Form(
+              key: form,
+              child: JobInputField(
+                  controller: controller,
+                  decoration: const InputDecoration(
+                      labelText: 'Job name', border: OutlineInputBorder()),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a job name'
+                      : null)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            TextButton(
+                onPressed: () =>
+                    Navigator.pop(context, (name: null, open: true)),
+                child: const Text('Open saved jobs')),
+            FilledButton(
+                onPressed: () {
+                  if (form.currentState!.validate())
+                    Navigator.pop(
+                        context, (name: controller.text.trim(), open: false));
+                },
+                child: const Text('Save')),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (selection == null || !mounted) return;
+      if (selection.open) {
+        await _openSavedJob(prefs, jobs, current);
+        return;
+      }
+      final name = selection.name!;
+      if (jobs.containsKey(name) && current != name) {
+        final replace = await _showJobDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+                    title: Text('Replace $name?'),
+                    content: const Text(
+                        'This replaces the saved version of this job.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Cancel')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('Replace'))
+                    ]));
+        if (replace != true || !mounted) return;
+      }
+      _save();
+      await _pendingSave;
+      if (!mounted) return;
+      if (prefs.getString(_storageKey) != jsonEncode(_boardData()))
+        throw StateError('Save failed');
+      jobs[name] = _namedJobSnapshot(prefs);
+      if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)) ||
+          !await prefs.setString(_currentJobNameKey, name))
+        throw StateError('Save failed');
+      if (mounted) _message('Saved $name. Open saved jobs to continue.');
+    } catch (_) {
+      if (mounted)
+        _message('Could not save or open this job. Please try again.');
+    }
+  }
+
+  Map<String, dynamic> _namedJobSnapshot(SharedPreferences prefs) => {
+        'board': _boardData(),
+        'crew': prefs.getString('pipe_wire_crew_v1'),
+        'changes': prefs.getString(crewChangesKey),
+      };
+
+  Future<void> _archiveCurrentNamedJob() async {
+    await _pendingSave;
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(_currentJobNameKey);
+    if (name == null) return;
+    final jobs = Map<String, dynamic>.from(
+        jsonDecode(prefs.getString(_savedJobsKey) ?? '{}'));
+    jobs[name] = _namedJobSnapshot(prefs);
+    if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)) ||
+        !await prefs.remove(_currentJobNameKey))
+      throw StateError('Could not preserve your current named job.');
+  }
+
+  Future<void> _openSavedJob(SharedPreferences prefs, Map<String, dynamic> jobs,
+      String? current) async {
+    final name = await _showJobDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Open saved jobs'),
+              content: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (jobs.isEmpty) const Text('No saved jobs yet.'),
+                    for (final name in jobs.keys)
+                      ListTile(
+                          title: Text(name),
+                          subtitle: name == current
+                              ? const Text('Current job')
+                              : null,
+                          onTap: () => Navigator.pop(context, name)),
+                  ]))),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'))
+              ],
+            ));
+    if (!mounted || name == null || name == current) return;
     await _pendingSave;
     if (!mounted) return;
-    final prefs = await SharedPreferences.getInstance();
+    final selected = Map<String, dynamic>.from(jobs[name] as Map);
+    final backupName =
+        current ?? 'Recovered job ${DateTime.now().toIso8601String()}';
+    jobs[backupName] = _namedJobSnapshot(prefs);
+    if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)))
+      throw StateError('Could not preserve current job');
     if (!mounted) return;
-    if (prefs.getString(_storageKey) == jsonEncode(_boardData())) {
-      _message('Job saved on this phone. Reopen Job Board to continue.');
-    } else {
-      _message('Could not confirm the job was saved. Please try again.');
+    await _applySharedBoard(
+        Map<String, dynamic>.from(selected['board'] as Map));
+    for (final entry in {
+      'pipe_wire_crew_v1': selected['crew'],
+      crewChangesKey: selected['changes']
+    }.entries) {
+      final value = entry.value;
+      final saved = value is String
+          ? await prefs.setString(entry.key, value)
+          : await prefs.remove(entry.key);
+      if (!saved) throw StateError('Could not restore job details');
+    }
+    if (!await prefs.setString(_currentJobNameKey, name))
+      throw StateError('Could not set current job');
+    _crewNames.clear();
+    _activeWorker = '';
+    _activeForeman = true;
+    await _loadCrewNames();
+    if (mounted) {
+      setState(() {});
+      _message('Opened $name. Your previous job was saved.');
     }
   }
 
@@ -1650,6 +1802,20 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               ),
             ));
     if (clear != true || !mounted) return;
+    await _pendingSave;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final previousName = prefs.getString(_currentJobNameKey);
+    if (previousName != null) {
+      try {
+        await _archiveCurrentNamedJob();
+      } catch (_) {
+        if (mounted)
+          _message('Could not preserve the named job. Nothing was cleared.');
+        return;
+      }
+    }
+    if (!mounted) return;
     _tasks.clear();
     _daily.clear();
     _generalMaterials.materials.clear();
@@ -1658,7 +1824,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     _filter = 'All';
     if (clearButtons) _rememberedMaterials.clear();
     ScaffoldMessenger.of(context).clearSnackBars();
-    _save();
+    if (previousName != null) {
+      await prefs.setString(crewChangesKey,
+          jsonEncode({'baseline': _boardData(), 'changes': []}));
+      if (!mounted) return;
+    }
+    _save(collectCrewChanges: previousName == null);
   }
 
   Future<void> _dailyNote({Map<String, String>? note, BoardTask? task}) async {
@@ -2883,7 +3054,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                         'GETTING STARTED\nChoose Foreman or Worker at the top of Job Board. Create or edit your profile, or select your name from the crew list and tap That’s Me. Use Change profile to switch identities.\n\n'
                         'FOREMAN\nOpen Task List and tap Add to create a task. Assign workers, enter its location, dates and materials, and add instructions. Use Manage Crew Roster to add your crew. When assignments are ready, return to Foreman and tap Share Job Board. Choose the recipient in your phone’s share menu to send the job file. Send Report shares individual work changes or messages.\n\n'
                         'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and tap Open File below your assignments. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
-                        'RECEIVING UPDATES\nThe foreman taps Open Pipe & Wire File, reviews the received report and taps Save report. In Foreman, open Received Reports and tap Apply Changes to update the board. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
+                        'RECEIVING UPDATES\nThe foreman taps Open Pipe & Wire File, reviews the received report and taps Save report. In Foreman, open Received Reports and tap Apply Changes to update the board. Reports carry task status changes and material requests; include any additional notes in the update message. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Tap the Save icon to name the current job or open a saved job. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
                         'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes. Open a task to see its workers, materials, details, daily notes and dates.\n\n'
                         'Use the left/right arrows to browse five tasks at a time. Hold a task to drag it within its page. Your order is saved. The up arrow hides task summaries; the down arrow shows workers, location, progress and due dates. Opening a task shows those details in either view.\n\nCheck a task’s box to move it to Completed. Uncheck it to reopen it. Due dates show overdue and due-today work.\n\n'
                         'Materials: tap a category, then a type. Choose or type a size and enter the quantity. Custom materials can be saved as quick buttons for other tasks. Removing a saved button leaves task materials intact.\n\n'

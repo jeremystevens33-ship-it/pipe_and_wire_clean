@@ -66,6 +66,30 @@ String describeCrewChange(Map change) {
   return '$where — updated material list:\n${items.isEmpty ? 'No materials' : items}';
 }
 
+/// Keep the original value and the latest value of repeated local edits.
+/// A discontinuous chain is retained for manual review rather than guessed.
+List<Map<String, dynamic>> compactCrewChanges(List changes) {
+  final result = <Map<String, dynamic>>[];
+  for (final raw in changes) {
+    final change = Map<String, dynamic>.from(raw);
+    final index = result.lastIndexWhere((item) =>
+        item['taskId'] == change['taskId'] && item['field'] == change['field']);
+    if (index >= 0 &&
+        change['field'] != 'newTask' &&
+        jsonEncode(result[index]['after']) == jsonEncode(change['before'])) {
+      final original = result[index];
+      original['after'] = change['after'];
+      original['title'] = change['title'];
+      original['location'] = change['location'];
+      if (jsonEncode(original['before']) == jsonEncode(original['after']))
+        result.removeAt(index);
+    } else {
+      result.add(change);
+    }
+  }
+  return result;
+}
+
 Future<void> recordCrewChanges(
     SharedPreferences prefs, Map<String, dynamic> board,
     {required Map<String, dynamic> previous, bool collect = true}) async {
@@ -74,8 +98,10 @@ Future<void> recordCrewChanges(
       ? <String, dynamic>{'baseline': previous, 'changes': <dynamic>[]}
       : Map<String, dynamic>.from(jsonDecode(raw));
   if (collect) {
-    (data['changes'] as List)
-        .addAll(boardChanges(data['baseline'] as Map, board));
+    data['changes'] = compactCrewChanges([
+      ...(data['changes'] as List),
+      ...boardChanges(data['baseline'] as Map, board)
+    ]);
   }
   data['baseline'] = board;
   if (!await prefs.setString(crewChangesKey, jsonEncode(data))) {

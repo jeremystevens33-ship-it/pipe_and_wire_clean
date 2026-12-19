@@ -7,13 +7,19 @@ Updated December 18, 2026.
 ### Phone review
 
 1. [ ] **Job Materials** — final phone pass: six rows of categories, washer-to-lock-ring selection, anchor choices, reducing fitting sizes, mud ring depth and Job Board opening response. Jeremy accepted the main catalog and preferred parentheses-style text export after Motorola-to-iPhone sharing; recheck the added blank lines.
-2. [ ] **Fraction Calculator** — Jeremy verified history and recall on Motorola; check the new bordered history cards and larger lettering on the next build.
-3. [ ] **Job Board saving** — cancel the saved-location picker without losing the draft; add a naming dialog to the Save icon and verify reopening named jobs for editing.
+2. [ ] **Fraction Calculator** — Jeremy verified history on both phones; recheck the safe-area border and tapping the Recall row to expand, then Recall answer.
+3. [ ] **Job Board saving** — named saving and opening implemented, including preservation of the current job when switching. Verify on both phones.
 4. [ ] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Recheck revised PDF headings, shaded column labels and quantities without EA on the next build.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
-6. [ ] **iPhone layout** — home logo size (all six menu viewport tests passed), Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics.
+6. [ ] **iPhone layout** — fixed logo position, Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics.
 7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
-8. [ ] **Job Board sharing** — investigate the 45 changes ready to send count, Send Update/Save flow, and tapping Share PW with no visible response. Recheck Foreman/Worker guidance and verify receipt and application of a known change before closing the exchange item.
+8. [ ] **Job Board sharing** — consolidate repeated status/material edits and use optional report messages with an explicit Share PW file action. Verify actual file delivery and receiving/applying a known change on both phones.
+
+#### Two-phone Job Board walkthrough
+
+- Foreman (iPhone): name and save a disposable demo board, set the crew profile job to the same name, add a worker and assign two tasks. Share Job Board through Messages or Files.
+- Worker (Motorola): open the received file from Open File, preview and replace the demo board. Select the correct worker and verify My Assignments. Complete one task and request 25 connectors on the other. Send Update, review changes, add an optional message, Share PW file, then mark shared only after sending.
+- Foreman: open the returned report, Save report, then Received Reports → Apply Changes. Verify the task completion and exact material quantity. Inventory stays unchanged. Send a separate message-only report to confirm it does not require Apply Changes.
 
 ### Release preparation
 
@@ -22,7 +28,7 @@ Updated December 18, 2026.
 11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
 12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
-The final materials and voice regression run passed 20 tests, and the history, Job Board, PDF and menu regression run passed 29 tests. The earlier category-grid build was installed on the Motorola; the latest PDF/history polish and EA/extension boxes are included in the source checkpoint for the next phone builds. Physical phone checks above remain open for this handoff, which started at `1fbe40f`.
+The final materials and voice regression run passed 20 tests. The current morning regression run passed all 39 tests, including a safe-area history check, stable menu logo, named-job switching, a simulated native-share attachment and explicit foreman report application. The physical two-phone exchange and visual checks remain open.
 
 ### Future development
 

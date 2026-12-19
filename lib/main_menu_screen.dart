@@ -64,10 +64,7 @@ class _MenuBodyLayout extends MultiChildLayoutDelegate {
     final logoHeight = size.height - panelLimit;
     layoutChild(
         _MenuPart.logo, BoxConstraints.tight(Size(size.width, logoHeight)));
-    positionChild(
-        _MenuPart.logo,
-        Offset(
-            0, panel.height + (size.height - panel.height - logoHeight) / 2));
+    positionChild(_MenuPart.logo, Offset(0, panelLimit));
   }
 
   @override

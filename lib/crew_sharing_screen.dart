@@ -20,6 +20,7 @@ class CrewSharingScreen extends StatefulWidget {
       required this.restoreBoard,
       required this.addWorkers,
       required this.removeWorker,
+      this.beforeReplaceBoard,
       this.initialForeman,
       this.initialFileContents,
       this.initialAction});
@@ -29,6 +30,7 @@ class CrewSharingScreen extends StatefulWidget {
   final String? initialAction;
   final Future<Map<String, dynamic>> Function() getBoard;
   final Future<void> Function(Map<String, dynamic>) applyBoard;
+  final Future<void> Function()? beforeReplaceBoard;
   final Future<void> Function() restoreBoard;
   @override
   State<CrewSharingScreen> createState() => _CrewSharingScreenState();
@@ -73,8 +75,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       final prefs = await SharedPreferences.getInstance();
       final changes = prefs.getString(crewChangesKey);
       if (changes != null) {
-        _outgoing.addAll((jsonDecode(changes)['changes'] as List)
-            .map((item) => Map<String, dynamic>.from(item)));
+        _outgoing
+            .addAll(compactCrewChanges(jsonDecode(changes)['changes'] as List));
       }
       final raw = prefs.getString(_key);
       if (raw != null) {
@@ -114,9 +116,10 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
   }
 
   Future<void> _quickAction() async {
+    var completed = true;
     final success = await _run(() async {
       if (widget.initialAction == 'send') {
-        await _send(false);
+        completed = await _send(false);
       } else if (widget.initialAction == 'open') {
         await _open(contentsOverride: widget.initialFileContents);
       } else if (await _confirm(
@@ -126,7 +129,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         await widget.restoreBoard();
       }
     });
-    if (success && mounted) Navigator.pop(context);
+    if (success && completed && mounted) Navigator.pop(context);
   }
 
   Future<void> _save() async {
@@ -171,7 +174,9 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
 
   Future<List<String>?> _entry(
       String title, List<String> labels, List<String> values,
-      {bool bulkNames = false}) async {
+      {bool bulkNames = false,
+      bool allowEmpty = false,
+      String actionLabel = 'Save'}) async {
     final controllers =
         values.map((value) => TextEditingController(text: value)).toList();
     final key = GlobalKey<FormState>();
@@ -211,7 +216,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                                                 labelText: labels[i],
                                                 border:
                                                     const OutlineInputBorder()),
-                                            validator: (value) => i == 0 &&
+                                            validator: (value) => !allowEmpty &&
+                                                    i == 0 &&
                                                     (value == null ||
                                                         value.trim().isEmpty)
                                                 ? 'Enter ${labels[i]}'
@@ -230,7 +236,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                                   .map((item) => item.text.trim())
                                   .toList());
                       },
-                      child: const Text('Save'))
+                      child: Text(actionLabel))
                 ]));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     for (final controller in controllers) {
@@ -315,7 +321,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                   ])) ??
       false;
 
-  Future<void> _send(bool update) async {
+  Future<bool> _send(bool update) async {
     if (_name.isEmpty || _job.isEmpty) {
       await _profile();
     }
@@ -329,24 +335,34 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           !await _confirm(
               'Share Job Update?',
               'Includes this job’s tasks, notes, materials, inventory, saved material buttons, locations, and crew names/phone numbers. The recipient previews it before replacing their board.',
-              'Choose recipient')) return;
+              'Choose recipient')) return false;
     } else {
       if (_outgoing.isNotEmpty &&
           !await _confirm(
               '${_outgoing.length} changes ready to send',
               _outgoing.map(describeCrewChange).join('\n\n'),
-              'Continue')) return;
-      final values = await _entry('Send update', [
-        'Update message — completed work or materials needed'
-      ], [
-        _outgoing.isEmpty ? '' : _outgoing.map(describeCrewChange).join('\n\n')
-      ]);
-      if (!mounted || values == null) return;
+              'Continue')) return false;
+      final values = await _entry(
+          'Send update',
+          [
+            _outgoing.isEmpty
+                ? 'Update message — completed work or materials needed'
+                : 'Additional message (optional)'
+          ],
+          [''],
+          allowEmpty: _outgoing.isNotEmpty,
+          actionLabel: 'Share PW file');
+      if (!mounted || values == null) return false;
       if (values.first.length > 10000) {
         throw StateError(
             'Split this report into smaller updates (maximum 10,000 characters).');
       }
-      payload = {'message': values.first, 'changes': _outgoing};
+      payload = {
+        'message': values.first.isEmpty
+            ? '${_outgoing.length} task or material changes'
+            : values.first,
+        'changes': _outgoing
+      };
     }
     final packet = CrewPacket(
         kind: update ? 'job_update' : 'report',
@@ -356,12 +372,10 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     final contents = packet.encode();
     if (utf8.encode(contents).length > 1024 * 1024)
       throw StateError('This update exceeds the 1 MB file limit.');
-    if (!mounted) return;
+    if (!mounted) return false;
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (!mounted) return;
-    await AppShare.file(
-        filename: packet.filename,
-        contents: contents);
+    if (!mounted) return false;
+    await AppShare.file(filename: packet.filename, contents: contents);
     if (_outgoing.isNotEmpty &&
         mounted &&
         await _confirm(
@@ -372,12 +386,14 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       final data = Map<String, dynamic>.from(
           jsonDecode(prefs.getString(crewChangesKey)!));
       final ids = _outgoing.map((c) => c['id']).toSet();
-      (data['changes'] as List).removeWhere((c) => ids.contains(c['id']));
+      data['changes'] = compactCrewChanges(data['changes'] as List)
+        ..removeWhere((c) => ids.contains(c['id']));
       if (!await prefs.setString(crewChangesKey, jsonEncode(data))) {
         throw StateError('Could not update the outgoing list.');
       }
       _outgoing.clear();
     }
+    return true;
   }
 
   Future<void> _open({String? contentsOverride}) async {
@@ -402,12 +418,15 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         'Job: ${packet.job}\nFrom: ${packet.sender}\nPrepared: ${packet.created.toLocal()}\n\n';
     if (packet.kind == 'report') {
       final changes = packet.payload['changes'] as List? ?? [];
+      final changeSummary = changes.isEmpty
+          ? ''
+          : '\n\n${changes.map((change) => describeCrewChange(change as Map)).join('\n\n')}';
       final instructions = changes.isEmpty
           ? 'This report contains a message only. Saving it does not change tasks, requested materials, or inventory. No Apply Changes step is needed.'
           : 'Saving keeps this report without changing the board. To apply its task and requested-material changes, open Job Board → Foreman → Received Reports and tap Apply Changes. Inventory counts are not changed.';
       if (!await _confirm(
               'Import Crew Report?',
-              '$heading${packet.payload['message']}\n\n$instructions',
+              '$heading${packet.payload['message']}$changeSummary\n\n$instructions',
               'Save report') ||
           !mounted) return;
       _reports.insert(0, {
@@ -433,6 +452,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
               '$heading${(payload['tasks'] as List).length} tasks\n${(payload['inventory'] as List).length} stock entries\n${(payload['materialButtons'] as List).length} saved button choices\n${roster.length} crew members\n\nThis REPLACES the current board and inventory; counts are not added together. A backup of the current board is kept. Local changes must be reported first. Sender names are not verified.',
               'Replace board') ||
           !mounted) return;
+      await widget.beforeReplaceBoard?.call();
       await widget.applyBoard(payload);
       _job = packet.job;
       _roster

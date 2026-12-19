@@ -399,91 +399,104 @@ class _FeetInchFractionCalculatorState
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: const Color(0xFF171719),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: Color(0xFF9E9E9E), width: 1.2),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (context) => SafeArea(
         top: false,
+        minimum: const EdgeInsets.fromLTRB(6, 0, 6, 8),
         child: FractionallySizedBox(
           heightFactor: .72,
-          child: Column(children: [
-            Container(
-                decoration: const BoxDecoration(
-                    color: Color(0xFF303034),
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(16)),
-                    border: Border(
-                        bottom:
-                            BorderSide(color: Color(0xFFE53935), width: 2))),
-                child: ListTile(
-                  title: const Text('Calculation History',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 23)),
-                  trailing: IconButton(
-                      tooltip: 'Close history',
-                      icon: const Icon(Icons.close, color: Colors.white),
-                      onPressed: () => Navigator.pop(context)),
-                )),
-            if (_history.isEmpty)
-              const Expanded(
-                  child: Center(
-                      child: Text('Complete a calculation to see it here.',
-                          style: TextStyle(color: Colors.white70))))
-            else
-              Expanded(
-                  child: ListView.separated(
-                padding: const EdgeInsets.all(10),
-                itemCount: _history.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = _history[index];
-                  return Material(
-                      color: index.isEven
-                          ? const Color(0xFF2D2D30)
-                          : const Color(0xFF222225),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: const BorderSide(color: Color(0xFF77777B))),
-                      clipBehavior: Clip.antiAlias,
-                      child: ExpansionTile(
-                        shape: const Border(),
-                        collapsedShape: const Border(),
-                        iconColor: Colors.white,
-                        collapsedIconColor: Colors.white70,
-                        title: Text(item.equation,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 18)),
-                        subtitle: Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  padding: EdgeInsets.zero),
-                              onPressed: () => Navigator.pop(context, item),
-                              child: Text('= ${item.answer}  ·  Recall',
-                                  style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold)),
-                            )),
-                        children: [
-                          for (final step in item.steps)
-                            Container(
-                                width: double.infinity,
-                                color: const Color(0xFF19191B),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 10),
-                                child: Text(step,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 18))),
-                        ],
-                      ));
-                },
-              )),
-          ]),
+          child: Material(
+              key: const ValueKey('history-panel'),
+              color: const Color(0xFF171719),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFF9E9E9E), width: 1.2)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                Container(
+                    decoration: const BoxDecoration(
+                        color: Color(0xFF303034),
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(16)),
+                        border: Border(
+                            bottom: BorderSide(
+                                color: Color(0xFFE53935), width: 2))),
+                    child: ListTile(
+                      title: const Text('Calculation History',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 23)),
+                      trailing: IconButton(
+                          tooltip: 'Close history',
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(context)),
+                    )),
+                if (_history.isEmpty)
+                  const Expanded(
+                      child: Center(
+                          child: Text('Complete a calculation to see it here.',
+                              style: TextStyle(color: Colors.white70))))
+                else
+                  Expanded(
+                      child: ListView.separated(
+                    padding: const EdgeInsets.all(10),
+                    itemCount: _history.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = _history[index];
+                      return Material(
+                          color: index.isEven
+                              ? const Color(0xFF2D2D30)
+                              : const Color(0xFF222225),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              side: const BorderSide(color: Color(0xFF77777B))),
+                          clipBehavior: Clip.antiAlias,
+                          child: ExpansionTile(
+                            shape: const Border(),
+                            collapsedShape: const Border(),
+                            iconColor: Colors.white,
+                            collapsedIconColor: Colors.white70,
+                            title: Text(item.equation,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 18)),
+                            subtitle: Text('= ${item.answer}  ·  Recall',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold)),
+                            children: [
+                              for (final step in item.steps)
+                                Container(
+                                    width: double.infinity,
+                                    color: const Color(0xFF19191B),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 10),
+                                    child: Text(step,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 18))),
+                              Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                          onPressed: () =>
+                                              Navigator.pop(context, item),
+                                          icon: const Icon(Icons.history),
+                                          label: const Text('Recall answer'),
+                                          style: FilledButton.styleFrom(
+                                              backgroundColor:
+                                                  const Color(0xFFE53935),
+                                              foregroundColor: Colors.white,
+                                              minimumSize:
+                                                  const Size(0, 44))))),
+                            ],
+                          ));
+                    },
+                  )),
+              ])),
         ),
       ),
     );

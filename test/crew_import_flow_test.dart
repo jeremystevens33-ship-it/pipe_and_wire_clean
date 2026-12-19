@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/crew_changes.dart';
@@ -10,14 +11,24 @@ Map<String, dynamic> copy(Map<String, dynamic> value) =>
     Map<String, dynamic>.from(jsonDecode(jsonEncode(value)));
 
 Map<String, dynamic> initialBoard() => {
-  'tasks': [
-    {'id': 'task-1', 'title': 'Lighting', 'location': 'Level 1',
-      'worker': '', 'status': 'Not started', 'materials': <dynamic>[]},
-  ],
-  'daily': <dynamic>[], 'generalMaterials': <dynamic>[],
-  'inventory': [{'balance': 25}],
-  'materialButtons': <dynamic>[], 'locations': ['Level 1'],
-};
+      'tasks': [
+        {
+          'id': 'task-1',
+          'title': 'Lighting',
+          'location': 'Level 1',
+          'worker': '',
+          'status': 'Not started',
+          'materials': <dynamic>[]
+        },
+      ],
+      'daily': <dynamic>[],
+      'generalMaterials': <dynamic>[],
+      'inventory': [
+        {'balance': 25}
+      ],
+      'materialButtons': <dynamic>[],
+      'locations': ['Level 1'],
+    };
 
 class ImportHarness {
   Map<String, dynamic> board = initialBoard();
@@ -25,8 +36,13 @@ class ImportHarness {
   Future<void> mount(WidgetTester tester, CrewPacket packet) async {
     SharedPreferences.setMockInitialValues({
       'pipe_wire_crew_v1': jsonEncode({
-        'name': 'Receiver', 'job': 'VA parking structure', 'profileId': 'receiver',
-        'foreman': true, 'roster': [], 'reports': [], 'applied': [],
+        'name': 'Receiver',
+        'job': 'VA parking structure',
+        'profileId': 'receiver',
+        'foreman': true,
+        'roster': [],
+        'reports': [],
+        'applied': [],
       }),
     });
     tester.view.physicalSize = const Size(500, 1100);
@@ -35,20 +51,31 @@ class ImportHarness {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {
       Future<void> open(bool incoming) async {
-        await Navigator.push<void>(context, MaterialPageRoute(builder: (_) =>
-            CrewSharingScreen(
-              initialAction: incoming ? 'open' : null,
-              initialFileContents: incoming ? packet.encode() : null,
-              initialForeman: true,
-              getBoard: () async => copy(board),
-              applyBoard: (value) async { applications++; board = copy(value); },
-              restoreBoard: () async {}, addWorkers: () async {},
-              removeWorker: () async {},
-            )));
+        await Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+                builder: (_) => CrewSharingScreen(
+                      initialAction: incoming ? 'open' : null,
+                      initialFileContents: incoming ? packet.encode() : null,
+                      initialForeman: true,
+                      getBoard: () async => copy(board),
+                      applyBoard: (value) async {
+                        applications++;
+                        board = copy(value);
+                      },
+                      restoreBoard: () async {},
+                      addWorkers: () async {},
+                      removeWorker: () async {},
+                    )));
       }
-      return Scaffold(body: Column(children: [
-        TextButton(onPressed: () => open(true), child: const Text('Incoming attachment')),
-        TextButton(onPressed: () => open(false), child: const Text('Open Foreman')),
+
+      return Scaffold(
+          body: Column(children: [
+        TextButton(
+            onPressed: () => open(true),
+            child: const Text('Incoming attachment')),
+        TextButton(
+            onPressed: () => open(false), child: const Text('Open Foreman')),
       ]));
     })));
     await tester.tap(find.text('Incoming attachment'));
@@ -68,25 +95,99 @@ class ImportHarness {
 }
 
 void main() {
-  testWidgets('attachment report saves first, then explicitly applies changes without changing inventory', (tester) async {
+  testWidgets(
+      'Worker sends the compacted report attachment; foreman can apply it',
+      (tester) async {
+    final before = initialBoard();
+    final after = initialBoard();
+    after['tasks'][0]['status'] = 'Completed';
+    after['tasks'][0]['materials'] = [
+      {
+        'name': 'Connector',
+        'quantity': '25',
+        'unit': 'each',
+        'size': '1"',
+        'state': 'Needed'
+      }
+    ];
+    SharedPreferences.setMockInitialValues({
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Worker',
+        'job': 'VA parking structure',
+        'profileId': 'worker',
+        'foreman': false,
+        'roster': [],
+        'reports': [],
+        'applied': []
+      }),
+      crewChangesKey: jsonEncode(
+          {'baseline': after, 'changes': boardChanges(before, after)}),
+    });
+    CrewPacket? sent;
+    const channel = MethodChannel('pipe_and_wire/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      expect(call.method, 'shareFile');
+      sent = CrewPacket.decode(call.arguments['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(MaterialApp(
+        home: CrewSharingScreen(
+            initialForeman: false,
+            initialAction: 'send',
+            getBoard: () async => after,
+            applyBoard: (_) async {},
+            restoreBoard: () async {},
+            addWorkers: () async {},
+            removeWorker: () async {})));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('2 changes ready to send'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Share PW file'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(sent, isNotNull);
+    final result = applyCrewChanges(before, sent!.payload['changes']);
+    expect(result['tasks'][0]['status'], 'Completed');
+    expect(result['tasks'][0]['materials'][0]['quantity'], '25');
+    await tester.tap(find.text('Mark shared'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString(crewChangesKey)!)['changes'], isEmpty);
+  });
+  testWidgets(
+      'attachment report saves first, then explicitly applies changes without changing inventory',
+      (tester) async {
     final harness = ImportHarness();
     final updated = initialBoard();
     updated['tasks'][0]['status'] = 'Completed';
-    final packet = CrewPacket(kind: 'report', sender: 'Jeremy',
-        job: 'VA parking structure', payload: {
+    final packet = CrewPacket(
+        kind: 'report',
+        sender: 'Jeremy',
+        job: 'VA parking structure',
+        payload: {
           'message': 'Lighting complete',
           'changes': boardChanges(initialBoard(), updated),
         });
     await harness.mount(tester, packet);
     expect(find.text('Import Crew Report?'), findsOneWidget);
-    expect(find.textContaining('Job Board → Foreman → Received Reports'), findsOneWidget);
+    expect(find.textContaining('Job Board → Foreman → Received Reports'),
+        findsOneWidget);
     await tester.tap(find.text('Save report'));
     await tester.pumpAndSettle();
     expect(find.text('Incoming attachment'), findsOneWidget);
     expect(harness.applications, 0);
     expect(harness.board['tasks'][0]['status'], 'Not started');
     final prefs = await SharedPreferences.getInstance();
-    expect(jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['reports'], hasLength(1));
+    expect(jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['reports'],
+        hasLength(1));
     await harness.reports(tester);
     final apply = find.text('APPLY CHANGES');
     await tester.ensureVisible(apply);
@@ -103,11 +204,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('message-only report is saved with no Apply Changes action', (tester) async {
+  testWidgets('message-only report is saved with no Apply Changes action',
+      (tester) async {
     final harness = ImportHarness();
-    await harness.mount(tester, CrewPacket(kind: 'report', sender: 'Jeremy',
-        job: 'VA parking structure', payload: {'message': 'Fixtures arrive tomorrow'}));
-    expect(find.textContaining('No Apply Changes step is needed.'), findsOneWidget);
+    await harness.mount(
+        tester,
+        CrewPacket(
+            kind: 'report',
+            sender: 'Jeremy',
+            job: 'VA parking structure',
+            payload: {'message': 'Fixtures arrive tomorrow'}));
+    expect(find.textContaining('No Apply Changes step is needed.'),
+        findsOneWidget);
     await tester.tap(find.text('Save report'));
     await tester.pumpAndSettle();
     await harness.reports(tester);
@@ -118,14 +226,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Job Update replaces board and roster after confirmation without a second Apply', (tester) async {
+  testWidgets(
+      'Job Update replaces board and roster after confirmation without a second Apply',
+      (tester) async {
     final harness = ImportHarness();
     final replacement = initialBoard();
     replacement['tasks'][0]['title'] = 'Received task';
     replacement['inventory'][0]['balance'] = 40;
-    replacement['crewRoster'] = [{'id': 'jeremy', 'name': 'Jeremy', 'phone': ''}];
-    await harness.mount(tester, CrewPacket(kind: 'job_update', sender: 'Jeremy',
-        job: 'VA parking structure', payload: replacement));
+    replacement['crewRoster'] = [
+      {'id': 'jeremy', 'name': 'Jeremy', 'phone': ''}
+    ];
+    await harness.mount(
+        tester,
+        CrewPacket(
+            kind: 'job_update',
+            sender: 'Jeremy',
+            job: 'VA parking structure',
+            payload: replacement));
     expect(find.text('Replace current Job Board?'), findsOneWidget);
     expect(harness.applications, 0);
     await tester.tap(find.text('Replace board'));

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/crew_changes.dart';
+import '../lib/crew_packet.dart';
 
 void main() {
   Map<String, dynamic> board(String status) => {
@@ -24,6 +25,31 @@ void main() {
     expect(result['tasks'][0]['status'], 'Completed');
     expect(result['inventory'][0]['balance'], 25);
     expect(before['tasks'][0]['status'], 'Not started');
+  });
+  test('repeated worker material edits and status changes send as final values',
+      () {
+    final initial = board('Not started');
+    var before = initial;
+    final edits = <Map<String, dynamic>>[];
+    for (var quantity = 1; quantity <= 45; quantity++) {
+      final after = board('In progress');
+      after['tasks'][0]['materials'] = [
+        {'name': 'Connector', 'quantity': '$quantity'}
+      ];
+      edits.addAll(boardChanges(before, after));
+      before = after;
+    }
+    final compact = compactCrewChanges(edits);
+    expect(compact, hasLength(2));
+    final packet = CrewPacket(
+        kind: 'report',
+        sender: 'Worker',
+        job: 'Job A',
+        payload: {'message': 'Material request', 'changes': compact});
+    final received = CrewPacket.decode(packet.encode());
+    final result = applyCrewChanges(initial, received.payload['changes']);
+    expect(result['tasks'][0]['status'], 'In progress');
+    expect(result['tasks'][0]['materials'], before['tasks'][0]['materials']);
   });
   test('conflicting update and replay leave original board intact', () {
     final changes = boardChanges(board('Not started'), board('Completed'));

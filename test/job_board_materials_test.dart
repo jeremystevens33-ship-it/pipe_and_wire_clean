@@ -48,8 +48,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save current job'));
     await tester.pumpAndSettle();
-    expect(find.text('Job saved on this phone. Reopen Job Board to continue.'),
+    await tester.enterText(field('Job name'), 'Room 201 rough-in');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved Room 201 rough-in. Open saved jobs to continue.'),
         findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+        jsonDecode(prefs.getString('job_board_saved_jobs_v1')!)[
+            'Room 201 rough-in']['board']['tasks'],
+        hasLength(2));
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
@@ -58,6 +66,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New task'), findsOneWidget);
     expect(find.text('Lighting'), findsOneWidget);
+    final saved = Map<String, dynamic>.from(
+        jsonDecode(prefs.getString('job_board_saved_jobs_v1')!));
+    final other = Map<String, dynamic>.from(
+        jsonDecode(jsonEncode(saved['Room 201 rough-in'])));
+    other['board']['tasks'] = [
+      BoardTask(id: 'other', title: 'Panel installation').toJson()
+    ];
+    other['crew'] = null;
+    other['changes'] = null;
+    saved['Second job'] = other;
+    await prefs.setString('job_board_saved_jobs_v1', jsonEncode(saved));
+    Future<void> openJob(String name) async {
+      await tester.tap(find.byTooltip('Save current job'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open saved jobs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      if (find.text('1. Task list').evaluate().isNotEmpty) {
+        await tester.tap(find.text('1. Task list'));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await openJob('Second job');
+    expect(find.text('Panel installation'), findsOneWidget);
+    await openJob('Room 201 rough-in');
+    expect(find.text('New task'), findsOneWidget);
   });
 
   testWidgets('Material share preview uses clear quantities without statuses',
