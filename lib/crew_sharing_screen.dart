@@ -417,6 +417,11 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     final heading =
         'Job: ${packet.job}\nFrom: ${packet.sender}\nPrepared: ${packet.created.toLocal()}\n\n';
     if (packet.kind == 'report') {
+      if (_job.trim().isNotEmpty &&
+          _job.trim().toLowerCase() != packet.job.trim().toLowerCase()) {
+        throw StateError(
+            'This report belongs to ${packet.job}. Open that job before importing it.');
+      }
       final changes = packet.payload['changes'] as List? ?? [];
       final changeSummary = changes.isEmpty
           ? ''

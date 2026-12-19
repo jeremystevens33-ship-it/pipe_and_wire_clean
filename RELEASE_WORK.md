@@ -8,7 +8,7 @@ Updated December 18, 2026.
 
 1. [ ] **Job Materials** — final phone pass: six rows of categories, washer-to-lock-ring selection, anchor choices, reducing fitting sizes, mud ring depth and Job Board opening response. Jeremy accepted the main catalog and preferred parentheses-style text export after Motorola-to-iPhone sharing; recheck the added blank lines.
 2. [ ] **Fraction Calculator** — Jeremy verified history on both phones; recheck the safe-area border and tapping the Recall row to expand, then Recall answer.
-3. [ ] **Job Board saving** — named saving and opening implemented, including preservation of the current job when switching. Verify on both phones.
+3. [ ] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Verify switching between VA Parking Structure and Malibu High School on both phones.
 4. [ ] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Recheck revised PDF headings, shaded column labels and quantities without EA on the next build.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
 6. [ ] **iPhone layout** — fixed logo position, Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics.

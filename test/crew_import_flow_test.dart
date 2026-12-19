@@ -95,6 +95,23 @@ class ImportHarness {
 }
 
 void main() {
+  testWidgets('A report for another job is not saved on the current job',
+      (tester) async {
+    final harness = ImportHarness();
+    await harness.mount(
+        tester,
+        CrewPacket(
+            kind: 'report',
+            sender: 'Worker',
+            job: 'Malibu High School',
+            payload: {'message': 'Different job'}));
+    expect(find.textContaining('Open that job before importing it'),
+        findsOneWidget);
+    expect(find.text('Save report'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+        jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['reports'], isEmpty);
+  });
   testWidgets(
       'Worker sends the compacted report attachment; foreman can apply it',
       (tester) async {

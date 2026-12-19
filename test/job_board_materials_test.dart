@@ -15,6 +15,94 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets(
+      'New jobs preserve the previous job and keep separate crews and reports',
+      (tester) async {
+    final originalCrew = jsonEncode({
+      'name': 'Jeremy',
+      'job': 'VA Parking Structure',
+      'profileId': 'foreman',
+      'foreman': true,
+      'roster': [
+        {'id': 'va-worker', 'name': 'Mike', 'phone': ''}
+      ],
+      'reports': [
+        {'id': 'va-report', 'message': 'VA update'}
+      ],
+      'applied': ['va-report']
+    });
+    final oldBoard = {
+      'tasks': [
+        BoardTask(id: 'va-task', title: 'Parking conduit', worker: 'Mike')
+            .toJson()
+      ],
+      'daily': [],
+      'locations': [],
+      'inventory': [],
+      'generalMaterials': [],
+      'materialButtons': [],
+      'compactTasks': true
+    };
+    final outgoing = jsonEncode({
+      'baseline': oldBoard,
+      'changes': [
+        {'id': 'va-change'}
+      ]
+    });
+    SharedPreferences.setMockInitialValues({
+      'job_board_v1': jsonEncode(oldBoard),
+      'pipe_wire_crew_v1': originalCrew,
+      'pipe_wire_changes_v1': outgoing
+    });
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New job'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Job name'), 'Malibu High School');
+    await tester.tap(find.text('Create job'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('job_board_current_name_v1'), 'Malibu High School');
+    expect(jsonDecode(prefs.getString('job_board_v1')!)['tasks'], isEmpty);
+    expect(
+        jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['roster'], isEmpty);
+    expect(
+        jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['reports'], isEmpty);
+    expect(jsonDecode(prefs.getString('pipe_wire_changes_v1')!)['changes'],
+        isEmpty);
+    final archive = jsonDecode(prefs.getString('job_board_saved_jobs_v1')!);
+    expect(archive['VA Parking Structure']['crew'], originalCrew);
+    expect(archive['VA Parking Structure']['changes'], outgoing);
+    final malibuCrew = jsonEncode({
+      'name': 'Jeremy',
+      'job': 'Malibu High School',
+      'profileId': 'malibu-foreman',
+      'foreman': true,
+      'roster': [
+        {'id': 'malibu-worker', 'name': 'Alex', 'phone': ''}
+      ],
+      'reports': [],
+      'applied': []
+    });
+    await prefs.setString('pipe_wire_crew_v1', malibuCrew);
+    Future<void> openJob(String name) async {
+      await tester.tap(find.text('Open jobs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.text(name)));
+      await tester.pumpAndSettle();
+    }
+
+    await openJob('VA Parking Structure');
+    expect(prefs.getString('pipe_wire_crew_v1'), originalCrew);
+    expect(prefs.getString('pipe_wire_changes_v1'), outgoing);
+    expect(jsonDecode(prefs.getString('job_board_v1')!)['tasks'][0]['title'],
+        'Parking conduit');
+    await openJob('Malibu High School');
+    expect(prefs.getString('pipe_wire_crew_v1'), malibuCrew);
+    expect(jsonDecode(prefs.getString('job_board_v1')!)['tasks'], isEmpty);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Saved location can be cancelled and the saved job reopens',
       (tester) async {
     SharedPreferences.setMockInitialValues({

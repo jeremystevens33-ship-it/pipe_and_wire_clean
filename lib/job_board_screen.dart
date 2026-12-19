@@ -324,6 +324,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   final _workerControllers = <String, ExpansibleController>{};
   final _workerHeaderKeys = <String, GlobalKey>{};
   String _activeWorker = '';
+  String _activeJobName = '';
   bool _activeForeman = true;
   final _workersHeaderKey = GlobalKey();
   final _locationsHeaderKey = GlobalKey();
@@ -677,9 +678,14 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
   Future<void> _loadCrewNames() async {
     final prefs = await SharedPreferences.getInstance();
+    _activeJobName = prefs.getString(_currentJobNameKey) ?? '';
+    _activeWorker = '';
+    _activeForeman = true;
+    _crewNames.clear();
     final raw = prefs.getString('pipe_wire_crew_v1');
     if (raw == null) return;
     final data = jsonDecode(raw) as Map;
+    if (_activeJobName.isEmpty) _activeJobName = data['job'] as String? ?? '';
     _activeWorker = data['name'] as String? ?? '';
     _activeForeman = data['foreman'] as bool? ?? true;
     _crewNames
@@ -1093,7 +1099,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)) ||
           !await prefs.setString(_currentJobNameKey, name))
         throw StateError('Save failed');
-      if (mounted) _message('Saved $name. Open saved jobs to continue.');
+      if (mounted) {
+        setState(() => _activeJobName = name);
+        _message('Saved $name. Open saved jobs to continue.');
+      }
     } catch (_) {
       if (mounted)
         _message('Could not save or open this job. Please try again.');
@@ -1104,7 +1113,67 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         'board': _boardData(),
         'crew': prefs.getString('pipe_wire_crew_v1'),
         'changes': prefs.getString(crewChangesKey),
+        'beforeImport': prefs.getString('job_board_before_import_v1'),
       };
+
+  Map<String, dynamic> _savedJobs(SharedPreferences prefs) =>
+      Map<String, dynamic>.from(
+          jsonDecode(prefs.getString(_savedJobsKey) ?? '{}'));
+
+  Future<void> _newJob() async {
+    try {
+      final values = await _form('New job', ['Job name'], [''],
+          confirmLabel: 'Create job');
+      if (values == null || !mounted) return;
+      final name = values.first.trim();
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final jobs = _savedJobs(prefs);
+      final current = prefs.getString(_currentJobNameKey);
+      if (jobs.keys.any((job) => job.toLowerCase() == name.toLowerCase()) ||
+          _activeJobName.toLowerCase() == name.toLowerCase()) {
+        _message('That job already exists. Use Open jobs to switch to it.');
+        return;
+      }
+      final board = <String, dynamic>{
+        'tasks': [],
+        'daily': [],
+        'locations': [],
+        'compactTasks': true,
+        'inventory': [],
+        'generalMaterials': [],
+        'materialButtons': [],
+      };
+      final selected = <String, dynamic>{
+        'board': board,
+        'crew': jsonEncode({
+          'name': '',
+          'profileId': '',
+          'job': name,
+          'foreman': true,
+          'roster': [],
+          'reports': [],
+          'applied': []
+        }),
+        'changes': jsonEncode({'baseline': board, 'changes': []}),
+      };
+      await _switchJob(prefs, jobs, current, name, selected);
+      if (mounted) _message('Created $name. Set up its crew to get started.');
+    } catch (_) {
+      if (mounted) _message('Could not create a new job. Please try again.');
+    }
+  }
+
+  Future<void> _chooseSavedJob() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      await _openSavedJob(
+          prefs, _savedJobs(prefs), prefs.getString(_currentJobNameKey));
+    } catch (_) {
+      if (mounted) _message('Could not open the saved job. Please try again.');
+    }
+  }
 
   Future<void> _archiveCurrentNamedJob() async {
     await _pendingSave;
@@ -1145,20 +1214,66 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
               ],
             ));
     if (!mounted || name == null || name == current) return;
+    await _switchJob(prefs, jobs, current, name,
+        Map<String, dynamic>.from(jobs[name] as Map));
+    if (mounted) _message('Opened $name. Your previous job was saved.');
+  }
+
+  Future<void> _switchJob(SharedPreferences prefs, Map<String, dynamic> jobs,
+      String? current, String name, Map<String, dynamic> selected) async {
     await _pendingSave;
     if (!mounted) return;
-    final selected = Map<String, dynamic>.from(jobs[name] as Map);
-    final backupName =
-        current ?? 'Recovered job ${DateTime.now().toIso8601String()}';
-    jobs[backupName] = _namedJobSnapshot(prefs);
+    final previous = Map<String, dynamic>.from(
+        jsonDecode(jsonEncode(_namedJobSnapshot(prefs))));
+    final hasWork = _tasks.isNotEmpty ||
+        _daily.isNotEmpty ||
+        _generalMaterials.materials.isNotEmpty ||
+        _inventory.isNotEmpty ||
+        _rememberedMaterials.isNotEmpty ||
+        _savedLocations.isNotEmpty ||
+        _crewNames.isNotEmpty ||
+        _activeWorker.isNotEmpty ||
+        _activeJobName.isNotEmpty;
+    if (current != null || hasWork) {
+      final profileName = _activeJobName.trim();
+      final backupName = current ??
+          (profileName.isNotEmpty &&
+                  !jobs.keys.any(
+                      (job) => job.toLowerCase() == profileName.toLowerCase())
+              ? profileName
+              : 'Recovered job ${DateTime.now().toIso8601String()}');
+      jobs[backupName] = previous;
+    }
+    jobs[name] = selected;
     if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)))
       throw StateError('Could not preserve current job');
     if (!mounted) return;
-    await _applySharedBoard(
-        Map<String, dynamic>.from(selected['board'] as Map));
+    try {
+      await _restoreJobSnapshot(prefs, name, selected);
+    } catch (_) {
+      await _restoreJobSnapshot(prefs, current, previous);
+      rethrow;
+    }
+    if (mounted) {
+      for (final controller in _mainControllers.values) {
+        if (controller.isExpanded) controller.collapse();
+      }
+      setState(() {
+        _openMainSection = null;
+        _jobMaterialsOpen = false;
+        _infoText = _gettingStartedTip;
+      });
+    }
+  }
+
+  Future<void> _restoreJobSnapshot(SharedPreferences prefs, String? name,
+      Map<String, dynamic> selected) async {
+    await _applySharedBoard(Map<String, dynamic>.from(selected['board'] as Map),
+        backup: false);
     for (final entry in {
       'pipe_wire_crew_v1': selected['crew'],
-      crewChangesKey: selected['changes']
+      crewChangesKey: selected['changes'],
+      'job_board_before_import_v1': selected['beforeImport'],
     }.entries) {
       final value = entry.value;
       final saved = value is String
@@ -1166,16 +1281,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           : await prefs.remove(entry.key);
       if (!saved) throw StateError('Could not restore job details');
     }
-    if (!await prefs.setString(_currentJobNameKey, name))
-      throw StateError('Could not set current job');
-    _crewNames.clear();
-    _activeWorker = '';
-    _activeForeman = true;
+    final nameSaved = name == null
+        ? await prefs.remove(_currentJobNameKey)
+        : await prefs.setString(_currentJobNameKey, name);
+    if (!nameSaved) throw StateError('Could not set current job');
     await _loadCrewNames();
-    if (mounted) {
-      setState(() {});
-      _message('Opened $name. Your previous job was saved.');
-    }
   }
 
   void _message(String text) =>
@@ -3051,7 +3161,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 width: double.maxFinite,
                 child: SingleChildScrollView(
                     child: Text(
-                        'GETTING STARTED\nChoose Foreman or Worker at the top of Job Board. Create or edit your profile, or select your name from the crew list and tap That’s Me. Use Change profile to switch identities.\n\n'
+                        'GETTING STARTED\nTap New job to create a named job with its own crew and tasks. Your previous job is saved automatically. Tap Open jobs to switch between jobs. Choose Foreman or Worker, then create or edit your profile, or select your name from the crew list and tap That’s Me. Use Change profile to switch identities.\n\n'
                         'FOREMAN\nOpen Task List and tap Add to create a task. Assign workers, enter its location, dates and materials, and add instructions. Use Manage Crew Roster to add your crew. When assignments are ready, return to Foreman and tap Share Job Board. Choose the recipient in your phone’s share menu to send the job file. Send Report shares individual work changes or messages.\n\n'
                         'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and tap Open File below your assignments. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
                         'RECEIVING UPDATES\nThe foreman taps Open Pipe & Wire File, reviews the received report and taps Save report. In Foreman, open Received Reports and tap Apply Changes to update the board. Reports carry task status changes and material requests; include any additional notes in the update message. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Tap the Save icon to name the current job or open a saved job. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
@@ -3141,6 +3251,30 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
+                                  Text(
+                                      _activeJobName.isEmpty
+                                          ? 'Unsaved job'
+                                          : _activeJobName,
+                                      style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white)),
+                                  const SizedBox(height: 6),
+                                  Row(children: [
+                                    Expanded(
+                                        child: OutlinedButton.icon(
+                                            onPressed: _newJob,
+                                            icon: const Icon(Icons.add),
+                                            label: const Text('New job'))),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                        child: OutlinedButton.icon(
+                                            onPressed: _chooseSavedJob,
+                                            icon: const Icon(
+                                                Icons.folder_open_outlined),
+                                            label: const Text('Open jobs'))),
+                                  ]),
+                                  const SizedBox(height: 8),
                                   Text(
                                       '${open.length} open • ${completed.length} completed',
                                       style: const TextStyle(
