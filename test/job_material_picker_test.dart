@@ -14,6 +14,51 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('Miscellaneous and low-voltage choices use appropriate units',
+      (tester) async {
+    MaterialChoice? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: SingleChildScrollView(
+              child: MaterialCategoryPicker(
+        remembered: const [],
+        onForget: (_) {},
+        onCustom: (_) async => true,
+        onPick: (choice) async {
+          selected = choice;
+          return true;
+        },
+      ))),
+    ));
+    for (final entry in {
+      'Ceiling occupancy sensor': 'each',
+      'Wall occupancy sensor': 'each',
+      'CAT6 cable': 'feet',
+      'CAT6 connector': 'each',
+    }.entries) {
+      final category = find.text('Misc. / Low Voltage');
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      expect(find.text('Other material'), findsOneWidget);
+      final button = find.text(entry.key);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(selected?.name, entry.key);
+      expect(selected?.units.first, entry.value);
+    }
+    expect(parseMaterialCommand('100 feet of CAT 6 cable', []).unit, 'feet');
+    expect(parseMaterialCommand('12 ceiling occupancy sensors', []).name,
+        'Ceiling occupancy sensor');
+    expect(
+        parseMaterialCommand('10 EMT eleven point two five degree elbows', [])
+            .name,
+        'EMT 11.25-degree bend');
+    expect(parseMaterialCommand('25 channel nuts', []).name, 'Channel nut');
+    expect(parseMaterialCommand('25 spring nuts', []).name, 'Spring nut');
+  });
+
   testWidgets('Grouped boxes, reducing sizes and anchor selections work',
       (tester) async {
     MaterialChoice? selected;
@@ -285,7 +330,7 @@ void main() {
     await tester.pumpWidget(board());
     await tester.pumpAndSettle();
     await openMaterials();
-    await tap('Miscellaneous');
+    await tap('Misc. / Low Voltage');
     await tap('Weatherproof cover');
     expect(find.text('Material name'), findsNothing);
     await tester.enterText(field('Quantity'), '2');
@@ -308,7 +353,7 @@ void main() {
     lastMaterial = ((data()['tasks'] as List).single['materials'] as List).last;
     expect(lastMaterial['size'], '#12 AWG');
     expect(lastMaterial['unit'], 'feet');
-    await tap('Miscellaneous');
+    await tap('Misc. / Low Voltage');
     final remove = find.text('Weatherproof cover').first;
     await tester.ensureVisible(remove);
     await tester.pumpAndSettle();

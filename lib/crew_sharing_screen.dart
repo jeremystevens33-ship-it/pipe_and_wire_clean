@@ -23,11 +23,21 @@ class CrewSharingScreen extends StatefulWidget {
       this.beforeReplaceBoard,
       this.initialForeman,
       this.initialFileContents,
-      this.initialAction});
+      this.initialAction,
+      this.inlineSharing = false,
+      this.profileOnly = false,
+      this.onChanged,
+      this.sharingActionStyle,
+      this.sharingDetailBuilder});
   final String? initialFileContents;
   final bool? initialForeman;
   final Future<void> Function() addWorkers, removeWorker;
   final String? initialAction;
+  final bool inlineSharing, profileOnly;
+  final Future<void> Function()? onChanged;
+  final ButtonStyle? sharingActionStyle;
+  final Widget Function(String title, IconData icon, List<Widget> children)?
+      sharingDetailBuilder;
   final Future<Map<String, dynamic>> Function() getBoard;
   final Future<void> Function(Map<String, dynamic>) applyBoard;
   final Future<void> Function()? beforeReplaceBoard;
@@ -41,6 +51,10 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
   String _name = '', _job = '';
   String _profileId = '';
   bool _showIdentity = false;
+  int _taskCount = 0;
+  int _locationCount = 0;
+  bool _hasMaterials = false;
+  bool _showRoster = false;
   final _profileChoices = ExpansibleController();
   void _ensureRosterIds() {
     for (final person in _roster) {
@@ -72,6 +86,12 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       _applied.clear();
       _outgoing.clear();
       final board = await widget.getBoard(); // Wait for task/material saves.
+      final tasks = board["tasks"] as List;
+      _taskCount = tasks.length;
+      _locationCount = (board["locations"] as List? ?? []).length;
+      _hasMaterials =
+          tasks.any((task) => (task["materials"] as List? ?? []).isNotEmpty) ||
+              (board["generalMaterials"] as List? ?? []).isNotEmpty;
       final prefs = await SharedPreferences.getInstance();
       final changes = prefs.getString(crewChangesKey);
       if (changes != null) {
@@ -93,7 +113,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _ensureRosterIds();
       }
       _foreman = widget.initialForeman ?? _foreman;
-      _showIdentity = _name.isEmpty;
+      _showIdentity = widget.profileOnly || _name.isEmpty;
       final known = _roster.map((p) => p['name']!.trim().toLowerCase()).toSet();
       for (final task in board['tasks'] as List) {
         for (final name in formatSpokenWorkers(task['worker'] as String? ?? '')
@@ -105,7 +125,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         }
       }
       _ensureRosterIds();
-      await _save();
+      if (!widget.profileOnly && mounted) await _save();
     } catch (_) {
       _failed = true;
     }
@@ -124,7 +144,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         await _open(contentsOverride: widget.initialFileContents);
       } else if (await _confirm(
           'Restore previous board?',
-          'Replace this board with the backup kept before the last imported Job Update?',
+          'Replace the current tasks, materials, notes, locations and inventory with the backup from before the last board import or applied report? Your current profile stays active. Use Open jobs for a different saved job.',
           'Restore')) {
         await widget.restoreBoard();
       }
@@ -153,6 +173,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     setState(() => _busy = true);
     try {
       await action();
+      if (widget.inlineSharing && mounted) await widget.onChanged?.call();
     } catch (error) {
       success = false;
       if (mounted)
@@ -254,6 +275,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     _job = values[1];
     _showIdentity = false;
     await _save();
+    if (widget.profileOnly && mounted) Navigator.pop(context);
   }
 
   Future<void> _person([Map<String, String>? person]) async {
@@ -295,10 +317,10 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       rethrow;
     }
     if (!mounted) return;
-    _profileChoices.collapse();
+    if (!_foreman) _profileChoices.collapse();
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Active profile: $_name')));
-    if (!_foreman) Navigator.pop(context, 'workers');
+    if (!_foreman || widget.profileOnly) Navigator.pop(context, 'workers');
     if (_foreman) setState(() => _showIdentity = false);
   }
 
@@ -428,7 +450,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           : '\n\n${changes.map((change) => describeCrewChange(change as Map)).join('\n\n')}';
       final instructions = changes.isEmpty
           ? 'This report contains a message only. Saving it does not change tasks, requested materials, or inventory. No Apply Changes step is needed.'
-          : 'Saving keeps this report without changing the board. To apply its task and requested-material changes, open Job Board → Foreman → Received Reports and tap Apply Changes. Inventory counts are not changed.';
+          : 'Saving keeps this report without changing the board. To apply its task and requested-material changes, open Job Board → Sharing & Files → Received Reports and tap Apply Changes. Inventory counts are not changed.';
       if (!await _confirm(
               'Import Crew Report?',
               '$heading${packet.payload['message']}$changeSummary\n\n$instructions',
@@ -499,300 +521,329 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           borderRadius: BorderRadius.circular(6),
           side: const BorderSide(color: Color(0xFFE53935))));
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          title: Text(widget.initialAction == null
-              ? (_foreman ? 'FOREMAN' : 'WORKER')
-              : widget.initialAction == 'send'
+  int get _nextStep {
+    if (_name.isEmpty) return 0;
+    if (_taskCount == 0) return 1;
+    if (_roster.isEmpty) return 2;
+    if (_locationCount == 0) return 3;
+    if (!_hasMaterials) return 4;
+    return 5;
+  }
+
+  String get _foremanTip => switch (_nextStep) {
+        0 => 'Start by creating your foreman profile.',
+        1 => '1. Task List: Add the work you need completed.',
+        2 => '2. Workers: Add your crew, then assign them to tasks.',
+        3 => '3. Location: Add rooms or areas and organize the tasks.',
+        4 =>
+          '4. Materials: Add what the crew needs. Assign materials to tasks when ready.',
+        _ =>
+          'Share the Job Board with your crew from Sharing & Files. Open received updates there and apply their changes.',
+      };
+
+  ButtonStyle _stepStyle(int step) => _nextStep == step
+      ? _actionStyle.copyWith(
+          backgroundColor: const WidgetStatePropertyAll(Color(0xFFB71C1C)))
+      : _actionStyle;
+
+  Widget _sharingDetail(String title, IconData icon, List<Widget> children) =>
+      widget.sharingDetailBuilder?.call(title, icon, children) ??
+      ExpansionTile(title: Text(title), children: children);
+
+  List<Widget> _sharingActions() => [
+        if (_foreman)
+          FilledButton.icon(
+              style: widget.sharingActionStyle ?? _actionStyle,
+              onPressed: _busy ? null : () => _run(() => _send(true)),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('SHARE JOB BOARD'))
+        else ...[
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(_outgoing.isEmpty
+                  ? 'No changes waiting to send. You can still send a message.'
+                  : '${_outgoing.length} task or material changes ready to review and send.')),
+          FilledButton.icon(
+              style: widget.sharingActionStyle ?? _actionStyle,
+              onPressed: _busy ? null : () => _run(() => _send(false)),
+              icon: const Icon(Icons.send_outlined),
+              label: Text(_outgoing.isEmpty
                   ? 'SEND UPDATE'
-                  : widget.initialAction == 'open'
-                      ? 'OPEN FILE'
-                      : 'RESTORE'),
-          actions: widget.initialAction != null
+                  : 'SEND UPDATE (${_outgoing.length})')),
+        ],
+        const SizedBox(height: 8),
+        FilledButton.icon(
+            style: widget.sharingActionStyle ?? _actionStyle,
+            onPressed: _busy ? null : () => _run(_open),
+            icon: const Icon(Icons.folder_open),
+            label: const Text('OPEN PIPE & WIRE FILE')),
+        const SizedBox(height: 8),
+        FilledButton(
+            style: widget.sharingActionStyle ?? _actionStyle,
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                      if (await _confirm(
+                          'Restore previous board?',
+                          'Replace the current tasks, materials, notes, locations and inventory with the backup from before the last board import or applied report? Your current profile stays active. Use Open jobs for a different saved job.',
+                          'Restore')) await widget.restoreBoard();
+                    }),
+            child: const Text('RESTORE PREVIOUS BOARD')),
+        const SizedBox(height: 16),
+        _sharingDetail('SHARING & RESTORE HELP', Icons.help_outline, [
+          Text(_foreman
+              ? 'Share Job Board sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. Open received updates and apply changes before sharing the next board.'
+              : 'Send Update sends your changed task statuses, material requests and optional message to the foreman. Open Pipe & Wire File to import the latest job and review your assignments.'),
+          const SizedBox(height: 12),
+          const Text(
+              'Choose recipients in your phone’s share menu. Save received attachments to Files or Downloads, then open them here.'),
+          const SizedBox(height: 12),
+          const Text(
+              'Restore Previous Board replaces the current board contents with the backup from before the last board import or applied report. To switch between saved jobs, use Open jobs in the folder menu.'),
+        ]),
+        if (widget.sharingDetailBuilder == null) const SizedBox(height: 8),
+        _sharingDetail(
+            'RECEIVED REPORTS (${_reports.length})', Icons.inbox_outlined, [
+          if (_reports.isEmpty)
+            const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('No reports received yet.')),
+          for (final report in _reports)
+            Column(children: [
+              ListTile(
+                  title: Text('${report['sender']} • ${report['job']}'),
+                  subtitle: Text(report['message'] as String)),
+              if (_foreman && (report['changes'] as List? ?? []).isNotEmpty)
+                OutlinedButton(
+                    onPressed: _busy || report['changesApplied'] == true
+                        ? null
+                        : () => _run(() => _applyReport(report)),
+                    child: Text(report['changesApplied'] == true
+                        ? 'CHANGES APPLIED'
+                        : 'APPLY CHANGES')),
+            ]),
+        ]),
+      ];
+
+  Widget _inlineSharing() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_failed) return const Text('Could not open saved crew data.');
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _sharingActions());
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.inlineSharing
+      ? _inlineSharing()
+      : Scaffold(
+          appBar: AppBar(
+              title: Text(widget.initialAction == null
+                  ? (_foreman ? 'FOREMAN' : 'WORKER')
+                  : widget.initialAction == 'send'
+                      ? 'SEND UPDATE'
+                      : widget.initialAction == 'open'
+                          ? 'OPEN FILE'
+                          : 'RESTORE'),
+              actions: widget.initialAction != null
+                  ? null
+                  : [
+                      IconButton(
+                          tooltip: 'Change profile',
+                          onPressed: _busy || _loading
+                              ? null
+                              : () => setState(
+                                  () => _showIdentity = !_showIdentity),
+                          icon: const Icon(Icons.manage_accounts_outlined)),
+                    ]),
+          bottomNavigationBar: widget.initialAction != null
               ? null
-              : [
-                  IconButton(
-                      tooltip: 'Change profile',
-                      onPressed: _busy || _loading
-                          ? null
-                          : () =>
-                              setState(() => _showIdentity = !_showIdentity),
-                      icon: const Icon(Icons.manage_accounts_outlined)),
-                ]),
-      bottomNavigationBar: widget.initialAction != null
-          ? null
-          : JobBoardInfoBar(
-              text: _showIdentity
-                  ? 'Choose your name and tap “That’s Me,” or create a profile.'
-                  : _foreman
-                      ? 'Open tasks, assign workers, or manage the crew. Share Job Board sends the board to your crew.'
-                      : 'Open your assignments to update progress, request materials, or send an update.'),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _failed
-              ? const Center(
-                  child: Text(
-                      'Could not open saved crew data. Nothing was changed.'))
-              : widget.initialAction != null
-                  ? Center(
-                      child: _busy
-                          ? const CircularProgressIndicator()
-                          : FilledButton(
-                              style: _actionStyle,
-                              onPressed: _quickAction,
-                              child: const Text('TRY AGAIN')))
-                  : SafeArea(
-                      child:
-                          ListView(padding: const EdgeInsets.all(6), children: [
-                      if (!_showIdentity && _name.isNotEmpty)
-                        Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            child: Text(_job.isEmpty ? _name : '$_name • $_job',
-                                style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold))),
-                      if (!_foreman && !_showIdentity)
-                        FilledButton(
-                            style: _actionStyle,
-                            onPressed: _busy
-                                ? null
-                                : () => Navigator.pop(context, 'workers'),
-                            child: const Text('MY ASSIGNMENTS')),
-                      if (_foreman) ...[
-                        Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                  child: FilledButton(
-                                      style: _actionStyle,
-                                      onPressed: _busy
-                                          ? null
-                                          : () =>
-                                              Navigator.pop(context, 'tasks'),
-                                      child: const FittedBox(
-                                          child: Text('TASK LIST')))),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                  child: FilledButton(
-                                      style: _actionStyle,
-                                      onPressed: _busy
-                                          ? null
-                                          : () =>
-                                              Navigator.pop(context, 'workers'),
-                                      child: const FittedBox(
-                                          child: Text('WORKERS')))),
-                            ]),
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          Expanded(
-                              child: FilledButton(
+              : JobBoardInfoBar(
+                  text: _showIdentity
+                      ? 'Choose your name and tap “That’s Me,” or create a profile.'
+                      : _foreman
+                          ? _foremanTip
+                          : 'Open your assignments to update progress, request materials, or send an update.'),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _failed
+                  ? const Center(
+                      child: Text(
+                          'Could not open saved crew data. Nothing was changed.'))
+                  : widget.initialAction != null
+                      ? Center(
+                          child: _busy
+                              ? const CircularProgressIndicator()
+                              : FilledButton(
                                   style: _actionStyle,
-                                  onPressed: _busy
-                                      ? null
-                                      : () =>
-                                          Navigator.pop(context, 'locations'),
-                                  child: const FittedBox(
-                                      child: Text('LOCATION')))),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: FilledButton(
-                                  style: _actionStyle,
-                                  onPressed: _busy
-                                      ? null
-                                      : () =>
-                                          Navigator.pop(context, 'materials'),
-                                  child: const FittedBox(
-                                      child: Text('MATERIALS')))),
-                        ]),
-                        const SizedBox(height: 12),
-                        ExpansionTile(
-                            title:
-                                Text('MANAGE CREW ROSTER (${_roster.length})'),
-                            children: [
-                              SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                      style: _actionStyle,
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(() => _person()),
-                                      icon: const Icon(Icons.add),
-                                      label: const Text('ADD CREW MEMBERS'))),
-                              for (final person in _roster)
-                                ListTile(
-                                    title: Text(person['name']!),
-                                    subtitle: Text(person['phone']!),
-                                    onTap: _busy
+                                  onPressed: _quickAction,
+                                  child: const Text('TRY AGAIN')))
+                      : SafeArea(
+                          child: ListView(
+                              padding: const EdgeInsets.all(6),
+                              children: [
+                              if (!_showIdentity && _name.isNotEmpty)
+                                Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                    child: Text(
+                                        _job.isEmpty
+                                            ? _name
+                                            : '$_name • ${_job.toUpperCase()}',
+                                        style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold))),
+                              if (_showIdentity) ...[
+                                OutlinedButton.icon(
+                                    onPressed:
+                                        _busy ? null : () => _run(_profile),
+                                    icon: const Icon(Icons.person_add_outlined),
+                                    label: const Text('CREATE / EDIT PROFILE')),
+                                const SizedBox(height: 12),
+                                if (!_foreman && _roster.isNotEmpty)
+                                  ExpansionTile(
+                                      controller: _profileChoices,
+                                      initiallyExpanded: true,
+                                      title: const Text('CHOOSE YOUR NAME'),
+                                      children: [
+                                        for (final person in _roster)
+                                          ListTile(
+                                              title: Text(person['name']!),
+                                              subtitle:
+                                                  Text(person['phone'] ?? ''),
+                                              leading: Icon(
+                                                  _profileId == person['id']
+                                                      ? Icons.check_circle
+                                                      : Icons.person_outline),
+                                              onTap: _busy
+                                                  ? null
+                                                  : () => _run(() =>
+                                                      _useProfile(person)),
+                                              trailing: TextButton(
+                                                  onPressed: _busy
+                                                      ? null
+                                                      : () => _run(() =>
+                                                          _useProfile(person)),
+                                                  child: Text(
+                                                      _profileId == person['id']
+                                                          ? 'ACTIVE'
+                                                          : 'THAT’S ME'))),
+                                      ]),
+                                const SizedBox(height: 12),
+                              ],
+                              if (!widget.profileOnly &&
+                                  !_foreman &&
+                                  !_showIdentity)
+                                FilledButton(
+                                    style: _actionStyle,
+                                    onPressed: _busy
                                         ? null
-                                        : () => _run(() => _person(person)),
-                                    trailing: IconButton(
-                                        icon: const Icon(Icons.delete_outline),
-                                        onPressed: _busy
-                                            ? null
-                                            : () => _run(() async {
-                                                  if (await _confirm(
-                                                      'Remove crew member?',
-                                                      'Remove ${person['name']} from this roster?',
-                                                      'Remove')) {
-                                                    _roster.remove(person);
-                                                    await _save();
-                                                  }
-                                                }))),
-                            ]),
-                      ],
-                      if (_showIdentity) ...[
-                        ListTile(
-                            title: Text(_name.isEmpty
-                                ? (_roster.isEmpty
-                                    ? 'Create a profile or add workers'
-                                    : 'Choose your name below')
-                                : _name),
-                            subtitle:
-                                Text(_job.isEmpty ? 'Choose a job name' : _job),
-                            trailing: const Icon(Icons.edit_outlined),
-                            onTap: _busy ? null : () => _run(_profile)),
-                        ExpansionTile(
-                            controller: _profileChoices,
-                            initiallyExpanded: true,
-                            title: const Text('CHOOSE YOUR NAME'),
-                            trailing: !_foreman
-                                ? null
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                        : () =>
+                                            Navigator.pop(context, 'workers'),
+                                    child: const Text('MY ASSIGNMENTS')),
+                              if (!widget.profileOnly && _foreman) ...[
+                                Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                        IconButton(
-                                            tooltip: 'Add workers',
-                                            icon: const Icon(Icons.add),
+                                      Expanded(
+                                          child: FilledButton(
+                                              style: _stepStyle(1),
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => Navigator.pop(
+                                                      context, 'tasks'),
+                                              child: const FittedBox(
+                                                  child:
+                                                      Text('1. TASK LIST')))),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                          child: FilledButton(
+                                              style: _stepStyle(2),
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => setState(() =>
+                                                      _showRoster =
+                                                          !_showRoster),
+                                              child: const FittedBox(
+                                                  child: Text('2. WORKERS')))),
+                                    ]),
+                                const SizedBox(height: 12),
+                                Row(children: [
+                                  Expanded(
+                                      child: FilledButton(
+                                          style: _stepStyle(3),
+                                          onPressed: _busy
+                                              ? null
+                                              : () => Navigator.pop(
+                                                  context, 'locations'),
+                                          child: const FittedBox(
+                                              child: Text('3. LOCATION')))),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                      child: FilledButton(
+                                          style: _stepStyle(4),
+                                          onPressed: _busy
+                                              ? null
+                                              : () => Navigator.pop(
+                                                  context, 'materials'),
+                                          child: const FittedBox(
+                                              child: Text('4. MATERIALS')))),
+                                ]),
+                                const SizedBox(height: 12),
+                                if (_showRoster) ...[
+                                  Text('Crew roster (${_roster.length})'),
+                                  SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => Navigator.pop(
+                                                  context, 'workers'),
+                                          child: const Text(
+                                              'VIEW WORKER ASSIGNMENTS'))),
+                                  SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                          style: _actionStyle,
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _run(() => _person()),
+                                          icon: const Icon(Icons.add),
+                                          label:
+                                              const Text('ADD CREW MEMBERS'))),
+                                  for (final person in _roster)
+                                    ListTile(
+                                        title: Text(person['name']!),
+                                        subtitle: Text(person['phone']!),
+                                        onTap: _busy
+                                            ? null
+                                            : () => _run(() => _person(person)),
+                                        trailing: IconButton(
+                                            icon: const Icon(
+                                                Icons.delete_outline),
                                             onPressed: _busy
                                                 ? null
                                                 : () => _run(() async {
-                                                      await widget.addWorkers();
-                                                      await _load();
-                                                    })),
-                                        IconButton(
-                                            tooltip: 'Remove worker',
-                                            icon: const Icon(Icons.remove),
-                                            onPressed: _busy || _roster.isEmpty
-                                                ? null
-                                                : () => _run(() async {
-                                                      await widget
-                                                          .removeWorker();
-                                                      await _load();
-                                                    })),
-                                      ]),
-                            children: [
-                              for (final person in _roster)
-                                ListTile(
-                                    title: Text(person['name']!),
-                                    subtitle: Text(person['phone'] ?? ''),
-                                    leading: Icon(_profileId == person['id']
-                                        ? Icons.check_circle
-                                        : Icons.person_outline),
-                                    onTap: _busy
-                                        ? null
-                                        : () => _run(() => _useProfile(person)),
-                                    trailing: TextButton(
-                                        onPressed: _busy
-                                            ? null
-                                            : () =>
-                                                _run(() => _useProfile(person)),
-                                        child: Text(_profileId == person['id']
-                                            ? 'ACTIVE'
-                                            : 'THAT’S ME'))),
-                            ]),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                            onPressed: _busy ? null : () => _run(_profile),
-                            icon: const Icon(Icons.person_add_outlined),
-                            label: const Text('CREATE / EDIT PROFILE')),
-                        const SizedBox(height: 12),
-                      ],
-                      if (_foreman) ...[
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(_outgoing.isEmpty
-                                ? 'No task or material changes waiting to send. Complete a task or update its materials, then return here. You can also send a message below.'
-                                : '${_outgoing.length} task or material changes ready to review and send.')),
-                        FilledButton.icon(
-                            style: _actionStyle,
-                            onPressed:
-                                _busy ? null : () => _run(() => _send(false)),
-                            icon: const Icon(Icons.send_outlined),
-                            label: Text(_outgoing.isEmpty
-                                ? 'SEND REPORT'
-                                : 'SEND REPORT (${_outgoing.length})')),
-                        if (_foreman) ...[
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                              style: _actionStyle,
-                              onPressed:
-                                  _busy ? null : () => _run(() => _send(true)),
-                              icon: const Icon(Icons.share_outlined),
-                              label: const Text('SHARE JOB BOARD'))
-                        ],
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                            style: _actionStyle,
-                            onPressed: _busy ? null : () => _run(_open),
-                            icon: const Icon(Icons.folder_open),
-                            label: const Text('OPEN PIPE & WIRE FILE')),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                            style: _actionStyle,
-                            onPressed: _busy
-                                ? null
-                                : () => _run(() async {
-                                      if (await _confirm(
-                                          'Restore previous board?',
-                                          'Replace this board with the backup kept before the last imported Job Update?',
-                                          'Restore'))
-                                        await widget.restoreBoard();
-                                    }),
-                            child: const Text('RESTORE PREVIOUS BOARD')),
-                        const SizedBox(height: 12),
-                        const ExpansionTile(
-                          tilePadding: EdgeInsets.symmetric(horizontal: 12),
-                          title: Text('SHARING & RESTORE HELP'),
-                          childrenPadding: EdgeInsets.all(12),
-                          children: [
-                            Text(
-                                'Send Report shares work changes or material requests. Share Job Board sends the whole board for the crew to import.'),
-                            SizedBox(height: 12),
-                            Text(
-                                'Share through a phone app that supports files. Save received attachments to Files/Downloads, then open them here. No automatic sync or automatic sending. Saved phone numbers are a reference; choose recipients in the share app.'),
-                            SizedBox(height: 12),
-                            Text(
-                                'Restore Previous Board replaces the current board with the backup saved before your last board import. It is not an undo button for individual edits.'),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ExpansionTile(
-                            title:
-                                Text('RECEIVED REPORTS (${_reports.length})'),
-                            children: [
-                              for (final report in _reports)
-                                Column(children: [
-                                  ListTile(
-                                      title: Text(
-                                          '${report['sender']} • ${report['job']}'),
-                                      subtitle:
-                                          Text(report['message'] as String)),
-                                  if ((report['changes'] as List? ?? [])
-                                      .isNotEmpty)
-                                    OutlinedButton(
-                                        onPressed: _busy ||
-                                                report['changesApplied'] == true
-                                            ? null
-                                            : () => _run(
-                                                () => _applyReport(report)),
-                                        child: Text(
-                                            report['changesApplied'] == true
-                                                ? 'CHANGES APPLIED'
-                                                : 'APPLY CHANGES')),
-                                ]),
-                            ]),
-                      ],
-                    ])));
+                                                      if (await _confirm(
+                                                          'Remove crew member?',
+                                                          'Remove ${person['name']} from this roster?',
+                                                          'Remove')) {
+                                                        _roster.remove(person);
+                                                        await _save();
+                                                      }
+                                                    }))),
+                                ],
+                              ],
+                              if (!widget.profileOnly && _foreman)
+                                ExpansionTile(
+                                    title: Text(_reports.isEmpty
+                                        ? 'SHARING & FILES'
+                                        : 'SHARING & FILES (${_reports.length})'),
+                                    leading:
+                                        const Icon(Icons.folder_open_outlined),
+                                    expandedCrossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: _sharingActions()),
+                            ])));
 }

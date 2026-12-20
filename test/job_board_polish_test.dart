@@ -16,6 +16,69 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets('Foreman and worker use role-specific sections on the same board',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'job_board_v1': jsonEncode({
+        'tasks': [
+          BoardTask(id: 'p', title: 'Blue phones', worker: 'Priscilla')
+              .toJson(),
+          BoardTask(id: 'g', title: 'Wire pull', worker: 'Garrett').toJson(),
+        ],
+        'daily': [],
+      }),
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Jeremy',
+        'job': 'Office Renovation',
+        'profileId': 'j',
+        'foreman': true,
+        'roster': [
+          {'id': 'p', 'name': 'Priscilla', 'phone': ''},
+          {'id': 'g', 'name': 'Garrett', 'phone': ''},
+        ],
+        'reports': [],
+        'applied': [],
+      }),
+    });
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('JEREMY • OFFICE RENOVATION'), findsOneWidget);
+    expect(find.text('FOREMAN'), findsNothing);
+    final sharing = find.text('7. Sharing & files');
+    await tester.ensureVisible(sharing);
+    await tester.tap(sharing);
+    await tester.pumpAndSettle();
+    expect(find.text('SHARE JOB BOARD'), findsOneWidget);
+    expect(find.text('SEND REPORT'), findsNothing);
+    expect(find.text('SEND UPDATE'), findsNothing);
+    await tester.tap(find.byTooltip('Change profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Worker'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Priscilla'));
+    await tester.pumpAndSettle();
+    expect(find.text('PRISCILLA • OFFICE RENOVATION'), findsOneWidget);
+    expect(find.text('4. Workers'), findsNothing);
+    expect(find.text('5. Calendar & due dates'), findsNothing);
+    final assignments = find.text('1. My assignments');
+    await tester.ensureVisible(assignments);
+    await tester.tap(assignments);
+    await tester.pumpAndSettle();
+    expect(find.text('Blue phones'), findsOneWidget);
+    expect(find.text('Wire pull'), findsNothing);
+    final workerSharing = find.text('4. Sharing & files');
+    await tester.ensureVisible(workerSharing);
+    await tester.tap(workerSharing);
+    await tester.pumpAndSettle();
+    expect(find.text('SEND UPDATE'), findsOneWidget);
+    expect(find.text('SHARE JOB BOARD'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Custom coupling saves a reusable type with size separate',
       (tester) async {
     MaterialEntryResult? result;
@@ -69,7 +132,7 @@ void main() {
     expect(splitMaterialName('Wire', '#12 THHN').name, '#12 THHN');
   });
 
-  testWidgets('Board opens with five closed cards and retains saved tasks',
+  testWidgets('Board opens with six closed cards and retains saved tasks',
       (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
@@ -86,7 +149,7 @@ void main() {
     expect(find.text('ADD'), findsNothing);
     final tiles =
         tester.widgetList<ExpansionTile>(find.byType(ExpansionTile)).toList();
-    expect(tiles, hasLength(5));
+    expect(tiles, hasLength(6));
     expect(tiles.every((tile) => !tile.initiallyExpanded), isTrue);
     expect(find.text('Saved lighting'), findsNothing);
     expect(find.text('All'), findsNothing);
@@ -167,19 +230,25 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     Map data() => jsonDecode(prefs.getString('job_board_v1')!) as Map;
-    await tester.tap(find.byTooltip('Clear board'));
+    await tester.tap(find.byTooltip('Jobs and profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear board'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect((data()['tasks'] as List).length, 1);
-    await tester.tap(find.byTooltip('Clear board'));
+    await tester.tap(find.byTooltip('Jobs and profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear board'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Clear board'));
     await tester.pumpAndSettle();
     expect(data()['tasks'], isEmpty);
     expect(data()['daily'], isEmpty);
     expect((data()['materialButtons'] as List).length, 1);
-    await tester.tap(find.byTooltip('Clear board'));
+    await tester.tap(find.byTooltip('Jobs and profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear board'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Also remove saved material buttons'));
     await tester.tap(find.text('Clear board'));

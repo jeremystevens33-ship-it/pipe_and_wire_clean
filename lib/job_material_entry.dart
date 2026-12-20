@@ -718,7 +718,7 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                     category == 'Wire'
                         ? 'Wire & Cable'
                         : category == 'Custom'
-                            ? 'Miscellaneous'
+                            ? 'Misc. / Low Voltage'
                             : category,
                     () => setState(() {
                           _category = _category == category ? null : category;
@@ -749,7 +749,9 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                                   ? 'Choose wire gauge or cable'
                                   : _category == 'Ground Pigtails'
                                       ? 'Choose ground pigtail gauge'
-                                      : 'Choose ${_category!.toLowerCase()} type',
+                                      : _category == 'Custom'
+                                          ? 'Choose miscellaneous or low-voltage material'
+                                          : 'Choose ${_category!.toLowerCase()} type',
                               style: const TextStyle(color: Colors.white70)),
                           const SizedBox(height: 8),
                           MaterialButtonGrid(

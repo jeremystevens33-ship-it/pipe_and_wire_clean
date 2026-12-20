@@ -231,9 +231,11 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAll('°', ' degree ')
       .replaceAllMapped(
           RegExp(
-              r'\b(ten|fifteen|twenty two and a half|twenty two point five|thirty|forty five|ninety)(?=\s+degrees?\b)'),
+              r'\b(ten|eleven point two five|eleven and a quarter|fifteen|twenty two and a half|twenty two point five|thirty|forty five|ninety)(?=\s+degrees?\b)'),
           (match) => const {
                 'ten': '10',
+                'eleven point two five': '11.25',
+                'eleven and a quarter': '11.25',
                 'fifteen': '15',
                 'twenty two and a half': '22.5',
                 'twenty two point five': '22.5',
@@ -241,7 +243,7 @@ VoiceMaterialDraft parseMaterialCommand(
                 'forty five': '45',
                 'ninety': '90'
               }[match[1]]!)
-      .replaceAllMapped(RegExp(r'\b(10|15|22\.5|30|45|90)s\b'),
+      .replaceAllMapped(RegExp(r'\b(10|11\.25|15|22\.5|30|45|90)s\b'),
           (match) => '${match[1]} degree bend')
       .replaceAll(RegExp(r'\b(?:degrees)\b'), 'degree')
       .replaceAll(RegExp(r'\b(?:bends?|elbows?|kicks?)\b'), 'bend')
@@ -258,6 +260,8 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAll(RegExp(r'\bemt(?=\s+strut straps?\b)'), 'thin wall')
       .replaceAll(RegExp(r'\brigid(?=\s+strut straps?\b)'), 'standard')
       .replaceAll(RegExp(r'\bconnectors\b'), 'connector')
+      .replaceAll(RegExp(r'\bcat\s*6\b'), 'cat6')
+      .replaceAll(RegExp(r'\bsensors\b'), 'sensor')
       .replaceAll(RegExp(r'\bcouplings\b'), 'coupling')
       .replaceAll(RegExp(r'\bstraps\b'), 'strap')
       .replaceAll(RegExp(r'\bfixtures\b'), 'fixture')

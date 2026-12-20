@@ -1,24 +1,24 @@
 # Pipe & Wire — Release Work
 
-Updated December 18, 2026.
+Updated December 20, 2026.
 
 ## Current release checklist
 
 ### Phone review
 
 1. [ ] **Job Materials** — final phone pass: six rows of categories, washer-to-lock-ring selection, anchor choices, reducing fitting sizes, mud ring depth and Job Board opening response. Jeremy accepted the main catalog and preferred parentheses-style text export after Motorola-to-iPhone sharing; recheck the added blank lines.
-2. [ ] **Fraction Calculator** — Jeremy verified history on both phones; recheck the safe-area border and tapping the Recall row to expand, then Recall answer.
+2. [x] **Fraction Calculator** — Jeremy verified on iPhone that history fits, the entire Recall row expands, and Recall answer brings the result back to the display. Previous Motorola history check passed.
 3. [ ] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Verify switching between VA Parking Structure and Malibu High School on both phones.
 4. [ ] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Recheck revised PDF headings, shaded column labels and quantities without EA on the next build.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
-6. [ ] **iPhone layout** — fixed logo position, Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics.
+6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics. Home logo stays fixed when menus open (confirmed on iPhone).
 7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
-8. [ ] **Job Board sharing** — consolidate repeated status/material edits and use optional report messages with an explicit Share PW file action. Verify actual file delivery and receiving/applying a known change on both phones.
+8. [ ] **Job Board sharing** — foreman and worker now use one role-specific board. Jeremy accepted the consolidated layout. Verify actual file delivery and receiving/applying a known change on both phones.
 
 #### Two-phone Job Board walkthrough
 
-- Foreman (iPhone): name and save a disposable demo board, set the crew profile job to the same name, add a worker and assign two tasks. Share Job Board through Messages or Files.
-- Worker (Motorola): open the received file from Open File, preview and replace the demo board. Select the correct worker and verify My Assignments. Complete one task and request 25 connectors on the other. Send Update, review changes, add an optional message, Share PW file, then mark shared only after sending.
+- Foreman (Motorola): use Jeremy's Office Renovation demo board with assigned tasks. Open Sharing & Files → Share Job Board and send through Messages or Files.
+- Worker (iPhone): open the received file under Sharing & Files → Open Pipe & Wire File, preview and replace the demo board. Choose Priscilla with the profile icon; verify My Assignments shows only her tasks. Complete one task and request materials on another. Send Update, review changes, add an optional message, Share PW file, then mark shared only after sending.
 - Foreman: open the returned report, Save report, then Received Reports → Apply Changes. Verify the task completion and exact material quantity. Inventory stays unchanged. Send a separate message-only report to confirm it does not require Apply Changes.
 
 ### Release preparation
@@ -28,7 +28,7 @@ Updated December 18, 2026.
 11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
 12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
-The final materials and voice regression run passed 20 tests. The current morning regression run passed all 39 tests, including a safe-area history check, stable menu logo, named-job switching, a simulated native-share attachment and explicit foreman report application. The physical two-phone exchange and visual checks remain open.
+December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange and remaining device checks are open.
 
 ### Future development
 

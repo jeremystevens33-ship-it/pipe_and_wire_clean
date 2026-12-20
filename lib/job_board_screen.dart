@@ -343,7 +343,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   bool _taskListOpen = false;
   int? _openMainSection;
   final _mainControllers = <int, ExpansibleController>{
-    for (var i = 2; i <= 6; i++) i: ExpansibleController()
+    for (var i = 2; i <= 7; i++) i: ExpansibleController()
   };
   void _mainExpanded(int section, bool expanded) {
     if (expanded) {
@@ -419,16 +419,37 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       'Choose Foreman to organize the job or Worker to view your assignments. Open Task list to add or manage tasks, or choose another section below.';
   String _infoText = _gettingStartedTip;
 
+  String get _defaultTip {
+    if (_activeWorker.isEmpty) return _gettingStartedTip;
+    if (!_activeForeman) {
+      return '1. My Assignments: Review and update work. 2. Job Materials: Request supplies. 3. Daily Notes: Record progress. 4. Sharing & Files: Send updates or open a shared job.';
+    }
+    if (_tasks.isEmpty) return '1. Task List: Add the work to be completed.';
+    if (_crewNames.isEmpty && !_tasks.any((task) => task.workers.isNotEmpty)) {
+      return '4. Workers: Add your crew and assign them to tasks.';
+    }
+    return 'Review your tasks, materials, locations and workers. Open 7. Sharing & Files to send the job to your crew.';
+  }
+
   String _mainSectionTip(int section) => _sectionTip(switch (section) {
+        4 when !_activeForeman && _activeWorker.isNotEmpty =>
+          '1. My assignments',
         1 => '1. Task list',
         2 => '2. Job materials',
         3 => '3. Location',
         4 => '4. Workers',
         5 => '5. Calendar & due dates',
-        _ => '6. Daily notes',
+        6 => '6. Daily notes',
+        _ => '7. Sharing & files',
       });
 
   String _sectionTip(String title) {
+    if (title.contains('Sharing'))
+      return _activeForeman
+          ? 'Share Job Board sends the updated job, including new assignments, to everyone you choose in your phone’s share menu. You can send it to your crew in a group message. Open Pipe & Wire File to receive worker updates, then open Received Reports and apply their changes. Restore Previous Board brings back the board contents from before your last import or applied report. Use Open jobs to switch between saved jobs.'
+          : 'Send Update shares your task progress, material requests and optional message with the foreman. Use Open Pipe & Wire File to receive the latest assignments. Restore Previous Board brings back the board contents from before your last import. Use Open jobs to switch between saved jobs.';
+    if (title.contains('My assignments'))
+      return 'Open an assigned task to update progress or request materials.';
     if (title == '1. Task list') {
       return 'Open a task to see its workers, location, materials, progress and dates. Use Add for new tasks. Check a task’s box when complete; left/right arrows browse five tasks at a time.';
     }
@@ -606,72 +627,69 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           'Could not persist this update. Your previous board backup is available.');
   }
 
+  CrewSharingScreen _crewScreen({
+    String? action,
+    bool? foreman,
+    String? initialFileContents,
+    bool inline = false,
+  }) =>
+      CrewSharingScreen(
+          initialAction: action,
+          initialFileContents: initialFileContents,
+          initialForeman: foreman,
+          inlineSharing: inline,
+          profileOnly: !inline && action == null,
+          sharingActionStyle: inline ? _boardActionStyle : null,
+          sharingDetailBuilder: inline
+              ? (title, icon, children) => _card(title, icon, children,
+                  leadingColor: _red,
+                  arrowColor: _red,
+                  bottomMargin: 8,
+                  infoTip: _sectionTip('Sharing'))
+              : null,
+          onChanged: () async {
+            await _loadCrewNames();
+            if (mounted) setState(() {});
+          },
+          addWorkers: _addWorkers,
+          removeWorker: _removeWorker,
+          getBoard: () async {
+            await _pendingSave;
+            return jsonDecode(jsonEncode(_boardData())) as Map<String, dynamic>;
+          },
+          applyBoard: _applySharedBoard,
+          beforeReplaceBoard: _archiveCurrentNamedJob,
+          restoreBoard: () async {
+            final raw = (await SharedPreferences.getInstance())
+                .getString('job_board_before_import_v1');
+            if (raw == null)
+              throw StateError(
+                  'No previous imported-board backup is available.');
+            await _applySharedBoard(Map<String, dynamic>.from(jsonDecode(raw)),
+                backup: false);
+          });
+
   Future<void> _openCrewSharing(
       {String? action, bool? foreman, String? initialFileContents}) async {
-    final destination = await Navigator.push<String>(
+    await Navigator.push<String>(
         context,
         MaterialPageRoute<String>(
             builder: (_) => Theme(
                 data: _jobBoardTheme,
-                child: CrewSharingScreen(
-                    initialAction: action,
-                    initialFileContents: initialFileContents,
-                    initialForeman: foreman,
-                    addWorkers: _addWorkers,
-                    removeWorker: _removeWorker,
-                    getBoard: () async {
-                      await _pendingSave;
-                      return jsonDecode(jsonEncode(_boardData()))
-                          as Map<String, dynamic>;
-                    },
-                    applyBoard: _applySharedBoard,
-                    beforeReplaceBoard: _archiveCurrentNamedJob,
-                    restoreBoard: () async {
-                      final raw = (await SharedPreferences.getInstance())
-                          .getString('job_board_before_import_v1');
-                      if (raw == null)
-                        throw StateError(
-                            'No previous imported-board backup is available.');
-                      await _applySharedBoard(
-                          Map<String, dynamic>.from(jsonDecode(raw)),
-                          backup: false);
-                    }))));
+                child: _crewScreen(
+                    action: action,
+                    foreman: foreman,
+                    initialFileContents: initialFileContents))));
     await _loadCrewNames();
     if (mounted) {
-      setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (destination == 'tasks') {
-          _openTaskList();
-        } else if (destination == 'locations' || destination == 'materials') {
-          final section = destination == 'locations' ? 3 : 2;
-          _mainExpanded(section, true);
-          _mainControllers[section]?.expand();
-          Future<void>.delayed(const Duration(milliseconds: 280), () {
-            final target =
-                (section == 3 ? _locationsHeaderKey : _materialsHeaderKey)
-                    .currentContext;
-            if (mounted && target != null && target.mounted) {
-              Scrollable.ensureVisible(target,
-                  alignment: 0, duration: const Duration(milliseconds: 200));
-            }
-          });
-        } else if (destination == 'workers' ||
-            (action != null && !_activeForeman && _activeWorker.isNotEmpty)) {
-          _mainExpanded(4, true);
-          _mainControllers[4]?.expand();
-          if (!_activeForeman && _activeWorker.isNotEmpty) {
-            _openMyAssignments();
-          } else {
-            Future<void>.delayed(const Duration(milliseconds: 280), () {
-              final target = _workersHeaderKey.currentContext;
-              if (mounted && target != null && target.mounted) {
-                Scrollable.ensureVisible(target,
-                    alignment: 0, duration: const Duration(milliseconds: 200));
-              }
-            });
-          }
-        }
+      for (final controller in _mainControllers.values) {
+        if (controller.isExpanded) controller.collapse();
+      }
+      setState(() {
+        _taskListOpen = false;
+        _openMainSection = null;
+        _activeBoardSection = null;
+        _infoText = _gettingStartedTip;
       });
     }
   }
@@ -726,6 +744,31 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     }
     if (!await prefs.setString('pipe_wire_crew_v1', jsonEncode(data))) {
       if (mounted) _message('Could not save workers. Please try again.');
+      return;
+    }
+    await _loadCrewNames();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editWorkerContact(String worker) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('pipe_wire_crew_v1');
+    if (raw == null || !mounted) return;
+    final data = Map<String, dynamic>.from(jsonDecode(raw));
+    final roster = data['roster'] as List;
+    final index = roster.indexWhere(
+        (person) => _workerKey(person['name'] as String) == _workerKey(worker));
+    final phone = index < 0 ? '' : roster[index]['phone'] as String? ?? '';
+    final values =
+        await _form('Crew contact', ['Phone number (optional)'], [phone]);
+    if (values == null || !mounted) return;
+    if (index < 0) {
+      roster.add({'id': newCrewId(), 'name': worker, 'phone': values.first});
+    } else {
+      roster[index]['phone'] = values.first;
+    }
+    if (!await prefs.setString('pipe_wire_crew_v1', jsonEncode(data))) {
+      if (mounted) _message('Could not save this contact.');
       return;
     }
     await _loadCrewNames();
@@ -863,20 +906,72 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   String _workerKey(String name) =>
       name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
-  void _openMyAssignments() {
-    _mainExpanded(4, true);
-    _mainControllers[4]?.expand();
-    _workerControllers
-        .putIfAbsent(_activeWorker, ExpansibleController.new)
-        .expand();
-    Future<void>.delayed(const Duration(milliseconds: 300), () {
-      final target = _workerHeaderKeys[_activeWorker]?.currentContext;
-      if (mounted && target != null && target.mounted) {
-        Scrollable.ensureVisible(target,
-            alignment: 0, duration: const Duration(milliseconds: 200));
-      }
-    });
+  List<String> _uniqueWorkerNames(Iterable<String> names) {
+    final unique = <String, String>{};
+    for (final name in names) {
+      final key = _workerKey(name);
+      if (key.isNotEmpty) unique.putIfAbsent(key, () => name.trim());
+    }
+    return unique.values.toList();
   }
+
+  String _canonicalWorkers(String text) {
+    final roster = {for (final name in _crewNames) _workerKey(name): name};
+    final names = formatSpokenWorkers(text)
+        .split(',')
+        .map((name) => roster[_workerKey(name)] ?? name.trim());
+    return _uniqueWorkerNames(names).join(', ');
+  }
+
+  Widget _taskWorkerPicker(TextEditingController controller) => StatefulBuilder(
+      builder: (context, update) => ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final assigned = _canonicalWorkers(value.text)
+                .split(',')
+                .where((name) => name.trim().isNotEmpty)
+                .map((name) => name.trim())
+                .toList();
+            final selected = assigned.map(_workerKey).toSet();
+            final choices = _uniqueWorkerNames([
+              ..._crewNames,
+              if (_activeWorker.isNotEmpty) _activeWorker,
+              ...assigned
+            ]);
+            return InputDecorator(
+                decoration: const InputDecoration(
+                    labelText: 'Assign workers', border: OutlineInputBorder()),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (choices.isEmpty) const Text('No crew members yet.'),
+                      Wrap(spacing: 6, runSpacing: 4, children: [
+                        for (final name in choices)
+                          FilterChip(
+                              label: Text(name),
+                              selected: selected.contains(_workerKey(name)),
+                              onSelected: (checked) {
+                                final names = [
+                                  ...assigned.where((worker) =>
+                                      _workerKey(worker) != _workerKey(name)),
+                                  if (checked) name
+                                ];
+                                controller.text =
+                                    _canonicalWorkers(names.join(', '));
+                              }),
+                      ]),
+                      TextButton.icon(
+                          onPressed: () async {
+                            await _addWorkers();
+                            if (context.mounted) update(() {});
+                          },
+                          icon: const Icon(Icons.person_add_outlined),
+                          label: const Text('Add worker')),
+                      if (assigned.isEmpty)
+                        const Text('Unassigned',
+                            style: TextStyle(color: Colors.white70)),
+                    ]));
+          }));
 
   List<BoardTask> _tasksForWorker(String worker) {
     final assigned = _tasks
@@ -908,34 +1003,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             if (i > 0) const SizedBox(height: 8),
             _taskCard(assigned[i], section: 4),
           ],
-          if (!_activeForeman &&
-              _activeWorker.isNotEmpty &&
-              _workerKey(worker) == _workerKey(_activeWorker)) ...[
-            if (assigned.isNotEmpty) const SizedBox(height: 8),
-            _workerActionRow(
-                _workerAction(
-                    'SEND UPDATE', () => _openCrewSharing(action: 'send')),
-                _workerAction(
-                    'OPEN FILE', () => _openCrewSharing(action: 'open'))),
-            const SizedBox(height: 8),
-            _workerActionRow(
-                _workerAction(
-                    'REQUEST MATERIAL', () => _requestWorkerMaterial(worker)),
-                _workerAction(
-                    'RESTORE', () => _openCrewSharing(action: 'restore'))),
-          ],
         ]),
       ),
     ];
   }
-
-  Widget _workerActionRow(Widget first, Widget second) => SizedBox(
-      height: 48,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: first),
-        const SizedBox(width: 8),
-        Expanded(child: second)
-      ]));
 
   String? _workerAssignmentSummary(String worker) {
     final tasks =
@@ -1404,67 +1475,79 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
-                                      child: JobInputField(
-                                        textStyle:
-                                            const TextStyle(fontSize: 20),
-                                        controller: controllers[i],
-                                        minLines: 1,
-                                        maxLines: null,
-                                        appendSpeech: true,
-                                        speechSeparator:
-                                            labels[i].startsWith('Workers') ||
-                                                    labels[i]
-                                                        .startsWith('Locations')
-                                                ? ', '
-                                                : ' ',
-                                        speechPauseMillis:
-                                            labels[i].startsWith('Workers') ||
-                                                    labels[i]
-                                                        .startsWith('Locations')
-                                                ? 3000
-                                                : null,
-                                        speechTransform: labels[i]
-                                                .startsWith('Locations')
-                                            ? _formatLocationList
-                                            : labels[i].startsWith('Workers')
-                                                ? formatSpokenWorkers
-                                                : i == multiline ||
-                                                        labels[i] == 'Task name'
-                                                    ? formatInchMeasurements
-                                                    : null,
-                                        decoration: InputDecoration(
-                                            labelText: labels[i],
-                                            floatingLabelBehavior:
-                                                FloatingLabelBehavior.always,
-                                            labelStyle:
-                                                const TextStyle(fontSize: 17),
-                                            helperText: labels[i]
-                                                    .startsWith('Locations')
-                                                ? 'Speak or type locations separated by commas: Room 201, Room 104, Electric room. Tap Done to add them all.'
-                                                : null,
-                                            helperMaxLines: 3,
-                                            border: const OutlineInputBorder(
-                                                borderSide:
-                                                    BorderSide(color: _silver)),
-                                            enabledBorder:
-                                                const OutlineInputBorder(
-                                                    borderSide: BorderSide(
-                                                        color: _silver)),
-                                            focusedBorder:
-                                                const OutlineInputBorder(
-                                                    borderSide: BorderSide(
-                                                        color: _silver,
-                                                        width: 1.5))),
-                                        validator: (v) => i == 0 &&
-                                                (v == null ||
-                                                    (labels[i].startsWith(
-                                                            'Locations')
-                                                        ? _formatLocationList(v)
-                                                            .isEmpty
-                                                        : v.trim().isEmpty))
-                                            ? 'Enter ${labels[i].toLowerCase()}'
-                                            : null,
-                                      ),
+                                      child: taskDates &&
+                                              labels[i].startsWith('Workers') &&
+                                              _crewNames.isNotEmpty
+                                          ? _taskWorkerPicker(controllers[i])
+                                          : JobInputField(
+                                              textStyle:
+                                                  const TextStyle(fontSize: 20),
+                                              controller: controllers[i],
+                                              minLines: 1,
+                                              maxLines: null,
+                                              appendSpeech: true,
+                                              speechSeparator: labels[i]
+                                                          .startsWith(
+                                                              'Workers') ||
+                                                      labels[i].startsWith(
+                                                          'Locations')
+                                                  ? ', '
+                                                  : ' ',
+                                              speechPauseMillis: labels[i]
+                                                          .startsWith(
+                                                              'Workers') ||
+                                                      labels[i].startsWith(
+                                                          'Locations')
+                                                  ? 3000
+                                                  : null,
+                                              speechTransform: labels[i]
+                                                      .startsWith('Locations')
+                                                  ? _formatLocationList
+                                                  : labels[i]
+                                                          .startsWith('Workers')
+                                                      ? formatSpokenWorkers
+                                                      : i == multiline ||
+                                                              labels[i] ==
+                                                                  'Task name'
+                                                          ? formatInchMeasurements
+                                                          : null,
+                                              decoration: InputDecoration(
+                                                  labelText: labels[i],
+                                                  floatingLabelBehavior:
+                                                      FloatingLabelBehavior
+                                                          .always,
+                                                  labelStyle: const TextStyle(
+                                                      fontSize: 17),
+                                                  helperText: labels[i].startsWith(
+                                                          'Locations')
+                                                      ? 'Speak or type locations separated by commas: Room 201, Room 104, Electric room. Tap Done to add them all.'
+                                                      : null,
+                                                  helperMaxLines: 3,
+                                                  border: const OutlineInputBorder(
+                                                      borderSide: BorderSide(
+                                                          color: _silver)),
+                                                  enabledBorder:
+                                                      const OutlineInputBorder(
+                                                          borderSide: BorderSide(
+                                                              color: _silver)),
+                                                  focusedBorder:
+                                                      const OutlineInputBorder(
+                                                          borderSide: BorderSide(
+                                                              color: _silver,
+                                                              width: 1.5))),
+                                              validator: (v) => i == 0 &&
+                                                      (v == null ||
+                                                          (labels[i].startsWith(
+                                                                  'Locations')
+                                                              ? _formatLocationList(
+                                                                      v)
+                                                                  .isEmpty
+                                                              : v
+                                                                  .trim()
+                                                                  .isEmpty))
+                                                  ? 'Enter ${labels[i].toLowerCase()}'
+                                                  : null,
+                                            ),
                                     ),
                                   if (labels.contains(
                                           'Location / room (optional)') &&
@@ -1691,14 +1774,14 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       _tasks.add(BoardTask(
           id: DateTime.now().microsecondsSinceEpoch.toString(),
           title: values[0],
-          worker: formatSpokenWorkers(values[1]),
+          worker: _canonicalWorkers(values[1]),
           location: _cleanLocation(values[3]),
           start: DateTime.tryParse(values[4]),
           due: DateTime.tryParse(values[5]),
           notes: values[2]));
     } else {
       task.title = values[0];
-      task.worker = formatSpokenWorkers(values[1]);
+      task.worker = _canonicalWorkers(values[1]);
       task.notes = values[2];
       task.location = _cleanLocation(values[3]);
       task.start = DateTime.tryParse(values[4]);
@@ -1943,7 +2026,13 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   }
 
   Future<void> _dailyNote({Map<String, String>? note, BoardTask? task}) async {
-    final options = ['General', ..._tasks.map((t) => t.id)];
+    final options = [
+      'General',
+      ...(!_activeForeman && _activeWorker.isNotEmpty
+              ? _tasksForWorker(_activeWorker)
+              : _tasks)
+          .map((t) => t.id)
+    ];
     String selected = task?.id ??
         (options.contains(note?['task']) ? note!['task']! : options.first);
     final controller = TextEditingController(text: note?['text'] ?? '');
@@ -3161,11 +3250,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 width: double.maxFinite,
                 child: SingleChildScrollView(
                     child: Text(
-                        'GETTING STARTED\nTap New job to create a named job with its own crew and tasks. Your previous job is saved automatically. Tap Open jobs to switch between jobs. Choose Foreman or Worker, then create or edit your profile, or select your name from the crew list and tap That’s Me. Use Change profile to switch identities.\n\n'
-                        'FOREMAN\nOpen Task List and tap Add to create a task. Assign workers, enter its location, dates and materials, and add instructions. Use Manage Crew Roster to add your crew. When assignments are ready, return to Foreman and tap Share Job Board. Choose the recipient in your phone’s share menu to send the job file. Send Report shares individual work changes or messages.\n\n'
-                        'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and tap Open File below your assignments. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
-                        'RECEIVING UPDATES\nThe foreman taps Open Pipe & Wire File, reviews the received report and taps Save report. In Foreman, open Received Reports and tap Apply Changes to update the board. Reports carry task status changes and material requests; include any additional notes in the update message. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Tap the Save icon to name the current job or open a saved job. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
-                        'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes. Open a task to see its workers, materials, details, daily notes and dates.\n\n'
+                        'GETTING STARTED\nOpen the folder icon and tap New job to create a named job with its own crew and tasks. Your previous job is saved automatically. Use Open jobs in the folder menu to switch between jobs. Choose Foreman or Worker, then create or edit your profile, or select your name from the crew list as a Worker and tap That’s Me. Use the toolbar profile icon to switch roles or edit your profile.\n\n'
+                        'FOREMAN\nCreate your profile first. 1. Task List: Add tasks. 2. Job Materials: Add supplies. 3. Location: Organize work by area. 4. Workers: Add your crew and manage assignments. When assignments are ready, expand Sharing & Files and tap Share Job Board. Choose the crew members in your phone’s share menu, or send the file through a group message. Each worker imports the updated board and sees their own assignments.\n\n'
+                        'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and open Sharing & Files and tap Open Pipe & Wire File. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
+                        'RECEIVING UPDATES\nThe foreman opens Sharing & Files and taps Open Pipe & Wire File, reviews the received report and taps Save report. Expand Sharing & Files and open Received Reports and tap Apply Changes to update the board. Reports carry task status changes and material requests; include any additional notes in the update message. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Tap the Save icon to name the current job or open a saved job. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
+                        'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes, 7. Sharing & Files. Workers see My Assignments, Job Materials, Daily Notes and Sharing & Files. Open a task to see its workers, materials, details, daily notes and dates.\n\n'
                         'Use the left/right arrows to browse five tasks at a time. Hold a task to drag it within its page. Your order is saved. The up arrow hides task summaries; the down arrow shows workers, location, progress and due dates. Opening a task shows those details in either view.\n\nCheck a task’s box to move it to Completed. Uncheck it to reopen it. Due dates show overdue and due-today work.\n\n'
                         'Materials: tap a category, then a type. Choose or type a size and enter the quantity. Custom materials can be saved as quick buttons for other tasks. Removing a saved button leaves task materials intact.\n\n'
                         'Speak material: try “Add twelve half-inch EMT connectors.” Review the heard sentence, then check the material, size and quantity before adding. One material per sentence for now. If the microphone is unavailable, type your entry.\n\n'
@@ -3181,8 +3270,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final open = _tasks.where((t) => !t.isComplete).toList();
-    final completed = _tasks.where((t) => t.isComplete).toList();
+    final workerView = !_activeForeman && _activeWorker.isNotEmpty;
+    final roleTasks = workerView ? _tasksForWorker(_activeWorker) : _tasks;
+    final open = roleTasks.where((t) => !t.isComplete).toList();
+    final completed = roleTasks.where((t) => t.isComplete).toList();
     final matching = open.where(_matchesTaskFilter).toList();
     final lastPage =
         matching.isEmpty ? 0 : (matching.length - 1) ~/ _tasksPerPage;
@@ -3191,11 +3282,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         matching.skip(_taskPage * _tasksPerPage).take(_tasksPerPage).toList();
     final scheduled = open.where((t) => t.due != null).toList()
       ..sort((a, b) => a.due!.compareTo(b.due!));
-    final workers = {
-      if (_activeWorker.isNotEmpty) _activeWorker,
+    final workers = _uniqueWorkerNames([
       ..._crewNames,
+      if (_activeWorker.isNotEmpty) _activeWorker,
       ..._tasks.expand((t) => t.workers.isEmpty ? ['Unassigned'] : t.workers)
-    }.toList()
+    ])
       ..sort((a, b) {
         final first = _workerKey(a), second = _workerKey(b);
         final active = _workerKey(_activeWorker);
@@ -3207,20 +3298,58 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         data: _jobBoardTheme,
         child: Scaffold(
           appBar: AppBar(
-              title: const Text('JOB BOARD',
-                  style:
-                      TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
+              title: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('JOB BOARD',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w900, letterSpacing: 2))),
               centerTitle: true,
               backgroundColor: Colors.black,
+              leadingWidth: 120,
+              leading: Row(children: [
+                const SizedBox(width: 40, child: BackButton()),
+                SizedBox(
+                    width: 40,
+                    child: PopupMenuButton<String>(
+                        tooltip: 'Jobs and profile',
+                        enabled: !_loading && !_loadFailed,
+                        icon: const Icon(Icons.folder_open_outlined),
+                        onSelected: (action) {
+                          switch (action) {
+                            case 'new':
+                              _newJob();
+                            case 'open':
+                              _chooseSavedJob();
+                            case 'clear':
+                              _clearBoard();
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                  value: 'new', child: Text('New job')),
+                              PopupMenuItem(
+                                  value: 'open', child: Text('Open jobs')),
+                              PopupMenuDivider(),
+                              PopupMenuItem(
+                                  value: 'clear', child: Text('Clear board')),
+                            ])),
+                SizedBox(
+                    width: 40,
+                    child: IconButton(
+                        tooltip: 'Save current job',
+                        onPressed:
+                            _loading || _loadFailed ? null : _saveCurrentJob,
+                        icon: const Icon(Icons.save_outlined))),
+              ]),
               actions: [
-                IconButton(
-                    tooltip: 'Save current job',
-                    onPressed: _loading || _loadFailed ? null : _saveCurrentJob,
-                    icon: const Icon(Icons.save_outlined)),
-                IconButton(
-                    tooltip: 'Clear board',
-                    onPressed: _loading || _loadFailed ? null : _clearBoard,
-                    icon: const Icon(Icons.delete_sweep_outlined)),
+                PopupMenuButton<bool>(
+                    tooltip: 'Change profile',
+                    icon: const Icon(Icons.manage_accounts_outlined),
+                    onSelected: (foreman) => _openCrewSharing(foreman: foreman),
+                    itemBuilder: (_) => const [
+                          PopupMenuItem(value: true, child: Text('Foreman')),
+                          PopupMenuItem(value: false, child: Text('Worker')),
+                        ]),
                 IconButton(
                     tooltip: 'Job Board guide',
                     onPressed: _help,
@@ -3252,76 +3381,73 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                   Text(
-                                      _activeJobName.isEmpty
-                                          ? 'Unsaved job'
-                                          : _activeJobName,
+                                      [
+                                        if (_activeWorker.isNotEmpty)
+                                          _activeWorker.toUpperCase(),
+                                        _activeJobName.isEmpty
+                                            ? 'UNSAVED JOB'
+                                            : _activeJobName.toUpperCase()
+                                      ].join(' • '),
                                       style: const TextStyle(
                                           fontSize: 20,
                                           fontWeight: FontWeight.w800,
                                           color: Colors.white)),
                                   const SizedBox(height: 6),
-                                  Row(children: [
-                                    Expanded(
-                                        child: OutlinedButton.icon(
-                                            onPressed: _newJob,
-                                            icon: const Icon(Icons.add),
-                                            label: const Text('New job'))),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                        child: OutlinedButton.icon(
-                                            onPressed: _chooseSavedJob,
-                                            icon: const Icon(
-                                                Icons.folder_open_outlined),
-                                            label: const Text('Open jobs'))),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                      '${open.length} open • ${completed.length} completed',
-                                      style: const TextStyle(
-                                          color: Colors.white70)),
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                      height: 52,
-                                      child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            Expanded(
-                                                child: _workerAction(
-                                                    'FOREMAN',
-                                                    () => _openCrewSharing(
-                                                        foreman: true),
-                                                    icon: Icons
-                                                        .engineering_outlined)),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                                child: _workerAction(
-                                                    !_activeForeman &&
-                                                            _activeWorker
-                                                                .isNotEmpty
-                                                        ? 'MY ASSIGNMENTS'
-                                                        : 'WORKER',
-                                                    !_activeForeman &&
-                                                            _activeWorker
-                                                                .isNotEmpty
-                                                        ? _openMyAssignments
-                                                        : () =>
-                                                            _openCrewSharing(
-                                                                foreman: false),
-                                                    icon:
-                                                        Icons.person_outline)),
-                                          ])),
+                                  if (_activeWorker.isEmpty)
+                                    SizedBox(
+                                        height: 52,
+                                        child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Expanded(
+                                                  child: _workerAction(
+                                                      'FOREMAN',
+                                                      () => _openCrewSharing(
+                                                          foreman: true),
+                                                      icon: Icons
+                                                          .engineering_outlined)),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                  child: _workerAction(
+                                                      'WORKER',
+                                                      () => _openCrewSharing(
+                                                          foreman: false),
+                                                      icon: Icons
+                                                          .person_outline)),
+                                            ])),
                                   const SizedBox(height: 8),
                                 ])),
-                            _taskListSliver(
-                                visible, open, completed, matching.length),
+                            if (!workerView)
+                              _taskListSliver(
+                                  visible, open, completed, matching.length)
+                            else
+                              SliverToBoxAdapter(
+                                  child: _card(
+                                      '1. My assignments',
+                                      Icons.checklist,
+                                      _workerTasks(_activeWorker),
+                                      mainSection: 4,
+                                      infoTip:
+                                          'Open your assigned tasks to update progress or request materials.',
+                                      tileKey: _workersHeaderKey)),
                             SliverList.list(children: [
                               _card(
                                   '2. Job materials',
                                   Icons.inventory_2_outlined,
                                   [
-                                    _materialPicker(_generalMaterials),
-                                    if (_generalMaterials.materials.isNotEmpty)
+                                    if (workerView)
+                                      FilledButton.icon(
+                                          style: _boardActionStyle,
+                                          onPressed: () =>
+                                              _requestWorkerMaterial(
+                                                  _activeWorker),
+                                          icon: const Icon(Icons.add),
+                                          label: const Text('REQUEST MATERIAL'))
+                                    else
+                                      _materialPicker(_generalMaterials),
+                                    if (!workerView &&
+                                        _generalMaterials.materials.isNotEmpty)
                                       _card(
                                           'Unassigned materials (${_generalMaterials.materials.length})',
                                           Icons.list_alt_outlined,
@@ -3343,7 +3469,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                           subtitle:
                                               '${task.materials.where((m) => m.state == 'Needed').length} items needed',
                                           bottomMargin: 8),
-                                    if (_generalMaterials.materials.isEmpty &&
+                                    if ((workerView ||
+                                            _generalMaterials
+                                                .materials.isEmpty) &&
                                         !open
                                             .any((t) => t.materials.isNotEmpty))
                                       _empty(
@@ -3356,7 +3484,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                   subtitle: 'Needed • Purchased • On hand',
                                   onExpanded: (expanded) => setState(
                                       () => _jobMaterialsOpen = expanded),
-                                  headerAction: !_jobMaterialsOpen
+                                  headerAction: workerView || !_jobMaterialsOpen
                                       ? null
                                       : IconButton.outlined(
                                           tooltip: 'Share job materials',
@@ -3368,122 +3496,151 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                               : null,
                                           icon: const Icon(
                                               Icons.share_outlined))),
-                              _card(
-                                  '3. Location',
-                                  Icons.location_on_outlined,
-                                  [
-                                    _sectionActions(
-                                        FilledButton.icon(
-                                            style: _boardActionStyle,
-                                            onPressed: _addLocation,
-                                            icon: const Icon(Icons.add),
-                                            label: const Text('ADD')),
-                                        FilledButton.icon(
-                                            style: _boardActionStyle,
-                                            onPressed: _locations.isEmpty
-                                                ? null
-                                                : _removeLocation,
-                                            icon: const Icon(Icons.remove),
-                                            label: const Text('REMOVE'))),
-                                    for (final location in [
-                                      ..._locations,
-                                      if (_tasks.any((task) =>
-                                          task.location.trim().isEmpty))
-                                        ''
-                                    ])
-                                      _card(
-                                          location.isEmpty
-                                              ? 'No location'
-                                              : location,
-                                          Icons.place_outlined,
-                                          [
-                                            if (location.isNotEmpty)
-                                              _locationActions(location),
-                                            ..._tasks
-                                                .where((task) =>
+                              if (!workerView)
+                                _card(
+                                    '3. Location',
+                                    Icons.location_on_outlined,
+                                    [
+                                      _sectionActions(
+                                          FilledButton.icon(
+                                              style: _boardActionStyle,
+                                              onPressed: _addLocation,
+                                              icon: const Icon(Icons.add),
+                                              label: const Text('ADD')),
+                                          FilledButton.icon(
+                                              style: _boardActionStyle,
+                                              onPressed: _locations.isEmpty
+                                                  ? null
+                                                  : _removeLocation,
+                                              icon: const Icon(Icons.remove),
+                                              label: const Text('REMOVE'))),
+                                      for (final location in [
+                                        ..._locations,
+                                        if (_tasks.any((task) =>
+                                            task.location.trim().isEmpty))
+                                          ''
+                                      ])
+                                        _card(
+                                            location.isEmpty
+                                                ? 'No location'
+                                                : location,
+                                            Icons.place_outlined,
+                                            [
+                                              if (location.isNotEmpty)
+                                                _locationActions(location),
+                                              ..._tasks
+                                                  .where((task) =>
+                                                      _locationKey(
+                                                          task.location) ==
+                                                      _locationKey(location))
+                                                  .map((task) => _taskCard(task,
+                                                      section: 3))
+                                                  .toList()
+                                            ],
+                                            leadingColor: _tasks.any((task) =>
                                                     _locationKey(
                                                         task.location) ==
                                                     _locationKey(location))
-                                                .map((task) =>
-                                                    _taskCard(task, section: 3))
-                                                .toList()
-                                          ],
-                                          leadingColor: _tasks.any((task) =>
-                                                  _locationKey(task.location) ==
-                                                  _locationKey(location))
-                                              ? _red
-                                              : Colors.white,
-                                          arrowColor: _tasks.any((task) =>
-                                                  _locationKey(task.location) ==
-                                                  _locationKey(location))
-                                              ? _red
-                                              : Colors.white,
-                                          subtitle:
-                                              '${_tasks.where((task) => _locationKey(task.location) == _locationKey(location)).length} tasks',
-                                          bottomMargin: 8),
-                                    if (_locations.isEmpty && _tasks.isEmpty)
-                                      _empty(
-                                          'Add a location when adding or editing a task.'),
-                                  ],
-                                  mainSection: 3,
-                                  contentPadding:
-                                      const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                                  tileKey: _locationsHeaderKey,
-                                  subtitle: 'See tasks by room or area'),
+                                                ? _red
+                                                : Colors.white,
+                                            arrowColor: _tasks.any((task) =>
+                                                    _locationKey(
+                                                        task.location) ==
+                                                    _locationKey(location))
+                                                ? _red
+                                                : Colors.white,
+                                            subtitle:
+                                                '${_tasks.where((task) => _locationKey(task.location) == _locationKey(location)).length} tasks',
+                                            bottomMargin: 8),
+                                      if (_locations.isEmpty && _tasks.isEmpty)
+                                        _empty(
+                                            'Add a location when adding or editing a task.'),
+                                    ],
+                                    mainSection: 3,
+                                    contentPadding:
+                                        const EdgeInsets.fromLTRB(6, 0, 6, 0),
+                                    tileKey: _locationsHeaderKey,
+                                    subtitle: 'See tasks by room or area'),
+                              if (!workerView)
+                                _card(
+                                    '4. Workers',
+                                    Icons.groups_outlined,
+                                    [
+                                      _sectionActions(
+                                          FilledButton.icon(
+                                              style: _boardActionStyle,
+                                              onPressed: _addWorkers,
+                                              icon: const Icon(Icons.add),
+                                              label: const Text('ADD WORKERS')),
+                                          FilledButton.icon(
+                                              style: _boardActionStyle,
+                                              onPressed: workers.isEmpty
+                                                  ? null
+                                                  : _removeWorker,
+                                              icon: const Icon(Icons.remove),
+                                              label: const Text('REMOVE'))),
+                                      for (final worker in workers)
+                                        _card(worker, Icons.person_outline, _workerTasks(worker),
+                                            headerAction: worker == 'Unassigned'
+                                                ? null
+                                                : IconButton(
+                                                    tooltip:
+                                                        'Edit crew contact',
+                                                    onPressed: () =>
+                                                        _editWorkerContact(
+                                                            worker),
+                                                    icon: const Icon(Icons
+                                                        .contact_phone_outlined)),
+                                            tileKey:
+                                                _workerHeaderKeys.putIfAbsent(
+                                                    worker, GlobalKey.new),
+                                            contentPadding: EdgeInsets.zero,
+                                            infoTip: _sectionTip('4. Workers'),
+                                            scrollOnOpen: true,
+                                            expansionController:
+                                                _workerControllers.putIfAbsent(
+                                                    worker,
+                                                    ExpansibleController.new),
+                                            leadingColor: worker.toLowerCase() ==
+                                                    _activeWorker.toLowerCase()
+                                                ? const Color(0xFF66BB6A)
+                                                : _red,
+                                            subtitle: _workerAssignmentSummary(worker),
+                                            bottomMargin: 8),
+                                      if (workers.isEmpty)
+                                        _empty(
+                                            'Assign a worker when adding or editing a task.'),
+                                    ],
+                                    mainSection: 4,
+                                    contentPadding:
+                                        const EdgeInsets.fromLTRB(6, 0, 6, 0),
+                                    tileKey: _workersHeaderKey,
+                                    subtitle: 'View tasks by worker'),
+                              if (!workerView)
+                                _card(
+                                    '5. Calendar & due dates',
+                                    Icons.calendar_month_outlined,
+                                    [
+                                      if (scheduled.isEmpty)
+                                        _empty(
+                                            'Set due dates inside your tasks to see upcoming work.'),
+                                      for (final task in scheduled)
+                                        ListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            title: Text(task.title),
+                                            subtitle: Text(_attention(task)),
+                                            trailing: const Icon(
+                                                Icons.edit_calendar_outlined),
+                                            onTap: () =>
+                                                _pickDate(task, false)),
+                                    ],
+                                    subtitle:
+                                        '${scheduled.length} scheduled ${scheduled.length == 1 ? 'task' : 'tasks'}',
+                                    mainSection: 5),
                               _card(
-                                  '4. Workers',
-                                  Icons.groups_outlined,
-                                  [
-                                    for (final worker in workers)
-                                      _card(worker, Icons.person_outline,
-                                          _workerTasks(worker),
-                                          tileKey:
-                                              _workerHeaderKeys.putIfAbsent(
-                                                  worker, GlobalKey.new),
-                                          contentPadding: EdgeInsets.zero,
-                                          infoTip: _sectionTip('4. Workers'),
-                                          scrollOnOpen: true,
-                                          expansionController:
-                                              _workerControllers.putIfAbsent(
-                                                  worker,
-                                                  ExpansibleController.new),
-                                          leadingColor: worker.toLowerCase() ==
-                                                  _activeWorker.toLowerCase()
-                                              ? const Color(0xFF66BB6A)
-                                              : _red,
-                                          subtitle:
-                                              _workerAssignmentSummary(worker),
-                                          bottomMargin: 8),
-                                    if (workers.isEmpty)
-                                      _empty(
-                                          'Assign a worker when adding or editing a task.'),
-                                  ],
-                                  mainSection: 4,
-                                  contentPadding:
-                                      const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                                  tileKey: _workersHeaderKey,
-                                  subtitle: 'View tasks by worker'),
-                              _card(
-                                  '5. Calendar & due dates',
-                                  Icons.calendar_month_outlined,
-                                  [
-                                    if (scheduled.isEmpty)
-                                      _empty(
-                                          'Set due dates inside your tasks to see upcoming work.'),
-                                    for (final task in scheduled)
-                                      ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: Text(task.title),
-                                          subtitle: Text(_attention(task)),
-                                          trailing: const Icon(
-                                              Icons.edit_calendar_outlined),
-                                          onTap: () => _pickDate(task, false)),
-                                  ],
-                                  subtitle:
-                                      '${scheduled.length} scheduled ${scheduled.length == 1 ? 'task' : 'tasks'}',
-                                  mainSection: 5),
-                              _card(
-                                  '6. Daily notes',
+                                  workerView
+                                      ? '3. Daily notes'
+                                      : '6. Daily notes',
                                   Icons.today_outlined,
                                   [
                                     FilledButton.icon(
@@ -3506,18 +3663,37 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                         icon:
                                             const Icon(Icons.note_add_outlined),
                                         label: const Text('ADD DAILY NOTE')),
-                                    ..._daily.map(_noteRow),
+                                    ..._daily
+                                        .where((note) =>
+                                            !workerView ||
+                                            note['task'] == 'General' ||
+                                            roleTasks.any((task) =>
+                                                task.id == note['task']))
+                                        .map(_noteRow),
                                     if (_daily.isEmpty)
                                       _empty(
                                           'Capture today’s work, delays, and what comes next.'),
                                   ],
                                   subtitle:
-                                      'Notes from all tasks and general daily notes',
+                                      'Notes from tasks and general daily notes',
                                   mainSection: 6),
+                              _card(
+                                  workerView
+                                      ? '4. Sharing & files'
+                                      : '7. Sharing & files',
+                                  Icons.folder_open_outlined,
+                                  [_crewScreen(inline: true)],
+                                  mainSection: 7,
+                                  maintainState: false,
+                                  contentPadding:
+                                      const EdgeInsets.fromLTRB(6, 6, 6, 2),
+                                  subtitle:
+                                      'Share, open files and review reports'),
                             ]),
                           ]))
                     ]),
-          bottomNavigationBar: JobBoardInfoBar(text: _infoText),
+          bottomNavigationBar: JobBoardInfoBar(
+              text: _openMainSection == null ? _defaultTip : _infoText),
         ));
   }
 }

@@ -87,6 +87,11 @@ class ImportHarness {
   Future<void> reports(WidgetTester tester) async {
     await tester.tap(find.text('Open Foreman'));
     await tester.pumpAndSettle();
+    final sharing = find.text('SHARING & FILES (1)');
+    expect(find.text('RECEIVED REPORTS (1)'), findsNothing);
+    await tester.ensureVisible(sharing);
+    await tester.tap(sharing);
+    await tester.pumpAndSettle();
     final reports = find.text('RECEIVED REPORTS (1)');
     await tester.ensureVisible(reports);
     await tester.tap(reports);
@@ -195,7 +200,8 @@ void main() {
         });
     await harness.mount(tester, packet);
     expect(find.text('Import Crew Report?'), findsOneWidget);
-    expect(find.textContaining('Job Board → Foreman → Received Reports'),
+    expect(
+        find.textContaining('Job Board → Sharing & Files → Received Reports'),
         findsOneWidget);
     await tester.tap(find.text('Save report'));
     await tester.pumpAndSettle();

@@ -56,6 +56,8 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Jobs and profile'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('New job'));
     await tester.pumpAndSettle();
     await tester.enterText(field('Job name'), 'Malibu High School');
@@ -86,6 +88,8 @@ void main() {
     });
     await prefs.setString('pipe_wire_crew_v1', malibuCrew);
     Future<void> openJob(String name) async {
+      await tester.tap(find.byTooltip('Jobs and profile'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Open jobs'));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(
