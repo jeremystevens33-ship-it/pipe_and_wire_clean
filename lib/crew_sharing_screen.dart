@@ -40,7 +40,8 @@ class CrewSharingScreen extends StatefulWidget {
       sharingDetailBuilder;
   final Future<Map<String, dynamic>> Function() getBoard;
   final Future<void> Function(Map<String, dynamic>) applyBoard;
-  final Future<void> Function(String job)? beforeReplaceBoard;
+  final Future<String?> Function(String job, {required bool preservePending})?
+      beforeReplaceBoard;
   final Future<void> Function() restoreBoard;
   @override
   State<CrewSharingScreen> createState() => _CrewSharingScreenState();
@@ -51,6 +52,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
   String _name = '', _job = '';
   String _profileId = '';
   int _lastUpdateNumber = 0;
+  String? _localBackupOf;
   bool _showIdentity = false;
   int _taskCount = 0;
   int _locationCount = 0;
@@ -87,6 +89,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       _applied.clear();
       _outgoing.clear();
       _lastUpdateNumber = 0;
+      _localBackupOf = null;
       final board = await widget.getBoard(); // Wait for task/material saves.
       final tasks = board["tasks"] as List;
       _taskCount = tasks.length;
@@ -108,6 +111,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _profileId = data['profileId'] as String? ?? '';
         _lastUpdateNumber =
             (data['lastUpdateNumber'] as int? ?? 0).clamp(0, 999999).toInt();
+        _localBackupOf = data['localBackupOf'] as String?;
         _foreman = data['foreman'] as bool;
         _roster.addAll((data['roster'] as List)
             .map((item) => Map<String, String>.from(item)));
@@ -117,7 +121,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _ensureRosterIds();
       }
       final namedJob = prefs.getString('job_board_current_name_v1')?.trim();
-      if (namedJob != null && namedJob.isNotEmpty) {
+      if (_localBackupOf == null && namedJob != null && namedJob.isNotEmpty) {
         if (crewWorkerKey(_job) != crewWorkerKey(namedJob))
           _lastUpdateNumber = 0;
         _job = namedJob;
@@ -168,6 +172,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           'name': _name,
           'profileId': _profileId,
           'lastUpdateNumber': _lastUpdateNumber,
+          if (_localBackupOf != null) 'localBackupOf': _localBackupOf,
           'job': _job,
           'foreman': _foreman,
           'roster': _roster,
@@ -508,10 +513,6 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       });
       if (_reports.length > 100) _reports.removeLast();
     } else {
-      if (_outgoing.isNotEmpty) {
-        throw StateError(
-            'Send your pending changes and mark them shared before importing a replacement board.');
-      }
       final payload = packet.payload;
       final tasks = payload['tasks'] as List;
       final people = <String, Map<String, String>>{};
@@ -564,7 +565,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           : '';
       if (!await _confirm(
               'Replace current Job Board?',
-              '$heading${tasks.length} tasks\n${(payload['inventory'] as List).length} stock entries\n${(payload['materialButtons'] as List).length} saved button choices\n${roster.length} crew members\n$assignmentSummary$workerSummary\n\nThis REPLACES the current board and inventory. A backup of the current board is kept. Local changes must be reported first.',
+              '$heading${tasks.length} tasks\n${(payload['inventory'] as List).length} stock entries\n${(payload['materialButtons'] as List).length} saved button choices\n${roster.length} crew members\n$assignmentSummary$workerSummary\n\nThis replaces the current board and inventory. A backup of the current board is kept.${_outgoing.isEmpty ? '' : '\nYou can send your pending changes first or save them in a separate local copy.'}',
               'Replace board') ||
           !mounted) return;
       if (!_foreman && worker == null && roster.isNotEmpty) {
@@ -585,9 +586,60 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                 ));
         if (worker == null || !mounted) return;
       }
-      await widget.beforeReplaceBoard?.call(packet.job);
-      await widget.applyBoard(payload);
-      if (!sameJob) _lastUpdateNumber = 0;
+      var preservePending = false;
+      while (_outgoing.isNotEmpty) {
+        final choice = await showDialog<String>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+                    title: const Text('Pending local changes'),
+                    content: Text(
+                        'This phone has ${_outgoing.length} unsent changes for $_job. You can send them first, or keep the current board and changes in a separate saved job before importing ${packet.job}.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('Cancel')),
+                      if (!_foreman)
+                        OutlinedButton(
+                            onPressed: () => Navigator.pop(dialog, 'send'),
+                            child: const Text('Send update first')),
+                      if (widget.beforeReplaceBoard != null)
+                        FilledButton(
+                            onPressed: () => Navigator.pop(dialog, 'archive'),
+                            child: const Text('Save local copy & import')),
+                    ]));
+        if (choice == null || !mounted) return;
+        if (choice == 'archive') {
+          preservePending = true;
+          break;
+        }
+        await _send(false);
+        if (!mounted) return;
+      }
+      final getBoard = widget.getBoard;
+      final applyBoard = widget.applyBoard;
+      final archive = await widget.beforeReplaceBoard
+          ?.call(packet.job, preservePending: preservePending);
+      if (preservePending && archive == null)
+        throw StateError(
+            'Could not preserve the pending changes. Import cancelled.');
+      await applyBoard(payload);
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setString(crewChangesKey,
+          jsonEncode({'baseline': await getBoard(), 'changes': []}))) {
+        throw StateError(
+            'Could not reset the imported board’s pending changes.');
+      }
+      _outgoing.clear();
+      if (archive != null && preservePending && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Previous work saved as $archive.')));
+      }
+      if (!sameJob) {
+        _lastUpdateNumber = 0;
+        _reports.clear();
+        _applied.clear();
+      }
+      _localBackupOf = null;
       _job = packet.job;
       _roster
         ..clear()
