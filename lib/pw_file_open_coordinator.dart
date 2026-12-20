@@ -101,9 +101,12 @@ class PwFileOpenCoordinator {
                 await openPipeFillProject(context, project);
             } else if (kind == 'job_update' || kind == 'report') {
               CrewPacket.decode(contents);
-              await navigatorKey.currentState!.push(MaterialPageRoute<void>(
-                  builder: (_) =>
-                      JobBoardScreen(initialFileContents: contents)));
+              if (!await JobBoardScreen.openInCurrentBoard(contents)) {
+                await navigatorKey.currentState!.push(MaterialPageRoute<void>(
+                    builder: (_) =>
+                        JobBoardScreen(initialFileContents: contents)));
+                await JobBoardScreen.refreshCurrentBoard();
+              }
             } else {
               throw const FormatException(
                   'This file needs a newer version of Pipe & Wire.');

@@ -9,9 +9,74 @@ import 'package:pipe_and_wire_clean/box_layout_mode.dart';
 import 'package:pipe_and_wire_clean/rack_project_file.dart';
 import 'package:pipe_and_wire_clean/rack_branches.dart';
 import 'package:pipe_and_wire_clean/rack_state.dart';
+import 'package:pipe_and_wire_clean/crew_packet.dart';
+import 'package:pipe_and_wire_clean/job_board_screen.dart';
 import 'box_layout_file_test.dart' show fixture;
 
 void main() {
+  testWidgets('Incoming job file updates the currently open Job Board',
+      (t) async {
+    SharedPreferences.setMockInitialValues({
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Priscilla',
+        'job': 'Office Renovation',
+        'profileId': 'p',
+        'foreman': false,
+        'roster': [],
+        'reports': [],
+        'applied': []
+      }),
+    });
+    final file = CrewPacket(
+        kind: 'job_update',
+        sender: 'Jeremy',
+        job: 'Office Renovation',
+        title: 'Office Renovation - Update 2',
+        payload: {
+          'tasks': [
+            BoardTask(id: 'p1', title: 'New assignment', worker: 'Priscilla')
+                .toJson()
+          ],
+          'daily': [],
+          'inventory': [],
+          'generalMaterials': [],
+          'materialButtons': [],
+          'locations': [],
+          'crewRoster': [
+            {'id': 'p', 'name': 'Priscilla', 'phone': ''}
+          ],
+        });
+    final queue = [
+      {'contents': file.encode(), 'filename': file.filename}
+    ];
+    const channel = MethodChannel('pipe_and_wire/share');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'takeIncomingFile' && queue.isNotEmpty
+            ? queue.removeAt(0)
+            : null);
+    addTearDown(() => t.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    final key = GlobalKey<NavigatorState>();
+    final opener = PwFileOpenCoordinator(key);
+    await t.pumpWidget(
+        MaterialApp(navigatorKey: key, home: const JobBoardScreen()));
+    await t.pumpAndSettle();
+    final opening = opener.start();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.text('Replace board'));
+    await t.pumpAndSettle();
+    await opening;
+    expect(find.byType(JobBoardScreen), findsOneWidget);
+    expect(key.currentState!.canPop(), isFalse);
+    await t.tap(find.text('1. My assignments'));
+    await t.pumpAndSettle();
+    expect(find.text('New assignment'), findsOneWidget);
+    opener.dispose();
+  });
+
   testWidgets('shared Box results retain normal Home and Reset controls',
       (t) async {
     SharedPreferences.setMockInitialValues({});

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/crew_changes.dart';
 import 'package:pipe_and_wire_clean/crew_packet.dart';
 import 'package:pipe_and_wire_clean/crew_sharing_screen.dart';
+import 'package:pipe_and_wire_clean/job_board_screen.dart';
 
 Map<String, dynamic> copy(Map<String, dynamic> value) =>
     Map<String, dynamic>.from(jsonDecode(jsonEncode(value)));
@@ -100,6 +101,155 @@ class ImportHarness {
 }
 
 void main() {
+  testWidgets('Share Job Board names updates and advances after confirmation',
+      (tester) async {
+    tester.view.physicalSize = const Size(500, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Jeremy',
+        'job': 'VA',
+        'profileId': 'j',
+        'foreman': true,
+        'roster': [],
+        'reports': [],
+        'applied': []
+      }),
+    });
+    final filenames = <String>[];
+    const channel = MethodChannel('pipe_and_wire/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      if (call.method == 'shareFile')
+        filenames.add(call.arguments['filename'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CrewSharingScreen(
+      inlineSharing: true,
+      initialForeman: true,
+      getBoard: () async => initialBoard(),
+      applyBoard: (_) async {},
+      restoreBoard: () async {},
+      addWorkers: () async {},
+      removeWorker: () async {},
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SHARE JOB BOARD'));
+    await tester.pumpAndSettle();
+    expect(find.text('VA - Update 1'), findsOneWidget);
+    await tester.enterText(
+        find.byType(TextFormField).first, 'VA - Crew update 1');
+    await tester.tap(find.text('Choose recipient'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(filenames.single, 'VA-Crew-update-1.pw');
+    await tester.tap(find.text('Mark shared'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SHARE JOB BOARD'));
+    await tester.pumpAndSettle();
+    expect(find.text('VA - Update 2'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+        jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['lastUpdateNumber'],
+        1);
+  });
+
+  for (final localName in ['Priscilla', 'Priscilla Santana']) {
+    testWidgets('Received Office Renovation assignments appear for $localName',
+        (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({
+        'pipe_wire_crew_v1': jsonEncode({
+          'name': localName,
+          'job': 'Old job',
+          'profileId': 'old-local-id',
+          'foreman': false,
+          'roster': [],
+          'reports': [],
+          'applied': [],
+        }),
+      });
+      final file = CrewPacket(
+          kind: 'job_update',
+          sender: 'Jeremy',
+          job: 'Office Renovation',
+          title: 'Office Renovation - Update 2',
+          payload: {
+            'tasks': [
+              BoardTask(
+                      id: 'p1',
+                      title: 'Continue wire pull',
+                      worker: 'Garrett, Priscilla')
+                  .toJson(),
+              BoardTask(
+                      id: 'p2', title: 'Blue phone bolts', worker: 'Priscilla')
+                  .toJson(),
+              BoardTask(id: 'g1', title: 'Install boxes', worker: 'Garrett')
+                  .toJson(),
+            ],
+            'daily': [],
+            'inventory': [],
+            'generalMaterials': [],
+            'materialButtons': [],
+            'locations': [],
+            'crewRoster': [
+              {'id': 'p', 'name': 'Priscilla', 'phone': ''},
+              {'id': 'g', 'name': 'Garrett', 'phone': ''},
+            ],
+          });
+      const channel = MethodChannel('pipe_and_wire/share');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+          (call) async => call.method == 'openFile' ? file.encode() : null);
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('4. Sharing & files'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('OPEN PIPE & WIRE FILE'));
+      await tester.tap(find.text('OPEN PIPE & WIRE FILE'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Priscilla: 2 assignments'), findsOneWidget);
+      await tester.tap(find.text('Replace board'));
+      await tester.pumpAndSettle();
+      if (localName != 'Priscilla') {
+        await tester.tap(find.text('Priscilla — 2 assignments'));
+        await tester.pumpAndSettle();
+      }
+      final prefs = await SharedPreferences.getInstance();
+      final crew = jsonDecode(prefs.getString('pipe_wire_crew_v1')!);
+      expect(crew['profileId'], 'p');
+      expect(crew['name'], 'Priscilla');
+      expect(crew['job'], 'Office Renovation');
+      expect(
+          jsonDecode(prefs.getString('job_board_v1')!)['tasks'], hasLength(3));
+      await tester.scrollUntilVisible(
+          find.text('PRISCILLA • OFFICE RENOVATION'), -200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('PRISCILLA • OFFICE RENOVATION'), findsOneWidget);
+      final assignments = find.text('1. My assignments');
+      await tester.ensureVisible(assignments);
+      await tester.tap(assignments);
+      await tester.pumpAndSettle();
+      expect(find.text('Continue wire pull'), findsOneWidget);
+      expect(find.text('Blue phone bolts'), findsOneWidget);
+      expect(find.text('Install boxes'), findsNothing);
+    });
+  }
+
   testWidgets('A report for another job is not saved on the current job',
       (tester) async {
     final harness = ImportHarness();

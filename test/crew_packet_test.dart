@@ -11,8 +11,8 @@ void main() {
         job: 'Room 201',
         payload: {'message': 'Finished boxes.\nNeed 12 half-inch connectors.'});
     final received = CrewPacket.decode(sent.encode());
-    expect(sent.filename, 'crew-report.pw');
-    expect(received.filename, 'crew-report.pw');
+    expect(sent.filename, 'Room-201-Crew-Report.pw');
+    expect(received.filename, 'Room-201-Crew-Report.pw');
     expect(received.id, sent.id);
     expect(received.sender, 'Priscilla Santana');
     expect(received.payload['message'], sent.payload['message']);
@@ -52,12 +52,31 @@ void main() {
       'materialButtons': [choice.toJson()],
     });
     final received = CrewPacket.decode(packet.encode());
-    expect(packet.filename, 'job-update.pw');
+    expect(packet.filename, 'Job-Job-Update.pw');
     expect(received.id, packet.id);
     final restored = MaterialChoice.fromJson(Map<String, dynamic>.from(
         (received.payload['materialButtons'] as List).single));
     expect(restored.variant, 'Hole saw');
     expect(restored.quickSizes, ['1/2"', '1"']);
     expect(restored.defaultSize, '1"');
+  });
+  test('edited update title persists with a safe attachment filename', () {
+    final packet = CrewPacket(
+        kind: 'job_update',
+        sender: 'Jeremy',
+        job: 'VA',
+        title: 'VA / update 2.pw',
+        payload: {
+          'tasks': [],
+          'daily': [],
+          'inventory': [],
+          'generalMaterials': [],
+          'materialButtons': [],
+          'locations': [],
+        });
+    final received = CrewPacket.decode(packet.encode());
+    expect(received.title, 'VA / update 2.pw');
+    expect(received.filename, 'VA-update-2.pw');
+    expect(crewFileName('x' * 200).length, 103);
   });
 }

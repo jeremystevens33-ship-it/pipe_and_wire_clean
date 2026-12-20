@@ -5,6 +5,29 @@ String newCrewId() => List.generate(16,
         (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'))
     .join();
 
+String crewWorkerKey(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+List<String> crewWorkerNames(String assignment) {
+  final seen = <String>{};
+  return assignment
+      .split(RegExp(r'[,;\n]+'))
+      .map((name) => name.trim())
+      .where((name) => name.isNotEmpty && seen.add(crewWorkerKey(name)))
+      .toList();
+}
+
+String crewFileName(String title, {String fallback = 'job-update'}) {
+  final safe = title
+      .trim()
+      .replaceAll(RegExp(r'\.pw$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'[^A-Za-z0-9_.-]+'), '-')
+      .replaceAll(RegExp(r'-+'), '-')
+      .replaceAll(RegExp(r'^[-.]+|[-.]+$'), '');
+  final stem = safe.isEmpty ? fallback : safe;
+  return '${stem.length > 100 ? stem.substring(0, 100) : stem}.pw';
+}
+
 /// Manual exchange format. Sender names are labels, not authenticated identities.
 class CrewPacket {
   CrewPacket(
@@ -12,14 +35,19 @@ class CrewPacket {
       required this.sender,
       required this.job,
       required this.payload,
+      this.title,
       String? id,
       DateTime? created})
       : id = id ?? newCrewId(),
         created = created ?? DateTime.now().toUtc();
   final String kind, sender, job, id;
+  final String? title;
   final DateTime created;
   final Map<String, dynamic> payload;
-  String get filename => kind == 'job_update' ? 'job-update.pw' : 'crew-report.pw';
+  String get filename => crewFileName(
+      title ??
+          (kind == 'job_update' ? '$job - Job Update' : '$job - Crew Report'),
+      fallback: kind == 'job_update' ? 'job-update' : 'crew-report');
   String encode() => jsonEncode({
         'format': 'pipe-and-wire',
         'version': 1,
@@ -27,6 +55,7 @@ class CrewPacket {
         'kind': kind,
         'sender': sender,
         'job': job,
+        if (title != null) 'title': title,
         'created': created.toIso8601String(),
         'payload': payload
       });
@@ -50,6 +79,11 @@ class CrewPacket {
     }
     final created = DateTime.tryParse(value['created']);
     if (created == null) throw const FormatException('Invalid file date.');
+    final title = value['title'];
+    if (title != null &&
+        (title is! String || title.trim().isEmpty || title.length > 200)) {
+      throw const FormatException('Invalid attachment title.');
+    }
     final payload = Map<String, dynamic>.from(value['payload']);
     if (value['kind'] == 'report' &&
         (payload['message'] is! String ||
@@ -95,6 +129,7 @@ class CrewPacket {
         kind: value['kind'],
         sender: value['sender'],
         job: value['job'],
+        title: title as String?,
         id: value['id'],
         created: created,
         payload: payload);

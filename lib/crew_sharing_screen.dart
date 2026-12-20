@@ -40,7 +40,7 @@ class CrewSharingScreen extends StatefulWidget {
       sharingDetailBuilder;
   final Future<Map<String, dynamic>> Function() getBoard;
   final Future<void> Function(Map<String, dynamic>) applyBoard;
-  final Future<void> Function()? beforeReplaceBoard;
+  final Future<void> Function(String job)? beforeReplaceBoard;
   final Future<void> Function() restoreBoard;
   @override
   State<CrewSharingScreen> createState() => _CrewSharingScreenState();
@@ -50,6 +50,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
   static const _key = 'pipe_wire_crew_v1';
   String _name = '', _job = '';
   String _profileId = '';
+  int _lastUpdateNumber = 0;
   bool _showIdentity = false;
   int _taskCount = 0;
   int _locationCount = 0;
@@ -85,6 +86,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       _reports.clear();
       _applied.clear();
       _outgoing.clear();
+      _lastUpdateNumber = 0;
       final board = await widget.getBoard(); // Wait for task/material saves.
       final tasks = board["tasks"] as List;
       _taskCount = tasks.length;
@@ -104,6 +106,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _name = data['name'] as String;
         _job = data['job'] as String;
         _profileId = data['profileId'] as String? ?? '';
+        _lastUpdateNumber =
+            (data['lastUpdateNumber'] as int? ?? 0).clamp(0, 999999).toInt();
         _foreman = data['foreman'] as bool;
         _roster.addAll((data['roster'] as List)
             .map((item) => Map<String, String>.from(item)));
@@ -112,14 +116,19 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _applied.addAll((data['applied'] as List).cast<String>());
         _ensureRosterIds();
       }
+      final namedJob = prefs.getString('job_board_current_name_v1')?.trim();
+      if (namedJob != null && namedJob.isNotEmpty) {
+        if (crewWorkerKey(_job) != crewWorkerKey(namedJob))
+          _lastUpdateNumber = 0;
+        _job = namedJob;
+      }
       _foreman = widget.initialForeman ?? _foreman;
       _showIdentity = widget.profileOnly || _name.isEmpty;
-      final known = _roster.map((p) => p['name']!.trim().toLowerCase()).toSet();
+      final known = _roster.map((p) => crewWorkerKey(p['name']!)).toSet();
       for (final task in board['tasks'] as List) {
-        for (final name in formatSpokenWorkers(task['worker'] as String? ?? '')
-            .split(',')) {
+        for (final name in crewWorkerNames(task['worker'] as String? ?? '')) {
           final label = name.trim();
-          if (label.isNotEmpty && known.add(label.toLowerCase())) {
+          if (label.isNotEmpty && known.add(crewWorkerKey(label))) {
             _roster.add({'id': newCrewId(), 'name': label, 'phone': ''});
           }
         }
@@ -158,6 +167,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         jsonEncode({
           'name': _name,
           'profileId': _profileId,
+          'lastUpdateNumber': _lastUpdateNumber,
           'job': _job,
           'foreman': _foreman,
           'roster': _roster,
@@ -169,11 +179,12 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
 
   Future<bool> _run(Future<void> Function() action) async {
     if (_busy || _failed) return false;
+    final onChanged = widget.inlineSharing ? widget.onChanged : null;
     var success = true;
     setState(() => _busy = true);
     try {
       await action();
-      if (widget.inlineSharing && mounted) await widget.onChanged?.call();
+      await onChanged?.call();
     } catch (error) {
       success = false;
       if (mounted)
@@ -197,6 +208,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       String title, List<String> labels, List<String> values,
       {bool bulkNames = false,
       bool allowEmpty = false,
+      String? information,
       String actionLabel = 'Save'}) async {
     final controllers =
         values.map((value) => TextEditingController(text: value)).toList();
@@ -215,6 +227,11 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  if (information != null)
+                                    Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 12),
+                                        child: Text(information)),
                                   for (var i = 0; i < labels.length; i++)
                                     Padding(
                                         padding:
@@ -270,7 +287,17 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     final values =
         await _entry('My profile', ['Your name', 'Job name'], [_name, _job]);
     if (values == null || !mounted) return;
+    if (crewWorkerKey(values[0]) != crewWorkerKey(_name)) _profileId = '';
     _name = values[0];
+    if (!_foreman) {
+      for (final person in _roster) {
+        if (crewWorkerKey(person['name']!) == crewWorkerKey(_name)) {
+          _name = person['name']!;
+          _profileId = person['id']!;
+          break;
+        }
+      }
+    }
     if (_profileId.isEmpty) _profileId = newCrewId();
     _job = values[1];
     _showIdentity = false;
@@ -350,14 +377,21 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     if (!mounted || _name.isEmpty || _job.isEmpty)
       throw StateError('Enter your name and job before sharing.');
     Map<String, dynamic> payload;
+    String? title;
+    final nextUpdateNumber = _lastUpdateNumber + 1;
     if (update) {
       payload = await widget.getBoard();
       payload['crewRoster'] = _roster;
-      if (!mounted ||
-          !await _confirm(
-              'Share Job Update?',
-              'Includes this job’s tasks, notes, materials, inventory, saved material buttons, locations, and crew names/phone numbers. The recipient previews it before replacing their board.',
-              'Choose recipient')) return false;
+      if (!mounted) return false;
+      final values = await _entry('Share Job Update', ['Update name'],
+          ['${_job.toUpperCase()} - Update $nextUpdateNumber'],
+          information:
+              'Includes ${(payload['tasks'] as List).length} tasks and the latest crew assignments. Choose the recipients in Messages or another sharing app.',
+          actionLabel: 'Choose recipient');
+      if (values == null || !mounted) return false;
+      title = values.first;
+      if (title.length > 200)
+        throw StateError('Keep the update name under 200 characters.');
     } else {
       if (_outgoing.isNotEmpty &&
           !await _confirm(
@@ -390,6 +424,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         kind: update ? 'job_update' : 'report',
         sender: _name,
         job: _job,
+        title: title,
         payload: payload);
     final contents = packet.encode();
     if (utf8.encode(contents).length > 1024 * 1024)
@@ -398,12 +433,19 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return false;
     await AppShare.file(filename: packet.filename, contents: contents);
-    if (_outgoing.isNotEmpty &&
+    if ((update || _outgoing.isNotEmpty) &&
         mounted &&
         await _confirm(
             'Finished sharing?',
-            'Only mark these changes shared after you have sent the attachment. Cancel keeps them ready to send.',
+            update
+                ? 'Mark this update shared after you have sent the attachment. Cancel keeps the same update number for another attempt.'
+                : 'Only mark these changes shared after you have sent the attachment. Cancel keeps them ready to send.',
             'Mark shared')) {
+      if (update) {
+        _lastUpdateNumber = nextUpdateNumber;
+        await _save();
+      }
+      if (_outgoing.isEmpty) return true;
       final prefs = await SharedPreferences.getInstance();
       final data = Map<String, dynamic>.from(
           jsonDecode(prefs.getString(crewChangesKey)!));
@@ -437,7 +479,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     if (_applied.contains(packet.id))
       throw StateError('This file has already been imported.');
     final heading =
-        'Job: ${packet.job}\nFrom: ${packet.sender}\nPrepared: ${packet.created.toLocal()}\n\n';
+        '${packet.title == null ? '' : '${packet.title}\n'}Job: ${packet.job}\nFrom: ${packet.sender}\nPrepared: ${packet.created.toLocal()}\n\n';
     if (packet.kind == 'report') {
       if (_job.trim().isNotEmpty &&
           _job.trim().toLowerCase() != packet.job.trim().toLowerCase()) {
@@ -471,26 +513,115 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
             'Send your pending changes and mark them shared before importing a replacement board.');
       }
       final payload = packet.payload;
-      final roster = (payload['crewRoster'] as List? ?? [])
-          .map((item) => Map<String, String>.from(item))
-          .toList();
+      final tasks = payload['tasks'] as List;
+      final people = <String, Map<String, String>>{};
+      for (final item in payload['crewRoster'] as List? ?? []) {
+        final person = Map<String, String>.from(item);
+        final name = person['name']?.trim() ?? '';
+        if (name.isEmpty) continue;
+        people.putIfAbsent(
+            crewWorkerKey(name),
+            () => {
+                  'name': name,
+                  'id': person['id']?.isNotEmpty == true
+                      ? person['id']!
+                      : newCrewId(),
+                  'phone': person['phone'] ?? '',
+                });
+      }
+      for (final task in tasks) {
+        for (final name in crewWorkerNames(task['worker'] as String? ?? '')) {
+          people.putIfAbsent(crewWorkerKey(name),
+              () => {'name': name, 'id': newCrewId(), 'phone': ''});
+        }
+      }
+      final roster = people.values.toList();
+      int assignments(String name) => tasks
+          .where((task) => crewWorkerNames(task['worker'] as String? ?? '')
+              .any((worker) => crewWorkerKey(worker) == crewWorkerKey(name)))
+          .length;
+      final sameJob = crewWorkerKey(_job) == crewWorkerKey(packet.job);
+      Map<String, String>? worker;
+      if (!_foreman) {
+        if (sameJob && _profileId.isNotEmpty) {
+          for (final person in roster) {
+            if (person['id'] == _profileId) {
+              worker = person;
+              break;
+            }
+          }
+        }
+        worker ??= people[crewWorkerKey(_name)];
+      }
+      final assignmentSummary = roster.map((person) {
+        final count = assignments(person['name']!);
+        return '${person['name']}: $count ${count == 1 ? 'assignment' : 'assignments'}';
+      }).join('\n');
+      final workerSummary = !_foreman
+          ? worker == null
+              ? '\nChoose your name from the received crew before importing.'
+              : '\nYour assignments: ${worker['name']} — ${assignments(worker['name']!)}'
+          : '';
       if (!await _confirm(
               'Replace current Job Board?',
-              '$heading${(payload['tasks'] as List).length} tasks\n${(payload['inventory'] as List).length} stock entries\n${(payload['materialButtons'] as List).length} saved button choices\n${roster.length} crew members\n\nThis REPLACES the current board and inventory; counts are not added together. A backup of the current board is kept. Local changes must be reported first. Sender names are not verified.',
+              '$heading${tasks.length} tasks\n${(payload['inventory'] as List).length} stock entries\n${(payload['materialButtons'] as List).length} saved button choices\n${roster.length} crew members\n$assignmentSummary$workerSummary\n\nThis REPLACES the current board and inventory. A backup of the current board is kept. Local changes must be reported first.',
               'Replace board') ||
           !mounted) return;
-      await widget.beforeReplaceBoard?.call();
+      if (!_foreman && worker == null && roster.isNotEmpty) {
+        worker = await showDialog<Map<String, String>>(
+            context: context,
+            builder: (dialog) => SimpleDialog(
+                  title: const Text('Choose your name'),
+                  children: [
+                    for (final person in roster)
+                      SimpleDialogOption(
+                          onPressed: () => Navigator.pop(dialog, person),
+                          child: Text(
+                              '${person['name']} — ${assignments(person['name']!)} assignments')),
+                    SimpleDialogOption(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('Cancel')),
+                  ],
+                ));
+        if (worker == null || !mounted) return;
+      }
+      await widget.beforeReplaceBoard?.call(packet.job);
       await widget.applyBoard(payload);
+      if (!sameJob) _lastUpdateNumber = 0;
       _job = packet.job;
       _roster
         ..clear()
         ..addAll(roster);
       _ensureRosterIds();
+      if (worker != null) {
+        _name = worker['name']!;
+        _profileId = worker['id']!;
+      }
       // The coordinator's board supersedes these local edits only after warning.
     }
     _applied.add(packet.id);
     // Keep duplicate protection for all imported files, even if report display is trimmed.
     await _save();
+    if (packet.kind == 'job_update') {
+      final prefs = await SharedPreferences.getInstance();
+      final currentName = prefs.getString('job_board_current_name_v1');
+      if (currentName == null ||
+          crewWorkerKey(currentName) != crewWorkerKey(_job)) {
+        if (!await prefs.setString('job_board_current_name_v1', _job)) {
+          throw StateError('Could not name the imported job.');
+        }
+      }
+    }
+    if (packet.kind == 'job_update' && mounted) {
+      final count = (packet.payload['tasks'] as List)
+          .where((task) => crewWorkerNames(task['worker'] as String? ?? '')
+              .any((name) => crewWorkerKey(name) == crewWorkerKey(_name)))
+          .length;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(_foreman
+              ? 'Imported ${packet.job}.'
+              : 'Imported ${packet.job}. $_name has $count ${count == 1 ? 'assignment' : 'assignments'}.')));
+    }
   }
 
   Future<void> _applyReport(Map<String, dynamic> report) async {
@@ -590,7 +721,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                     }),
             child: const Text('RESTORE PREVIOUS BOARD')),
         const SizedBox(height: 16),
-        _sharingDetail('SHARING & RESTORE HELP', Icons.help_outline, [
+        _sharingDetail('SHARING HELP', Icons.help_outline, [
           Text(_foreman
               ? 'Share Job Board sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. Open received updates and apply changes before sharing the next board.'
               : 'Send Update sends your changed task statuses, material requests and optional message to the foreman. Open Pipe & Wire File to import the latest job and review your assignments.'),

@@ -13,7 +13,7 @@ Updated December 20, 2026.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
 6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics. Home logo stays fixed when menus open (confirmed on iPhone).
 7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
-8. [ ] **Job Board sharing** — foreman and worker now use one role-specific board. Jeremy accepted the consolidated layout. Verify actual file delivery and receiving/applying a known change on both phones.
+8. [ ] **Job Board sharing** — foreman and worker use one role-specific board. Jeremy accepted the consolidated layout. Both Motorola exports for Office Renovation contained three tasks and two Priscilla assignments. The iPhone reported no assignments after an import; the update now previews counts, rebinds worker identities to the imported roster, and uses editable job-specific numbered filenames. Retest the two-phone exchange and report application. Direct Messages opening on iPhone remains a native handoff issue; Save to Files then in-app import works as the fallback.
 
 #### Two-phone Job Board walkthrough
 

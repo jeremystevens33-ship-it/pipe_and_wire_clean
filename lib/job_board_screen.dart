@@ -266,14 +266,7 @@ class BoardTask {
   DateTime? completed;
   final List<JobMaterial> materials;
   bool get isComplete => status == 'Completed';
-  List<String> get workers {
-    final seen = <String>{};
-    return worker
-        .split(RegExp(r'[,;\n]'))
-        .map((name) => name.trim())
-        .where((name) => name.isNotEmpty && seen.add(name.toLowerCase()))
-        .toList();
-  }
+  List<String> get workers => crewWorkerNames(worker);
 
   String get workerLabel => workers.isEmpty ? 'Unassigned' : workers.join(', ');
   Map<String, dynamic> toJson() => {
@@ -308,6 +301,44 @@ class BoardTask {
 class JobBoardScreen extends StatefulWidget {
   const JobBoardScreen({super.key, this.initialFileContents});
   final String? initialFileContents;
+  static final List<_JobBoardScreenState> _openBoards = [];
+
+  static Future<bool> openInCurrentBoard(String contents) async {
+    for (final board in _openBoards.reversed) {
+      if (board.mounted &&
+          !board._loading &&
+          !board._loadFailed &&
+          ModalRoute.of(board.context)?.isCurrent == true) {
+        await board._openCrewSharing(
+            action: 'open', initialFileContents: contents);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static Future<void> refreshCurrentBoard() async {
+    for (final board in _openBoards.reversed) {
+      if (board.mounted && ModalRoute.of(board.context)?.isCurrent == true) {
+        await board._pendingSave;
+        if (board.mounted) {
+          for (final controller in board._mainControllers.values) {
+            if (controller.isExpanded) controller.collapse();
+          }
+          board.setState(() {
+            board._taskListOpen = false;
+            board._openMainSection = null;
+            board._activeBoardSection = null;
+            board._filter = 'All';
+            board._taskPage = 0;
+          });
+          await board._load(openInitialFile: false);
+        }
+        return;
+      }
+    }
+  }
+
   @override
   State<JobBoardScreen> createState() => _JobBoardScreenState();
 }
@@ -368,6 +399,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
   @override
   void dispose() {
+    JobBoardScreen._openBoards.remove(this);
     for (final controller in _workerControllers.values) {
       controller.dispose();
     }
@@ -480,12 +512,13 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   @override
   void initState() {
     super.initState();
+    JobBoardScreen._openBoards.add(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool openInitialFile = true}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
@@ -510,21 +543,35 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 InventoryItem.fromJson(Map<String, dynamic>.from(entry as Map)))
             .toList();
         if (!mounted) return;
-        _tasks.addAll(tasks);
+        _tasks
+          ..clear()
+          ..addAll(tasks);
         _compactTasks = data['compactTasks'] as bool? ?? true;
-        _daily.addAll(daily);
-        _rememberedMaterials.addAll(remembered);
-        _generalMaterials.materials.addAll(generalMaterials);
-        _inventory.addAll(inventory);
+        _daily
+          ..clear()
+          ..addAll(daily);
+        _rememberedMaterials
+          ..clear()
+          ..addAll(remembered);
+        _generalMaterials.materials
+          ..clear()
+          ..addAll(generalMaterials);
+        _inventory
+          ..clear()
+          ..addAll(inventory);
         _savedLocations
-            .addAll((data['locations'] as List? ?? []).cast<String>());
+          ..clear()
+          ..addAll((data['locations'] as List? ?? []).cast<String>());
       }
       await _loadCrewNames();
     } catch (_) {
       _loadFailed = true;
     }
     if (mounted) setState(() => _loading = false);
-    if (mounted && !_loadFailed && widget.initialFileContents != null) {
+    if (mounted &&
+        !_loadFailed &&
+        openInitialFile &&
+        widget.initialFileContents != null) {
       await _openCrewSharing(
           action: 'open', initialFileContents: widget.initialFileContents);
     }
@@ -639,7 +686,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           initialForeman: foreman,
           inlineSharing: inline,
           profileOnly: !inline && action == null,
-          sharingActionStyle: inline ? _boardActionStyle : null,
+          sharingActionStyle: inline
+              ? _boardActionStyle.copyWith(
+                  shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: _silver, width: 1.2))))
+              : null,
           sharingDetailBuilder: inline
               ? (title, icon, children) => _card(title, icon, children,
                   leadingColor: _red,
@@ -648,6 +700,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                   infoTip: _sectionTip('Sharing'))
               : null,
           onChanged: () async {
+            if (!mounted) return;
             await _loadCrewNames();
             if (mounted) setState(() {});
           },
@@ -658,7 +711,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             return jsonDecode(jsonEncode(_boardData())) as Map<String, dynamic>;
           },
           applyBoard: _applySharedBoard,
-          beforeReplaceBoard: _archiveCurrentNamedJob,
+          beforeReplaceBoard: (job) async {
+            if (crewWorkerKey(_activeJobName) != crewWorkerKey(job)) {
+              await _archiveCurrentNamedJob();
+            }
+          },
           restoreBoard: () async {
             final raw = (await SharedPreferences.getInstance())
                 .getString('job_board_before_import_v1');
@@ -903,8 +960,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 ]));
   }
 
-  String _workerKey(String name) =>
-      name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  String _workerKey(String name) => crewWorkerKey(name);
 
   List<String> _uniqueWorkerNames(Iterable<String> names) {
     final unique = <String, String>{};
@@ -997,7 +1053,9 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                    'No tasks assigned to $worker yet. Assign tasks from Task List, or open a shared Job Board file.',
+                    !_activeForeman && _activeWorker.isNotEmpty
+                        ? 'No assignments for $worker on this job. Verify the job name and select your name using the profile icon, or open the latest Job Board from your foreman.'
+                        : 'No tasks assigned to $worker yet. Assign tasks from Task List, or open a shared Job Board file.',
                     style: const TextStyle(color: Colors.white70))),
           for (var i = 0; i < assigned.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),

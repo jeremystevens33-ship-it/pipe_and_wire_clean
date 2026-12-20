@@ -1,6 +1,7 @@
 package com.example.pipe_and_wire_clean
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -19,6 +20,8 @@ internal object PwShareIntent {
     fun chooser(context: Context, uri: Uri, filename: String): Intent {
         val file = attachment(uri, PwDocument.MIME_TYPE, filename)
         val chooser = Intent.createChooser(file, "Share Pipe & Wire file")
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+            arrayOf(ComponentName(context, MainActivity::class.java)))
         val smsPackage = Telephony.Sms.getDefaultSmsPackage(context) ?: return chooser
         // Some Messages apps exclude our specialized MIME type, but accept
         // UTF-8 text documents. Keep the original .pw filename and exact bytes.
