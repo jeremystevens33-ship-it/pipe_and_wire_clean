@@ -21,9 +21,20 @@
 		A17000000000000000000001 /* PWDocument.png in Resources */ = {isa = PBXBuildFile; fileRef = A17000000000000000000002 /* PWDocument.png */; };
 		A3390961F102EF5B8DDC5B84 /* PreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE3A4F709F57D0AE74C19F /* PreviewViewController.swift */; };
 		AD47C58504CA2A95F3640367 /* PWPreview.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B4B1C589F3229BD6B3219106 /* PWPreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A18000000000000000000001 /* PWImportInbox.swift in Runner Sources */ = {isa = PBXBuildFile; fileRef = A18000000000000000000005 /* PWImportInbox.swift */; };
+		A18000000000000000000002 /* PWImportInbox.swift in Import Sources */ = {isa = PBXBuildFile; fileRef = A18000000000000000000005 /* PWImportInbox.swift */; };
+		A18000000000000000000003 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A18000000000000000000006 /* ShareViewController.swift */; };
+		A18000000000000000000004 /* PWImport.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A18000000000000000000009 /* PWImport.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A18000000000000000000010 /* PWImport proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A18000000000000000000015;
+			remoteInfo = PWImport;
+		};
 		331C8085294A63A400263BE5 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
@@ -48,6 +59,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AD47C58504CA2A95F3640367 /* PWPreview.appex in Embed App Extensions */,
+				A18000000000000000000004 /* PWImport.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -65,6 +77,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A18000000000000000000005 /* PWImportInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PWImportInbox.swift; sourceTree = "<group>"; };
+		A18000000000000000000006 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		A18000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A18000000000000000000008 /* PWImport.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PWImport.entitlements; sourceTree = "<group>"; };
+		A18000000000000000000009 /* PWImport.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PWImport.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1800000000000000000000A /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		20DCCE471A729F3CAE8E37B2 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -97,6 +115,12 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A18000000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3BD0BC06F449D76DE9159085 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -125,6 +149,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A1800000000000000000000B /* PWImport */ = {
+			isa = PBXGroup;
+			children = (
+				A18000000000000000000007 /* Info.plist */,
+				A18000000000000000000006 /* ShareViewController.swift */,
+				A18000000000000000000008 /* PWImport.entitlements */,
+			);
+			path = PWImport;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -175,6 +209,7 @@
 				A7F08783732DB4590255AC44 /* Pods */,
 				6B9930D2D177FB9BB2C183B0 /* Frameworks */,
 				817B7FD9C84C39295FE3D02B /* PWPreview */,
+				A1800000000000000000000B /* PWImport */,
 			);
 			sourceTree = "<group>";
 		};
@@ -184,6 +219,7 @@
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				B4B1C589F3229BD6B3219106 /* PWPreview.appex */,
+				A18000000000000000000009 /* PWImport.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -198,6 +234,8 @@
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
+				A18000000000000000000005 /* PWImportInbox.swift */,
+				A1800000000000000000000A /* Runner.entitlements */,
 				A17000000000000000000002 /* PWDocument.png */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -228,6 +266,21 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A18000000000000000000015 /* PWImport */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A18000000000000000000019 /* Build configuration list for PWImport */;
+			buildPhases = (
+				A18000000000000000000011 /* Sources */,
+				A18000000000000000000012 /* Frameworks */,
+				A18000000000000000000013 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = PWImport;
+			productName = PWImport;
+			productReference = A18000000000000000000009 /* PWImport.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		19262105406741842869A209 /* PWPreview */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 27C94F9209E1A81161099AFB /* Build configuration list for PBXNativeTarget "PWPreview" */;
@@ -282,6 +335,7 @@
 			);
 			dependencies = (
 				77900626BA4896CD108CF2DC /* PBXTargetDependency */,
+				A18000000000000000000014 /* PWImport dependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -301,6 +355,11 @@
 				LastUpgradeCheck = 2630;
 				ORGANIZATIONNAME = "";
 				TargetAttributes = {
+					A18000000000000000000015 = {
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
+					};
 					331C8080294A63A400263BE5 = {
 						CreatedOnToolsVersion = 14.0;
 						TestTargetID = 97C146ED1CF9000F007C117D;
@@ -308,6 +367,9 @@
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
 					};
 				};
 			};
@@ -330,11 +392,18 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				19262105406741842869A209 /* PWPreview */,
+				A18000000000000000000015 /* PWImport */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A18000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807F294A63A400263BE5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -459,6 +528,15 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A18000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A18000000000000000000002 /* PWImportInbox.swift in Import Sources */,
+				A18000000000000000000003 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807D294A63A400263BE5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -480,6 +558,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				A18000000000000000000001 /* PWImportInbox.swift in Runner Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -487,6 +566,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A18000000000000000000014 /* PWImport dependency */ = {
+			isa = PBXTargetDependency;
+			name = PWImport;
+			target = A18000000000000000000015 /* PWImport */;
+			targetProxy = A18000000000000000000010 /* PWImport proxy */;
+		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
@@ -520,6 +605,77 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		A18000000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PWImport/PWImport.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 675BTMXVUP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PWImport/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pipe & Wire";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.pipeAndWireClean.PWImport;
+				PRODUCT_NAME = PWImport;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A18000000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PWImport/PWImport.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 675BTMXVUP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PWImport/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pipe & Wire";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.pipeAndWireClean.PWImport;
+				PRODUCT_NAME = PWImport;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A18000000000000000000018 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PWImport/PWImport.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 675BTMXVUP;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PWImport/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pipe & Wire";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.pipeAndWireClean.PWImport;
+				PRODUCT_NAME = PWImport;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
 		0F715299284526AAB6CAA340 /* Profile */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
@@ -608,6 +764,7 @@
 				DEVELOPMENT_TEAM = 675BTMXVUP;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -842,6 +999,7 @@
 				DEVELOPMENT_TEAM = 675BTMXVUP;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -865,6 +1023,7 @@
 				DEVELOPMENT_TEAM = 675BTMXVUP;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -880,6 +1039,16 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A18000000000000000000019 /* Build configuration list for PWImport */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A18000000000000000000016 /* Debug */,
+				A18000000000000000000017 /* Release */,
+				A18000000000000000000018 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		27C94F9209E1A81161099AFB /* Build configuration list for PBXNativeTarget "PWPreview" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

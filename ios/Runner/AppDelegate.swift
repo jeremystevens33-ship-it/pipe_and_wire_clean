@@ -116,8 +116,14 @@ enum PWProjectDocument {
       shareChannel = channel
       channel.setMethodCallHandler { [weak self, weak controller] call, reply in
         if call.method == "takeIncomingFile" {
-          guard let owner = self, !owner.incomingFiles.isEmpty else { reply(nil); return }
-          reply(owner.incomingFiles.removeFirst())
+          guard let owner = self else { reply(nil); return }
+          if !owner.incomingFiles.isEmpty {
+            reply(owner.incomingFiles.removeFirst())
+          } else if let attachment = try? PWImportInbox.dequeue() {
+            reply(["filename": attachment.filename, "contents": attachment.contents])
+          } else {
+            reply(nil)
+          }
           return
         }
         if call.method == "openFile" {

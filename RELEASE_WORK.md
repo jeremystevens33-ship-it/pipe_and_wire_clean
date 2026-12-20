@@ -28,6 +28,12 @@ Updated December 20, 2026.
 11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
 12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
+#### iPhone Messages share-extension trial (`codex/ios-share-import`)
+
+- The trial adds a Pipe & Wire share-sheet target and an on-device import inbox. It accepts the `.pw` document type and the plain-text transport used by Motorola Messages, validates the payload, then queues it for the existing in-app import preview. Return to Pipe & Wire after tapping Done in the extension.
+- Mac checkpoint: open `ios/Runner.xcworkspace`, check that Runner and PWImport use the same signing team, and verify App Groups is enabled for both with `group.com.example.pipeandwireclean.imports`. Xcode may need to register the group and regenerate the provisioning profiles. If the team cannot support App Groups, use the existing `codex/phone-sync` build for the phone walkthrough.
+- On iPhone, share a received `.pw` attachment from Messages, select Pipe & Wire (check More if needed), return to the app, and confirm the job and worker assignment count. Repeat with a worker report. Native target compilation, signing, and the physical share-sheet test remain pending on the Mac. The existing Files import remains available.
+
 December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange and remaining device checks are open.
 
 ### Future development
