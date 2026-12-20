@@ -299,8 +299,10 @@ class BoardTask {
 }
 
 class JobBoardScreen extends StatefulWidget {
-  const JobBoardScreen({super.key, this.initialFileContents});
+  const JobBoardScreen(
+      {super.key, this.initialFileContents, this.onInitialFileHandled});
   final String? initialFileContents;
+  final VoidCallback? onInitialFileHandled;
   static final List<_JobBoardScreenState> _openBoards = [];
 
   static Future<bool> openInCurrentBoard(String contents) async {
@@ -568,12 +570,16 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       _loadFailed = true;
     }
     if (mounted) setState(() => _loading = false);
-    if (mounted &&
-        !_loadFailed &&
-        openInitialFile &&
-        widget.initialFileContents != null) {
-      await _openCrewSharing(
-          action: 'open', initialFileContents: widget.initialFileContents);
+    if (openInitialFile && mounted && widget.initialFileContents != null) {
+      final onHandled = widget.onInitialFileHandled;
+      try {
+        if (!_loadFailed) {
+          await _openCrewSharing(
+              action: 'open', initialFileContents: widget.initialFileContents);
+        }
+      } finally {
+        onHandled?.call();
+      }
     }
   }
 
@@ -686,12 +692,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           initialForeman: foreman,
           inlineSharing: inline,
           profileOnly: !inline && action == null,
-          sharingActionStyle: inline
-              ? _boardActionStyle.copyWith(
-                  shape: WidgetStatePropertyAll(RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: const BorderSide(color: _silver, width: 1.2))))
-              : null,
+          sharingActionStyle: inline ? _boardSilverActionStyle : null,
           sharingDetailBuilder: inline
               ? (title, icon, children) => _card(title, icon, children,
                   leadingColor: _red,
@@ -896,6 +897,11 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(6),
           side: const BorderSide(color: _red, width: 1.2)));
+
+  ButtonStyle get _boardSilverActionStyle => _boardActionStyle.copyWith(
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: _silver, width: 1.2))));
 
   Widget _workerAction(String label, VoidCallback? onPressed,
           {IconData? icon}) =>
@@ -3563,13 +3569,17 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                   Icons.inventory_2_outlined,
                                   [
                                     if (workerView)
-                                      FilledButton.icon(
-                                          style: _boardActionStyle,
-                                          onPressed: () =>
-                                              _requestWorkerMaterial(
-                                                  _activeWorker),
-                                          icon: const Icon(Icons.add),
-                                          label: const Text('REQUEST MATERIAL'))
+                                      Padding(
+                                          padding: const EdgeInsets.only(
+                                              top: 6, bottom: 8),
+                                          child: FilledButton.icon(
+                                              style: _boardSilverActionStyle,
+                                              onPressed: () =>
+                                                  _requestWorkerMaterial(
+                                                      _activeWorker),
+                                              icon: const Icon(Icons.add),
+                                              label: const Text(
+                                                  'REQUEST MATERIAL')))
                                     else
                                       _materialPicker(_generalMaterials),
                                     if (!workerView &&

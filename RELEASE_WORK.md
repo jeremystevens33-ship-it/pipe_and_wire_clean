@@ -13,7 +13,7 @@ Updated December 20, 2026.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
 6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics. Home logo stays fixed when menus open (confirmed on iPhone).
 7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
-8. [ ] **Job Board sharing** — foreman and worker use one role-specific board. Jeremy accepted the consolidated layout. Both Motorola exports for Office Renovation contained three tasks and two Priscilla assignments. Update previews counts, rebinds worker identities to the imported roster, and uses editable job-specific numbered filenames. The iPhone share extension delivered Update 1, but pending local changes prevented replacement; the revised import can save the previous board and unsent changes as a separate local copy before loading the received job. Retest assignment receipt and report application on both phones.
+8. [ ] **Job Board sharing** — Jeremy confirmed the iPhone received Office Renovation, sent a material request back to the Motorola, and received the revised board with the materials marked On hand and zero needed. The iPhone share extension works without Save to Files. A second attachment was delayed until app restart; the import coordinator now finishes after the import confirmation rather than waiting for Job Board to close. Verify a second attachment arrives while both apps remain open, and complete the task-status exchange.
 
 #### Two-phone Job Board walkthrough
 

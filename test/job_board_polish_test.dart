@@ -70,6 +70,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Blue phones'), findsOneWidget);
     expect(find.text('Wire pull'), findsNothing);
+    final workerMaterials = find.text('2. Job materials');
+    await tester.ensureVisible(workerMaterials);
+    await tester.tap(workerMaterials);
+    await tester.pumpAndSettle();
+    final request = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'REQUEST MATERIAL'));
+    final requestShape =
+        request.style!.shape!.resolve({}) as RoundedRectangleBorder;
+    expect(requestShape.side.color, const Color(0xFFC0C0C0));
     final workerSharing = find.text('4. Sharing & files');
     await tester.ensureVisible(workerSharing);
     await tester.tap(workerSharing);

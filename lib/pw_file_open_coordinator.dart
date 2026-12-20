@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -102,10 +103,25 @@ class PwFileOpenCoordinator {
             } else if (kind == 'job_update' || kind == 'report') {
               CrewPacket.decode(contents);
               if (!await JobBoardScreen.openInCurrentBoard(contents)) {
-                await navigatorKey.currentState!.push(MaterialPageRoute<void>(
-                    builder: (_) =>
-                        JobBoardScreen(initialFileContents: contents)));
-                await JobBoardScreen.refreshCurrentBoard();
+                // Wait for the import confirmation, not for the user to leave
+                // Job Board. A worker can stay on this screen all day.
+                final handled = Completer<void>();
+                void complete() {
+                  if (!handled.isCompleted) handled.complete();
+                }
+
+                unawaited(navigatorKey.currentState!
+                    .push<void>(MaterialPageRoute<void>(
+                        builder: (_) => JobBoardScreen(
+                            initialFileContents: contents,
+                            onInitialFileHandled: complete)))
+                    .then<void>((_) async {
+                  complete();
+                  await JobBoardScreen.refreshCurrentBoard();
+                }, onError: (Object error, StackTrace stack) {
+                  if (!handled.isCompleted) handled.completeError(error, stack);
+                }));
+                await handled.future;
               }
             } else {
               throw const FormatException(
