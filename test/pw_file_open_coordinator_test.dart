@@ -14,6 +14,86 @@ import 'package:pipe_and_wire_clean/job_board_screen.dart';
 import 'box_layout_file_test.dart' show fixture;
 
 void main() {
+  testWidgets(
+      'Second job attachment arrives while the first Job Board stays open',
+      (t) async {
+    SharedPreferences.setMockInitialValues({
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Priscilla',
+        'job': 'Office Renovation',
+        'profileId': 'p',
+        'foreman': false,
+        'roster': [],
+        'reports': [],
+        'applied': [],
+      }),
+    });
+    Map<String, String> update(String title, int number) {
+      final packet = CrewPacket(
+          kind: 'job_update',
+          sender: 'Jeremy',
+          job: 'Office Renovation',
+          title: 'Office Renovation - Update $number',
+          payload: {
+            'tasks': [
+              BoardTask(id: 'task', title: title, worker: 'Priscilla').toJson()
+            ],
+            'daily': [],
+            'inventory': [],
+            'generalMaterials': [],
+            'materialButtons': [],
+            'locations': [],
+            'crewRoster': [
+              {'id': 'p', 'name': 'Priscilla', 'phone': ''}
+            ],
+          });
+      return {'filename': packet.filename, 'contents': packet.encode()};
+    }
+
+    final queue = [update('First assignment', 1)];
+    const channel = MethodChannel('pipe_and_wire/share');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'takeIncomingFile' && queue.isNotEmpty
+            ? queue.removeAt(0)
+            : null);
+    addTearDown(() => t.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    final key = GlobalKey<NavigatorState>();
+    final opener = PwFileOpenCoordinator(key);
+    await t.pumpWidget(MaterialApp(
+        navigatorKey: key, home: const Scaffold(body: Text('Home'))));
+    final first = opener.start();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.text('Replace board'));
+    await t.pumpAndSettle();
+    await first;
+    expect(find.byType(JobBoardScreen), findsOneWidget);
+    expect(key.currentState!.canPop(), isTrue);
+    await t.tap(find.text('1. My assignments'));
+    await t.pumpAndSettle();
+    expect(find.text('First assignment'), findsOneWidget);
+    queue.add(update('Updated assignment', 2));
+    final second = opener.drain();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Office Renovation - Update 2'), findsOneWidget);
+    await t.tap(find.text('Replace board'));
+    await t.pumpAndSettle();
+    await second;
+    expect(find.byType(JobBoardScreen), findsOneWidget);
+    await t.tap(find.text('1. My assignments'));
+    await t.pumpAndSettle();
+    expect(find.text('Updated assignment'), findsOneWidget);
+    expect(find.text('First assignment'), findsNothing);
+    opener.dispose();
+    key.currentState!.pop();
+    await t.pumpAndSettle();
+  });
+
   testWidgets('Incoming job file updates the currently open Job Board',
       (t) async {
     SharedPreferences.setMockInitialValues({

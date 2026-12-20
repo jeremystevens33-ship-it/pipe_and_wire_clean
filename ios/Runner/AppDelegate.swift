@@ -66,6 +66,12 @@ enum PWProjectDocument {
     return super.application(app, open: url, options: options)
   }
 
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    super.applicationDidBecomeActive(application)
+    // The Share extension may have queued a file while Runner was suspended.
+    shareChannel?.invokeMethod("incomingFileAvailable", arguments: nil)
+  }
+
   private func shareFileURL(filename: String) throws -> URL {
     let manager = FileManager.default
     let root = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
