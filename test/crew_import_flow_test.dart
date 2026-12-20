@@ -101,6 +101,97 @@ class ImportHarness {
 }
 
 void main() {
+  testWidgets('Incoming job can preserve pending local work and import safely',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final emptyBoard = <String, dynamic>{
+      'tasks': [],
+      'daily': [],
+      'inventory': [],
+      'generalMaterials': [],
+      'materialButtons': [],
+      'locations': [],
+      'compactTasks': true,
+    };
+    final localBoard = {
+      ...emptyBoard,
+      'tasks': [
+        BoardTask(id: 'local', title: 'Old demo task', worker: 'Priscilla')
+            .toJson()
+      ],
+    };
+    final pending = boardChanges(emptyBoard, localBoard);
+    SharedPreferences.setMockInitialValues({
+      'job_board_v1': jsonEncode(localBoard),
+      'job_board_current_name_v1': 'Office Renovation',
+      crewChangesKey: jsonEncode({'baseline': localBoard, 'changes': pending}),
+      'pipe_wire_crew_v1': jsonEncode({
+        'name': 'Priscilla',
+        'job': 'Office Renovation',
+        'profileId': 'p',
+        'foreman': false,
+        'roster': [
+          {'id': 'p', 'name': 'Priscilla', 'phone': ''}
+        ],
+        'reports': [],
+        'applied': [],
+      }),
+    });
+    final packet = CrewPacket(
+        kind: 'job_update',
+        sender: 'Jeremy',
+        job: 'Office Renovation',
+        payload: {
+          ...emptyBoard,
+          'tasks': [
+            BoardTask(id: 'new', title: 'New assignment', worker: 'Priscilla')
+                .toJson()
+          ],
+          'crewRoster': [
+            {'id': 'p', 'name': 'Priscilla', 'phone': ''}
+          ],
+        });
+    const channel = MethodChannel('pipe_and_wire/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async => call.method == 'openFile' ? packet.encode() : null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4. Sharing & files'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('OPEN PIPE & WIRE FILE'));
+    await tester.tap(find.text('OPEN PIPE & WIRE FILE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replace board'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending local changes'), findsOneWidget);
+    await tester.tap(find.text('Save local copy & import'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final archived = jsonDecode(prefs.getString('job_board_saved_jobs_v1')!)[
+        'Office Renovation (Local copy)'];
+    expect(archived['board']['tasks'][0]['title'], 'Old demo task');
+    expect(jsonDecode(archived['changes'])['changes'], pending);
+    expect(jsonDecode(archived['crew'])['localBackupOf'], 'Office Renovation');
+    expect(jsonDecode(prefs.getString(crewChangesKey)!)['changes'], isEmpty);
+    expect(jsonDecode(prefs.getString('job_board_v1')!)['tasks'][0]['title'],
+        'New assignment');
+    expect(prefs.getString('job_board_current_name_v1'), 'Office Renovation');
+    await tester.scrollUntilVisible(
+        find.text('PRISCILLA • OFFICE RENOVATION'), -200,
+        scrollable: find.byType(Scrollable).first);
+    final assignments = find.text('1. My assignments');
+    await tester.ensureVisible(assignments);
+    await tester.tap(assignments);
+    await tester.pumpAndSettle();
+    expect(find.text('New assignment'), findsOneWidget);
+    expect(find.text('Old demo task'), findsNothing);
+  });
+
   testWidgets('Share Job Board names updates and advances after confirmation',
       (tester) async {
     tester.view.physicalSize = const Size(500, 1100);

@@ -711,11 +711,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             return jsonDecode(jsonEncode(_boardData())) as Map<String, dynamic>;
           },
           applyBoard: _applySharedBoard,
-          beforeReplaceBoard: (job) async {
-            if (crewWorkerKey(_activeJobName) != crewWorkerKey(job)) {
-              await _archiveCurrentNamedJob();
-            }
-          },
+          beforeReplaceBoard: _archiveBeforeImport,
           restoreBoard: () async {
             final raw = (await SharedPreferences.getInstance())
                 .getString('job_board_before_import_v1');
@@ -1316,6 +1312,69 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
     if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs)) ||
         !await prefs.remove(_currentJobNameKey))
       throw StateError('Could not preserve your current named job.');
+  }
+
+  Future<String?> _archiveBeforeImport(String incomingJob,
+      {required bool preservePending}) async {
+    await _pendingSave;
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getString(_currentJobNameKey);
+    final outgoingName = _activeJobName.trim();
+    final sameJob = crewWorkerKey(outgoingName) == crewWorkerKey(incomingJob);
+    if (sameJob && !preservePending) return null;
+
+    final hasWork = _tasks.isNotEmpty ||
+        _daily.isNotEmpty ||
+        _inventory.isNotEmpty ||
+        _generalMaterials.materials.isNotEmpty ||
+        _rememberedMaterials.isNotEmpty ||
+        _savedLocations.isNotEmpty;
+    if (!preservePending && current == null && !hasWork) return null;
+
+    final jobs = _savedJobs(prefs);
+    bool exists(String name) =>
+        jobs.keys.any((key) => crewWorkerKey(key) == crewWorkerKey(name));
+    String archiveName;
+    if (!sameJob &&
+        current != null &&
+        crewWorkerKey(current) != crewWorkerKey(incomingJob)) {
+      archiveName = current;
+    } else if (!sameJob && outgoingName.isNotEmpty && !exists(outgoingName)) {
+      archiveName = outgoingName;
+    } else {
+      final base =
+          '${outgoingName.isEmpty ? 'Previous job' : outgoingName} (Local copy)';
+      archiveName = base;
+      var suffix = 2;
+      while (exists(archiveName) ||
+          crewWorkerKey(archiveName) == crewWorkerKey(incomingJob)) {
+        archiveName = '$base $suffix';
+        suffix++;
+      }
+    }
+    final snapshot = _namedJobSnapshot(prefs);
+    final rawCrew = snapshot['crew'] as String?;
+    if (rawCrew != null) {
+      final crew = Map<String, dynamic>.from(jsonDecode(rawCrew));
+      final realJob = crew['localBackupOf'] as String? ??
+          crew['job'] as String? ??
+          outgoingName;
+      if (realJob.isNotEmpty &&
+          crewWorkerKey(realJob) != crewWorkerKey(archiveName)) {
+        crew['localBackupOf'] = realJob;
+        snapshot['crew'] = jsonEncode(crew);
+      }
+    }
+    jobs[archiveName] = snapshot;
+    if (!await prefs.setString(_savedJobsKey, jsonEncode(jobs))) {
+      throw StateError('Could not save the previous job. Import cancelled.');
+    }
+    if (!sameJob &&
+        current != null &&
+        !await prefs.remove(_currentJobNameKey)) {
+      throw StateError('Could not switch jobs. Previous work was saved.');
+    }
+    return archiveName;
   }
 
   Future<void> _openSavedJob(SharedPreferences prefs, Map<String, dynamic> jobs,
