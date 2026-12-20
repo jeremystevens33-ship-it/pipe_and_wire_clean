@@ -1213,7 +1213,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         'compactTasks': true,
         'inventory': [],
         'generalMaterials': [],
-        'materialButtons': [],
+        'materialButtons':
+            _rememberedMaterials.map((choice) => choice.toJson()).toList(),
       };
       final selected = <String, dynamic>{
         'board': board,
@@ -1860,6 +1861,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         builder: (_) => MaterialEntryDialog(
             choice: draft?.choice ?? choice,
             buttonOnly: draft?.buttonOnly ?? false,
+            savedCategories:
+                _rememberedMaterials.map((choice) => choice.category).toList(),
             editing: material != null,
             materialType: material?.materialType ?? '',
             length: material?.length ?? '',
@@ -1873,8 +1876,6 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
             category: draft?.category ?? material?.category ?? category,
             sizeKind: material?.sizeKind ?? 'text'));
     if (values == null || !mounted) return false;
-    if (values.buttonOnly)
-      return _createMaterialButton(task, values.name, values.size);
     if (material == null && !values.buttonOnly) {
       task.materials.add(JobMaterial(
           name: values.name,
@@ -1898,9 +1899,16 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       material.sizeKind = values.sizeKind;
     }
     if (values.remember) {
+      final identity = MaterialChoice(values.category, values.name).identity;
+      final existing =
+          _rememberedMaterials.where((choice) => choice.identity == identity);
       final saved = MaterialChoice(values.category, values.name,
           units: values.unit == 'each' ? const ['each'] : [values.unit],
-          sizeKind: values.sizeKind);
+          sizeKind: values.sizeKind,
+          quickSizes: <String>{
+            for (final choice in existing) ...choice.quickSizes,
+            if (values.size.isNotEmpty) values.size,
+          }.toList());
       if (!materialChoices.any((choice) => choice.identity == saved.identity)) {
         _rememberedMaterials
             .removeWhere((choice) => choice.identity == saved.identity);
@@ -1911,7 +1919,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         ifAbsent: () => 1);
     _save();
     if (values.buttonOnly)
-      _message('Button ready in ${values.category}. No request added.');
+      _message(
+          'Button ready in ${values.category == 'Custom' ? 'Misc. / Low Voltage' : values.category}.');
     return true;
   }
 

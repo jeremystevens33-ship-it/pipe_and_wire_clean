@@ -36,6 +36,7 @@ class MaterialEntryDialog extends StatefulWidget {
       this.sourceText,
       this.editing = false,
       this.buttonOnly = false,
+      this.savedCategories = const [],
       this.materialType = '',
       this.length = '',
       this.specification = ''});
@@ -44,6 +45,7 @@ class MaterialEntryDialog extends StatefulWidget {
   final String name, size, quantity, unit, category, sizeKind;
   final bool editing;
   final bool buttonOnly;
+  final List<String> savedCategories;
   final String? initialUnit, sourceText;
   @override
   State<MaterialEntryDialog> createState() => _MaterialEntryDialogState();
@@ -106,9 +108,68 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
   late String _sizeKind = widget.choice?.sizeKind ?? widget.sizeKind;
   late String _unit =
       widget.initialUnit ?? widget.choice?.units.first ?? widget.unit;
-  late bool _remember =
-      widget.choice == null && !widget.editing && widget.category != 'Lights';
-  late bool _buttonOnly = widget.buttonOnly;
+  static const _newCategoryOption = '\u0000new-category';
+  final _newCategoryName = TextEditingController();
+  bool _creatingCategory = false;
+  bool _savingButtonOnly = false;
+
+  List<String> get _categories => {
+        ...materialCategories,
+        ...widget.savedCategories,
+        _category,
+      }.toList();
+
+  void _selectCategory(String category) {
+    setState(() {
+      _creatingCategory = category == _newCategoryOption;
+      _category = _creatingCategory ? 'Custom' : category;
+      _sizeKind = _category == 'Wire' || _category == 'Ground Pigtails'
+          ? 'gauge'
+          : [
+              'Pipe',
+              'Connectors',
+              'Couplings',
+              'Straps',
+              'Prefab bends',
+              'Supports',
+              'Fasteners',
+              'Anchors',
+              'Washers & Bushings'
+            ].contains(_category)
+              ? 'inches'
+              : 'text';
+      if (!widget.editing)
+        _unit = ['Pipe', 'Wire'].contains(_category) ? 'feet' : 'each';
+    });
+  }
+
+  void _submit({bool remember = false, bool buttonOnly = false}) {
+    _savingButtonOnly = buttonOnly;
+    if (!_formKey.currentState!.validate()) return;
+    final enteredCategory =
+        _creatingCategory ? _newCategoryName.text.trim() : _category;
+    final category = _categories.firstWhere(
+        (name) => name.toLowerCase() == enteredCategory.toLowerCase(),
+        orElse: () => enteredCategory);
+    final parts = splitMaterialName(category, _name.text);
+    final enteredSize = _size.text.trim().isEmpty ? parts.size : _size.text;
+    Navigator.pop(
+        context,
+        MaterialEntryResult(
+            name: parts.name,
+            size: _sizeKind == 'inches'
+                ? formatMaterialInches(enteredSize)
+                : _size.text.trim(),
+            quantity: buttonOnly ? '' : _quantity.text.trim(),
+            unit: _unit,
+            category: category,
+            sizeKind: _sizeKind,
+            remember: remember || buttonOnly,
+            buttonOnly: buttonOnly,
+            materialType: _type.text.trim(),
+            length: _length.text.trim(),
+            specification: _specification.text.trim()));
+  }
 
   @override
   void dispose() {
@@ -118,6 +179,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
     _specification.dispose();
     _size.dispose();
     _quantity.dispose();
+    _newCategoryName.dispose();
     super.dispose();
   }
 
@@ -183,40 +245,41 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                   : null),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                          initialValue: _category,
+                          initialValue: _creatingCategory
+                              ? _newCategoryOption
+                              : _category,
                           isExpanded: true,
                           decoration: const InputDecoration(
                               labelText: 'Category',
                               border: OutlineInputBorder()),
-                          items: {...materialCategories, _category}
-                              .map((category) => DropdownMenuItem(
-                                  value: category, child: Text(category)))
-                              .toList(),
-                          onChanged: (category) => setState(() {
-                                _category = category!;
-                                _sizeKind = category == 'Wire' ||
-                                        category == 'Ground Pigtails'
-                                    ? 'gauge'
-                                    : [
-                                        'Pipe',
-                                        'Connectors',
-                                        'Couplings',
-                                        'Straps',
-                                        'Prefab bends',
-                                        'Supports',
-                                        'Fasteners',
-                                        'Anchors',
-                                        'Washers & Bushings'
-                                      ].contains(category)
-                                        ? 'inches'
-                                        : 'text';
-                                // Only choose a default for new entries. Existing quantity bases are preserved.
-                                if (!widget.editing) {
-                                  _unit = ['Pipe', 'Wire'].contains(category)
-                                      ? 'feet'
-                                      : 'each';
-                                }
-                              })),
+                          items: [
+                            for (final category in _categories)
+                              DropdownMenuItem(
+                                  value: category,
+                                  child: Text(category == 'Custom'
+                                      ? 'Misc. / Low Voltage'
+                                      : category)),
+                            const DropdownMenuItem(
+                                value: _newCategoryOption,
+                                child: Text('+ New Category')),
+                          ],
+                          onChanged: (category) => _selectCategory(category!)),
+                      if (_creatingCategory) ...[
+                        const SizedBox(height: 12),
+                        JobInputField(
+                            controller: _newCategoryName,
+                            decoration: const InputDecoration(
+                                labelText: 'New category name',
+                                border: OutlineInputBorder()),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                    ? 'Enter a category name'
+                                    : null),
+                        const SizedBox(height: 6),
+                        const Text(
+                            'Save Button or Add & Save makes this category available in the picker.',
+                            style: TextStyle(color: Colors.white70)),
+                      ],
                       const SizedBox(height: 12),
                     ],
                     if (widget.choice?.defaultSize.isNotEmpty ?? false)
@@ -456,16 +519,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    if (!widget.editing && custom)
-                      CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Save button only'),
-                          subtitle: const Text(
-                              'Create a reusable choice without adding to the list'),
-                          value: _buttonOnly,
-                          onChanged: (value) =>
-                              setState(() => _buttonOnly = value!)),
-                    if (!_buttonOnly)
+                    if (!widget.buttonOnly)
                       JobInputField(
                           inlineKeyboard: true,
                           controller: _quantity,
@@ -488,7 +542,7 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                               helperText: 'Leave blank if unknown',
                               border: const OutlineInputBorder()),
                           validator: (value) {
-                            if (_buttonOnly) return null;
+                            if (_savingButtonOnly) return null;
                             if (value == null || value.trim().isEmpty) {
                               return null;
                             }
@@ -542,51 +596,54 @@ class _MaterialEntryDialogState extends State<MaterialEntryDialog> {
                                   setState(() => _unit = unit!))
                         ],
                       ),
-                    if (custom && !_buttonOnly)
-                      CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Save as a quick button'),
-                          subtitle: Text(
-                              'Add the material now and keep a reusable button under $_category.'),
-                          value: _remember,
-                          onChanged: (value) =>
-                              setState(() => _remember = value!)),
+                    if (custom && !widget.editing && !widget.buttonOnly)
+                      const Padding(
+                          padding: EdgeInsets.only(top: 12, bottom: 8),
+                          child: Text(
+                              'Add Material adds this item to the list. Save Button keeps a reusable choice. Add & Save does both.',
+                              style: TextStyle(color: Colors.white70))),
                     const Text(
                         'Tap a microphone to speak, or a keyboard to type. Review before adding.',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                   ])))),
       actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(
-            onPressed: () {
-              if (!_formKey.currentState!.validate()) return;
-              final parts = splitMaterialName(_category, _name.text);
-              final enteredSize =
-                  _size.text.trim().isEmpty ? parts.size : _size.text;
-              Navigator.pop(
-                  context,
-                  MaterialEntryResult(
-                      name: parts.name,
-                      size: _sizeKind == 'inches'
-                          ? formatMaterialInches(enteredSize)
-                          : _size.text.trim(),
-                      quantity: _quantity.text.trim(),
-                      unit: _unit,
-                      category: _category,
-                      sizeKind: _sizeKind,
-                      remember: _remember || _buttonOnly,
-                      buttonOnly: _buttonOnly,
-                      materialType: _type.text.trim(),
-                      length: _length.text.trim(),
-                      specification: _specification.text.trim()));
-            },
-            child: Text(_buttonOnly
-                ? 'Save button'
-                : widget.editing
-                    ? 'Save'
-                    : 'Add'))
+        if (custom && !widget.editing && !widget.buttonOnly)
+          SizedBox(
+              width: double.infinity,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                          child: OutlinedButton(
+                              onPressed: () => _submit(),
+                              child: const Text('Add Material'))),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: OutlinedButton(
+                              onPressed: () => _submit(buttonOnly: true),
+                              child: const Text('Save Button'))),
+                    ]),
+                    const SizedBox(height: 6),
+                    FilledButton(
+                        onPressed: () => _submit(remember: true),
+                        child: const Text('Add & Save')),
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Cancel')),
+                  ]))
+        else ...[
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => _submit(buttonOnly: widget.buttonOnly),
+              child: Text(widget.buttonOnly
+                  ? 'Save Button'
+                  : widget.editing
+                      ? 'Save'
+                      : 'Add')),
+        ],
       ],
     );
   }
@@ -788,7 +845,9 @@ class _MaterialCategoryPickerState extends State<MaterialCategoryPicker> {
                             Text(
                                 _family == 'Strut straps'
                                     ? 'Choose strut strap type'
-                                    : 'Choose $_family ${_category!.toLowerCase()}',
+                                    : _family == 'Lighting Controls'
+                                        ? 'Choose lighting control type'
+                                        : 'Choose $_family ${_category!.toLowerCase()}',
                                 style: const TextStyle(color: Colors.white70)),
                             if (_family == 'Strut straps')
                               const Text(

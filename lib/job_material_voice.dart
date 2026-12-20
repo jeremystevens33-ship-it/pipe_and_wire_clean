@@ -262,6 +262,10 @@ VoiceMaterialDraft parseMaterialCommand(
       .replaceAll(RegExp(r'\bconnectors\b'), 'connector')
       .replaceAll(RegExp(r'\bcat\s*6\b'), 'cat6')
       .replaceAll(RegExp(r'\bsensors\b'), 'sensor')
+      .replaceAllMapped(RegExp(r'\b(ceiling|wall) sensor\b'),
+          (match) => '${match[1]} occupancy sensor')
+      .replaceAll(RegExp(r'\bpower packs\b'), 'power pack')
+      .replaceAll(RegExp(r'\bswitches\b'), 'switch')
       .replaceAll(RegExp(r'\bcouplings\b'), 'coupling')
       .replaceAll(RegExp(r'\bstraps\b'), 'strap')
       .replaceAll(RegExp(r'\bfixtures\b'), 'fixture')

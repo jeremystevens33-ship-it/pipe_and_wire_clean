@@ -99,8 +99,8 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.enterText(field('Quantity'), '12');
-    await tester.ensureVisible(find.text('Add'));
-    await tester.tap(find.text('Add'));
+    await tester.ensureVisible(find.text('Add & Save'));
+    await tester.tap(find.text('Add & Save'));
     await tester.pumpAndSettle();
     expect(result!.name, 'Liquid-tight coupling');
     expect(result!.size, '1/2"');
@@ -288,13 +288,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '8 by 8 box');
     await tap('Review');
-    expect(
-        tester
-            .widget<CheckboxListTile>(
-                find.widgetWithText(CheckboxListTile, 'Save as a quick button'))
-            .value,
-        isTrue);
-    await tap('Add');
+    expect(find.text('Save Button'), findsOneWidget);
+    await tap('Add & Save');
     await tap('Boxes');
     expect(
         find.descendant(

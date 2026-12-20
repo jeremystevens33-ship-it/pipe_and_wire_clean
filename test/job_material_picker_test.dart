@@ -14,6 +14,72 @@ Finder field(String label) => find.descendant(
     matching: find.byType(TextFormField));
 
 void main() {
+  testWidgets(
+      'Custom actions create a reusable category independently of requests',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label).first;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('2. Job materials');
+    await tap('ADD CUSTOM MATERIAL');
+    await tester.enterText(field('Material name'), 'Cable marker');
+    final category =
+        find.widgetWithText(DropdownButtonFormField<String>, 'Category').first;
+    await tester.ensureVisible(category);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tap('+ New Category');
+    await tester.enterText(field('New category name'), 'Site Supplies');
+    await tester.enterText(field('Size (optional)'), 'Large');
+    await tap('Save Button');
+    final prefs = await SharedPreferences.getInstance();
+    Map data() => jsonDecode(prefs.getString('job_board_v1')!) as Map;
+    expect(data()['generalMaterials'], isEmpty);
+    expect(data()['materialButtons'][0]['category'], 'Site Supplies');
+    expect(data()['materialButtons'][0]['quickSizes'], ['Large']);
+    await tap('ADD CUSTOM MATERIAL');
+    await tester.enterText(field('Material name'), 'Tape');
+    await tester.ensureVisible(category);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    final savedCategory = find.text('Site Supplies').last;
+    await tester.ensureVisible(savedCategory);
+    await tester.tap(savedCategory);
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Quantity'), '2');
+    await tap('Add & Save');
+    expect(data()['generalMaterials'].length, 1);
+    expect(data()['materialButtons'].length, 2);
+    await tap('ADD CUSTOM MATERIAL');
+    await tester.enterText(field('Material name'), 'Rag');
+    await tester.enterText(field('Quantity'), '3');
+    await tap('Add Material');
+    expect(data()['generalMaterials'].length, 2);
+    expect(data()['materialButtons'].length, 2);
+    await tap('Site Supplies');
+    expect(find.text('Cable marker'), findsOneWidget);
+    expect(find.text('Tape'), findsOneWidget);
+    await tester.tap(find.byTooltip('Jobs and profile'));
+    await tester.pumpAndSettle();
+    await tap('New job');
+    await tester.enterText(field('Job name'), 'Next job');
+    await tap('Create job');
+    expect(data()['generalMaterials'], isEmpty);
+    expect(data()['materialButtons'].length, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Miscellaneous and low-voltage choices use appropriate units',
       (tester) async {
     MaterialChoice? selected;
@@ -31,8 +97,10 @@ void main() {
       ))),
     ));
     for (final entry in {
-      'Ceiling occupancy sensor': 'each',
-      'Wall occupancy sensor': 'each',
+      'Ceiling sensor': 'each',
+      'Wall sensor': 'each',
+      'Wall sensor switch': 'each',
+      'Power pack': 'each',
       'CAT6 cable': 'feet',
       'CAT6 connector': 'each',
     }.entries) {
@@ -41,11 +109,22 @@ void main() {
       await tester.tap(category);
       await tester.pumpAndSettle();
       expect(find.text('Other material'), findsOneWidget);
+      if (!entry.key.startsWith('CAT6')) {
+        await tester.tap(find.text('Lighting Controls'));
+        await tester.pumpAndSettle();
+      }
       final button = find.text(entry.key);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(selected?.name, entry.key);
+      expect(
+          selected?.buttonLabel,
+          switch (entry.key) {
+            'Ceiling sensor' => 'Ceiling occupancy sensor',
+            'Wall sensor' => 'Wall occupancy sensor',
+            'Wall sensor switch' => 'Wall occupancy sensor switch',
+            _ => entry.key,
+          });
       expect(selected?.units.first, entry.value);
     }
     expect(parseMaterialCommand('100 feet of CAT 6 cable', []).unit, 'feet');
@@ -317,13 +396,9 @@ void main() {
     await tap('ADD CUSTOM MATERIAL');
     await tester.enterText(field('Material name'), 'Weatherproof cover');
     await tester.enterText(field('Quantity'), '3');
-    expect(
-        tester
-            .widget<CheckboxListTile>(
-                find.widgetWithText(CheckboxListTile, 'Save as a quick button'))
-            .value,
-        isTrue);
-    await tap('Add');
+    expect(find.text('Save Button'), findsOneWidget);
+    expect(find.text('Add Material'), findsOneWidget);
+    await tap('Add & Save');
     expect((data()['materialButtons'] as List).single['name'],
         'Weatherproof cover');
     await tester.pumpWidget(const SizedBox());

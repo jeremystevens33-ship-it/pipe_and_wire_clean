@@ -130,6 +130,10 @@ void main() {
 
   testWidgets('Unistrut size is chosen inline and spoken feet save as a number',
       (tester) async {
+    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     MaterialEntryResult? saved;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -140,21 +144,25 @@ void main() {
     });
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-            body: Builder(
-                builder: (context) => MaterialCategoryPicker(
-                    remembered: const [],
-                    onForget: (_) {},
-                    onPick: (choice) async {
-                      saved = await showDialog<MaterialEntryResult>(
-                          context: context,
-                          builder: (_) => MaterialEntryDialog(choice: choice));
-                      return saved != null;
-                    })))));
+            body: SingleChildScrollView(
+                child: Builder(
+                    builder: (context) => MaterialCategoryPicker(
+                        remembered: const [],
+                        onForget: (_) {},
+                        onPick: (choice) async {
+                          saved = await showDialog<MaterialEntryResult>(
+                              context: context,
+                              builder: (_) =>
+                                  MaterialEntryDialog(choice: choice));
+                          return saved != null;
+                        }))))));
     await tester.tap(find.text('Supports'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unistrut'));
     await tester.pumpAndSettle();
     expect(find.text('7/8"'), findsOneWidget);
+    await tester.ensureVisible(find.text('1 5/8"'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('1 5/8"'));
     await tester.pumpAndSettle();
     expect(find.text('Size: 1 5/8"'), findsOneWidget);
