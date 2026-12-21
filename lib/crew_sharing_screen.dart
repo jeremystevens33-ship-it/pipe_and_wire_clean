@@ -448,19 +448,24 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return false;
     await AppShare.file(filename: packet.filename, contents: contents);
+    if (update) {
+      final namedNumber = int.tryParse(
+              RegExp(r'\bupdate\s+(\d+)\s*$', caseSensitive: false)
+                      .firstMatch(title ?? '')
+                      ?.group(1) ??
+                  '') ??
+          nextUpdateNumber;
+      _lastUpdateNumber =
+          namedNumber > nextUpdateNumber ? namedNumber : nextUpdateNumber;
+    } else {
+      _lastReportNumber = nextUpdateNumber;
+    }
+    await _save();
     if (mounted &&
         await _confirm(
             'Finished sharing?',
-            update
-                ? 'Mark this update shared after you have sent the attachment. Cancel keeps the same update number for another attempt.'
-                : 'Mark this report shared after you have sent the attachment. Cancel keeps its number and any changes ready for another attempt.',
+            'Mark shared after you have sent the attachment. Cancel keeps any unsent changes ready for another attempt. The next attachment gets a new number.',
             'Mark shared')) {
-      if (update) {
-        _lastUpdateNumber = nextUpdateNumber;
-      } else {
-        _lastReportNumber = nextUpdateNumber;
-      }
-      await _save();
       if (_outgoing.isEmpty) return true;
       final prefs = await SharedPreferences.getInstance();
       final data = Map<String, dynamic>.from(
