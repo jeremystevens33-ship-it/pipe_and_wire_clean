@@ -6,13 +6,15 @@ Updated December 20, 2026.
 
 ### Phone review
 
-1. [ ] **Job Materials** — final phone pass: six rows of categories, washer-to-lock-ring selection, anchor choices, reducing fitting sizes, mud ring depth and Job Board opening response. Jeremy accepted the main catalog and preferred parentheses-style text export after Motorola-to-iPhone sharing; recheck the added blank lines.
+This section supersedes older device-review queues in CURRENT_FINISH_LIST.md and the history below.
+
+1. [x] **Job Materials** — Jeremy accepted the main catalog, final material request workflow and line-spaced parentheses text export after phone testing. Catalog and material entry checks passed in the full suite.
 2. [x] **Fraction Calculator** — Jeremy verified on iPhone that history fits, the entire Recall row expands, and Recall answer brings the result back to the display. Previous Motorola history check passed.
-3. [ ] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Verify switching between VA Parking Structure and Malibu High School on both phones.
-4. [ ] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Recheck revised PDF headings, shaded column labels and quantities without EA on the next build.
-5. [ ] **Box Layout** — verify landscape PDF and sharing.
-6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics. Home logo stays fixed when menus open (confirmed on iPhone).
-7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
+3. [x] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Jeremy confirmed saving, reopening and switching between jobs on both phones. Widened Save Job Board dialog passes the narrow-screen geometry test; review its appearance on the next iPhone build.
+4. [x] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Jeremy confirmed the revised PDF transferred and opened from iPhone to Motorola.
+5. [x] **Box Layout** — landscape PDF and editable PW export transferred from iPhone to Motorola. Jeremy accepted the rendered refined PDF with shaded strut, side dimensions and an example crosshair.
+6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing accepted on iPhone. Offset, Custom Bender and Power Hub keypad clearance passed on iPhone. Remaining: Ohm’s Law revised dial size and AC panel fit on next phone build (40 focused tests passed, including DC/AC single/three-phase fit). Home logo stays fixed when menus open (confirmed on iPhone).
+7. [x] **Field and saved work** — Jeremy confirmed the 1-inch Ideal iron Kick 90 worked after selecting the correct bender and gain. Saved rack continuation and expanded view passed on both phones. Rack naming keypad widened and tested. Saved Load Calculator circuit and full-precision results passed six automated tests. Rack support and stock checks covered by the full suite.
 8. [x] **Job Board sharing** — Jeremy verified successive Office Renovation Updates 3 and 4 on iPhone without restarting the app, worker assignments, numbered crew reports, task completion and material requests returning to Motorola, and explicit Apply Changes. Motorola opened both recent attachments directly from Messages. Earlier Messages download-only behavior was intermittent. Jeremy accepted the final Sharing & Files layout on Motorola, with matching rows and Send Update.
 
 #### Two-phone Job Board walkthrough
@@ -23,12 +25,16 @@ Updated December 20, 2026.
 
 ### Release preparation
 
-9. [ ] Run the full test suite and resolve or document remaining failures.
-10. [ ] Confirm reference-source checks and release version/build numbers.
-11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
-12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
+9. [x] Full Flutter suite — 1,215 passed, zero failures after final PDF, keypad, Ohm layout and update reminder refinements.
+10. [ ] **Reference-source review** — finish the direct 2023 NEC rechecks listed in CODE_CONTENT_TODO.md (including Table C.9). The automated checks verify the implemented data and behavior; the source comparison remains open.
+11. [ ] **Beta distribution** — confirm permanent store app identifiers and version/build (currently 1.0.0+1). Android release currently uses debug signing; establish the production upload key and signed AAB. On Mac, verify distribution signing for Runner and PWImport with the shared App Group and create the TestFlight build. Complete privacy/store information and concise tester instructions.
+12. [ ] **Public launch** — confirm the protected website, privacy/support links and real store links; connect or hide the unfinished signup/upload actions. Prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
-December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange passed on December 20. Remaining device checks are open.
+13. [ ] **Update reminders** — Main menu checks Google Play update availability on Android, and compares the App Store published version on iPhone. Both offer Update or Later and open the official store. For the iPhone release build, supply the numeric App Store Connect Apple ID using `--dart-define=PW_APP_STORE_ID=<id>`. Test after the listings exist and a newer store build is available; TestFlight has its own update notifications.
+
+December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange passed on December 20. Final physical visual checks are limited to the new Ohm panel and naming dialog refinements. Android debug build succeeded with the update-check dependency; Motorola was disconnected during the last install.
+
+December 20 release test checkpoint (`1dd9e66`): 1,191 passed, 22 failed. Remaining failures cluster in Box Design junction metadata, Greenlee 881 warning expectations, Kick/Rack catalog and reset workflows, optional vertical-destination labels, and the obsolete Flutter counter smoke test. Job Board focused tests passed and no Job Board failures appeared in the full suite. All 22 were traced to outdated test expectations: 8 Greenlee 881 stock-length warning checks, 8 removed optional Kick 90 destination cases, 4 bender-selection workflow checks, 1 direct-device junction layout check, and 1 starter counter smoke test. Updated tests exercise the current UI and retain numerical, direction, saved-result, and metadata checks. Full rerun: 1,213 passed, zero failed. No production code changed during this triage. Logs: `.dart_tool/release_1dd9e66_full.log` and `.dart_tool/release_triage_full.log`.
 
 ### Future development
 

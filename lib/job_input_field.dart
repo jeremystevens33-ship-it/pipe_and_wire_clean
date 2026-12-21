@@ -24,6 +24,7 @@ class JobInputField extends StatefulWidget {
       this.showClearButton = false,
       this.clearSignal,
       this.speechPauseMillis,
+      this.inlineActions,
       this.textStyle});
   final TextStyle? textStyle;
   final TextEditingController controller;
@@ -42,6 +43,7 @@ class JobInputField extends StatefulWidget {
   final String speechSeparator;
   final bool showClearButton;
   final int? speechPauseMillis;
+  final Widget Function(VoidCallback? done)? inlineActions;
   @override
   State<JobInputField> createState() => _JobInputFieldState();
 }
@@ -386,7 +388,12 @@ class _JobInputFieldState extends State<JobInputField> {
               kind: widget.kind,
               inline: true,
               focusNode: _fieldFocus,
-              onDone: () => setState(() => _typing = false)),
+              onDone: widget.inlineActions == null
+                  ? () => setState(() => _typing = false)
+                  : null),
+        if (widget.inlineActions != null)
+          widget.inlineActions!(
+              _typing ? () => setState(() => _typing = false) : null),
         if (widget.showClearButton)
           Align(
               alignment: Alignment.centerLeft,
@@ -611,18 +618,19 @@ class _JobTypingDialogState extends State<_JobTypingDialog> {
               ])
                 Expanded(child: _button(key))
             ]),
-            Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton(
-                    onPressed: widget.onDone,
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(110, 48),
-                        foregroundColor: Colors.white,
-                        backgroundColor: const Color(0xFF3A3A3F),
-                        side: const BorderSide(color: Color(0xFFC0C0C0)),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8))),
-                    child: const Text('Done'))),
+            if (widget.onDone != null)
+              Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton(
+                      onPressed: widget.onDone,
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(110, 48),
+                          foregroundColor: Colors.white,
+                          backgroundColor: const Color(0xFF3A3A3F),
+                          side: const BorderSide(color: Color(0xFFC0C0C0)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8))),
+                      child: const Text('Done'))),
           ]));
     }
     return Dialog(

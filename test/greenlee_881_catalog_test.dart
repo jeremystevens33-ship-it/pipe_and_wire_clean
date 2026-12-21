@@ -103,7 +103,8 @@ void main() {
         expect(restored.current.benderBrand, b.greenlee881CtOneShotBrand);
         expect(restored.current.benderCLR, model.clr);
         expect(restored.current.ol, rack.current.ol);
-        expect(saved.settings['benderFitWarning'], contains(shoe.group));
+        expect(saved.settings['benderFitWarning'], contains('A 10-foot stick provides 120'));
+        expect(rack.allConduits.any((pipe) => pipe.ol > 120), isTrue);
       });
       test('881CT ${type.name} ${sizes[i]} stub and mark boundaries', () {
         final minStub = (expected['minimumStub'][i] as num).toDouble();

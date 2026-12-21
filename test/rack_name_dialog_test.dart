@@ -50,6 +50,11 @@ void main() {
       expect(field.controller!.text, '');
       expect(field.showCursor, isTrue);
       expect(field.focusNode!.hasFocus, isTrue);
+      final keypad = find.byType(AlphaInputKeypad);
+      expect(t.getSize(keypad).width, greaterThan(size.width - 24));
+      final keypadBounds = t.getRect(keypad).deflate(2);
+      expect(t.getCenter(find.text('M')).dx,
+          closeTo(keypadBounds.right - keypadBounds.width / 14, 1));
       if (size.width == 430) {
         await t.runAsync(() async {
           final boundary = t.renderObject<RenderRepaintBoundary>(

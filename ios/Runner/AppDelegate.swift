@@ -117,6 +117,12 @@ enum PWProjectDocument {
     GeneratedPluginRegistrant.register(with: self)
     let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     if let controller = window?.rootViewController as? FlutterViewController {
+      FlutterMethodChannel(name: "pipe_and_wire/updates", binaryMessenger: controller.binaryMessenger)
+        .setMethodCallHandler { call, reply in
+          guard call.method == "check" else { reply(FlutterMethodNotImplemented); return }
+          reply(["version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                 "bundleId": Bundle.main.bundleIdentifier ?? ""])
+        }
       jobSpeech = JobSpeechBridge(messenger: controller.binaryMessenger)
       let channel = FlutterMethodChannel(name: "pipe_and_wire/share", binaryMessenger: controller.binaryMessenger)
       shareChannel = channel

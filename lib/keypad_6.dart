@@ -10,12 +10,14 @@ class AlphaInputKeypad extends StatelessWidget {
   final Function(String) onTap;
   final List<String> extraKeys;
   final double horizontalKeyGap;
+  final bool fillRows;
 
   const AlphaInputKeypad({
     super.key,
     required this.onTap,
     this.extraKeys = const [],
     this.horizontalKeyGap = 1,
+    this.fillRows = false,
   });
 
   @override
@@ -68,7 +70,7 @@ class AlphaInputKeypad extends StatelessWidget {
                 _buildKey('J'),
                 _buildKey('K'),
                 _buildKey('L'),
-                _buildBlank(),
+                if (!fillRows) _buildBlank(),
               ],
             ),
           ),
@@ -86,7 +88,7 @@ class AlphaInputKeypad extends StatelessWidget {
                 for (var i = 0; i < 3; i++)
                   if (i < extraKeys.length)
                     _buildKey(extraKeys[i])
-                  else
+                  else if (!fillRows)
                     _buildBlank(),
               ],
             ),

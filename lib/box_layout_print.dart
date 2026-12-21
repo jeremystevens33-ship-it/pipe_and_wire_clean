@@ -35,10 +35,15 @@ String boxPrintInches(double value) {
   return '$sign${whole == 0 ? '' : '$whole '}${remainder ~/ divisor}/${16 ~/ divisor}"';
 }
 
+String _conduitSizeLabel(String size) =>
+    '${pwPdfText(size).trim().replaceFirst(RegExp(r'"+$'), '')}"';
+
+// Use the outermost pipe so its side dimension can leave the drawing
+// without crossing another conduit.
 int _examplePipe(BoxPrintRow row, int begin, int end) {
   var index = begin;
   for (var i = begin + 1; i < end; i++) {
-    if (row.ods[i] > row.ods[index]) index = i;
+    if (row.centers[i] > row.centers[index]) index = i;
   }
   return index;
 }
@@ -99,13 +104,17 @@ Future<Uint8List> buildBoxLayoutPdf(
     final drawingDepth =
         math.max(detail ? math.min(depth, 4.0) : depth, front + .25);
     final visibleDepth = math.min(depth, drawingDepth);
-    final scale = math.min(600 / math.max(1, maxX - minX), 153 / drawingDepth);
+    // Reserve room on both sides for the depth and strut dimension labels.
+    final scale = math.min(560 / math.max(1, maxX - minX), 153 / drawingDepth);
     final originX = (plotWidth - (maxX - minX) * scale) / 2 - minX * scale;
     const baseY = 194.0;
     final topY = baseY - visibleDepth * scale;
     final faceY = baseY - row.face * scale;
     final boxLeft = originX + math.max(0.0, minX) * scale;
     final boxRight = originX + math.min(width, maxX) * scale;
+    final leftDimensionX = originX + minX * scale - 10;
+    final rightDimensionX = originX + maxX * scale + 10;
+    final example = _examplePipe(row, begin, end);
     final children = <pw.Widget>[];
 
     void line(double x1, double y1, double x2, double y2,
@@ -154,8 +163,26 @@ Future<Uint8List> buildBoxLayoutPdf(
             child: pw.Container(
               width: boxRight - boxLeft,
               height: band,
-              color: PdfColors.grey300,
+              decoration: pw.BoxDecoration(
+                  gradient: const pw.LinearGradient(
+                      begin: pw.Alignment.topCenter,
+                      end: pw.Alignment.bottomCenter,
+                      colors: [PdfColors.grey500, PdfColors.grey200]),
+                  border: pw.Border.all(color: PdfColors.grey700, width: .8)),
             )));
+        line(boxLeft, faceY, boxRight, faceY,
+            color: PdfColors.grey800, thickness: 1.1);
+        final startY = baseY - row.start * scale;
+        line(leftDimensionX, faceY, leftDimensionX, startY,
+            color: pwPdfCharcoal);
+        for (final y in [faceY, startY]) {
+          line(leftDimensionX - 4, y, boxLeft, y, color: pwPdfCharcoal);
+        }
+        label('STRUT', leftDimensionX - 31, (faceY + startY) / 2 - 13,
+            size: 8, width: 60);
+        label(boxPrintInches(row.face - row.start), leftDimensionX - 31,
+            (faceY + startY) / 2 - 3,
+            size: 10, width: 60);
       }
       line(boxLeft, baseY, boxRight, baseY,
           thickness: 1.2, color: pwPdfCharcoal);
@@ -173,11 +200,12 @@ Future<Uint8List> buildBoxLayoutPdf(
       nearest = math.min(
           nearest, (row.centers[i] - row.centers[i - 1]).abs() * scale);
     }
-    final showTopMarks = nearest >= 58;
+    final showTopMarks = nearest >= 46;
     for (var i = begin; i < end; i++) {
       final x = originX + row.centers[i] * scale;
       final diameter = row.ods[i] * scale;
-      line(x, showTopMarks ? 34 : 21, x, faceY - diameter, color: pwPdfRed);
+      line(x, showTopMarks || i == example ? 34 : 21, x, faceY - diameter,
+          color: pwPdfRed);
       children.add(pw.Positioned(
         left: x - diameter / 2,
         top: faceY - diameter,
@@ -188,20 +216,48 @@ Future<Uint8List> buildBoxLayoutPdf(
             decoration: pw.BoxDecoration(
                 color: PdfColors.white,
                 shape: pw.BoxShape.circle,
-                border: pw.Border.all(color: pwPdfCharcoal, width: 1.2)),
-            child: pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                child: pw.Text(pwPdfText(row.sizes[i]),
-                    style: pw.TextStyle(
-                        fontSize: math.min(11, math.max(7, diameter / 4)),
-                        fontWeight: pw.FontWeight.bold)))),
+                border: pw.Border.all(
+                    color: i == example ? pwPdfRed : pwPdfCharcoal,
+                    width: i == example ? 1.8 : 1.2)),
+            child: i == example
+                ? null
+                : pw.FittedBox(
+                    fit: pw.BoxFit.scaleDown,
+                    child: pw.Text(_conduitSizeLabel(row.sizes[i]),
+                        style: pw.TextStyle(
+                            fontSize: math.min(11, math.max(7, diameter / 4)),
+                            fontWeight: pw.FontWeight.bold)))),
       ));
       if (showTopMarks)
         label(boxPrintInches(row.centers[i]), x, 6,
-            size: 10, width: 62, color: pwPdfRed);
+            size: 10, width: math.min(62, nearest - 2), color: pwPdfRed);
+      if (!showTopMarks && i == example)
+        label(boxPrintInches(row.centers[i]), x, 21,
+            size: 9, width: 62, color: pwPdfRed);
       label('P${i + 1}', x, showTopMarks ? 21 : 6,
           size: 8, width: 22, color: pwPdfMuted);
     }
+    final exampleX = originX + row.centers[example] * scale;
+    final exampleCenterY = faceY - row.ods[example] * scale / 2;
+    // Crosshair and extension lines identify the exact center used in the
+    // side dimension, including the support thickness and any row offset.
+    line(exampleX, exampleCenterY, exampleX, baseY,
+        color: pwPdfRed, thickness: .9);
+    line(exampleX - row.ods[example] * scale / 2, exampleCenterY,
+        rightDimensionX + 4, exampleCenterY,
+        color: pwPdfRed, thickness: .9);
+    line(exampleX, faceY - row.ods[example] * scale, exampleX, exampleCenterY,
+        color: pwPdfRed, thickness: .9);
+    line(rightDimensionX, exampleCenterY, rightDimensionX, baseY,
+        color: pwPdfRed, thickness: .9);
+    line(rightDimensionX - 4, baseY, rightDimensionX + 4, baseY,
+        color: pwPdfRed, thickness: .9);
+    label('P${example + 1} CENTER', rightDimensionX + 31,
+        (exampleCenterY + baseY) / 2 - 13,
+        size: 8, width: 60, color: pwPdfRed);
+    label(boxPrintInches(row.face + row.ods[example] / 2), rightDimensionX + 31,
+        (exampleCenterY + baseY) / 2 - 3,
+        size: 10, width: 60, color: pwPdfRed);
     return pw.Container(
         width: plotWidth,
         height: height,
@@ -220,7 +276,7 @@ Future<Uint8List> buildBoxLayoutPdf(
     ];
     final values = [
       [for (var i = begin; i < end; i++) 'P${i + 1}'],
-      row.sizes.sublist(begin, end),
+      [for (var i = begin; i < end; i++) _conduitSizeLabel(row.sizes[i])],
       [for (var i = begin; i < end; i++) boxPrintInches(row.centers[i])],
       [
         for (var i = begin; i < end; i++)
@@ -266,7 +322,7 @@ Future<Uint8List> buildBoxLayoutPdf(
   for (final r in rows) {
     // Up to eight centers per drawing; closer marks get fewer per sheet.
     var chunk = 8;
-    final baseScale = math.min(600 / (right - left),
+    final baseScale = math.min(560 / (right - left),
         153 / math.max(depth, r.face + r.ods.reduce(math.max) + .25));
     for (var i = 1; i < r.centers.length; i++) {
       if ((r.centers[i] - r.centers[i - 1]).abs() * baseScale < 46)

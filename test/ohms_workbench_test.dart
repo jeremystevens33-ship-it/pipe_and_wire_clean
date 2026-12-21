@@ -111,7 +111,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('ohms-mode-acThree')));
     await t.pump();
     await t.pump();
-    expect(find.text('Load phase'), findsOneWidget);
+    expect(find.text('Load phase'), findsNothing);
     expect(find.text('Line-to-line volts'), findsOneWidget);
     expect(find.text('Load connection—for impedance'), findsNothing);
     expect(t.widget<JobBoardInfoBar>(find.byType(JobBoardInfoBar)).text,

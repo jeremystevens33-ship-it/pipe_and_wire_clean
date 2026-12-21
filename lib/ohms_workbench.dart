@@ -261,8 +261,8 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
             : math.max(100, size + 20),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
-              height: math.max(
-                  32, MediaQuery.textScalerOf(context).scale(13) * 2.5),
+              height:
+                  math.max(26, MediaQuery.textScalerOf(context).scale(13) * 2),
               child:
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Flexible(
@@ -541,7 +541,7 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
     final sol = _solution;
     final modeTips = _three
         ? 'THREE-PHASE INPUTS\nUse the voltage between two lines (480 V on a 480Y/277 V supply, not 277 V), amps in one line, and watts for the whole load. Balanced means equal load on all three phases. This tool assumes balanced sinusoidal AC.\n\n'
-            'WYE / DELTA — ONLY FOR PER-PHASE IMPEDANCE\n${_delta ? 'Delta' : 'Wye'} is the load connection, not the supply transformer. Wye (Y): three load branches meet at a common point. Delta (Δ): the branches form a triangle between the lines. Use the equipment connection diagram, not the panel voltage label. Change this below the impedance circle.\n\n'
+            'WYE / DELTA — ONLY FOR PER-PHASE IMPEDANCE\n${_delta ? 'Delta' : 'Wye'} is the load connection, not the supply transformer. Wye (Y): three load branches meet at a common point. Delta (Δ): the branches form a triangle between the lines. Use the equipment connection diagram, not the panel voltage label. Change this beside the impedance circle.\n\n'
             'With the same line volts, line amps and PF, total watts are the same for either connection: W = √3 × V × A × PF. Wye/Delta changes the impedance of each load branch. If impedance is one of your two inputs, that choice also changes the calculated line current and power. If the load connection is unknown, use volts/amps/watts as your known inputs instead of impedance.\n\n'
             'EXAMPLE\n480 V, 10 A and PF 1 gives about 8,314 W total for either connection. Per-branch impedance is about 27.7 Ω for Wye or 83.1 Ω for Delta. A 277 V load from one line to neutral uses AC · 1 phase instead.'
         : _ac
@@ -562,136 +562,126 @@ class _OhmsWorkbenchState extends State<OhmsWorkbench>
     return Column(children: [
       Expanded(
           child: LayoutBuilder(
-              builder: (context, viewport) => SingleChildScrollView(
+              builder: (context, viewport) => Padding(
                   key: const ValueKey('ohms-workbench-scroll'),
                   padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
                   child: PowerConsolePanel(
                       key: const ValueKey('ohms-console-panel'),
-                      child: Column(children: [
-                        if (viewport.maxHeight >= 440) ...[
-                          const Text('Load phase',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 6),
-                        ],
-                        Row(children: [
-                          _modeButton(PowerSupply.dc, 'DC'),
-                          _modeButton(PowerSupply.acSingle, 'AC · 1 phase'),
-                          _modeButton(PowerSupply.acThree, 'AC · 3 phase')
-                        ]),
-                        const SizedBox(height: 2),
-                        if (!_three && viewport.maxHeight >= 600)
-                          Text(
-                              _ac
-                                  ? 'AC RMS values · electrical input watts'
-                                  : 'DC · resistance and electrical power',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 13)),
-                        const SizedBox(height: 2),
-                        LayoutBuilder(builder: (context, c) {
-                          // Short phones need smaller dials as well as narrower ones.
-                          // Keep labels readable and let larger text scroll naturally.
-                          final extraLabelRoom = math.max(
-                                  0.0,
-                                  MediaQuery.textScalerOf(context).scale(13) -
-                                      13) *
-                              14;
-                          final heightScale =
-                              ((viewport.maxHeight - 254 - extraLabelRoom) /
-                                      286)
-                                  .clamp(.72, 1.0);
-                          final scale =
-                              math.min(1.0, c.maxWidth / 365) * heightScale;
-                          final side = 94 * scale;
-                          final center = 126 * scale;
-                          return Column(children: [
-                            _bubble(ElectricalValue.volts, 90 * scale),
+                      child: SingleChildScrollView(
+                          key: const ValueKey('ohms-controls-scroll'),
+                          child: Column(children: [
+                            Row(children: [
+                              _modeButton(PowerSupply.dc, 'DC'),
+                              _modeButton(PowerSupply.acSingle, 'AC · 1 phase'),
+                              _modeButton(PowerSupply.acThree, 'AC · 3 phase')
+                            ]),
                             const SizedBox(height: 2),
-                            Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  _bubble(ElectricalValue.amps, side),
-                                  _solveCircle(center),
-                                  _bubble(ElectricalValue.watts, side),
-                                ]),
-                            const SizedBox(height: 2),
-                            Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (_ac) const Expanded(child: SizedBox()),
-                                  Expanded(
-                                      child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                        _bubble(
-                                            ElectricalValue.ohms, 90 * scale),
-                                        if (_three) _loadConnectionMenu(),
-                                      ])),
-                                  if (_ac) ...[
-                                    Expanded(
-                                        child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                          const Text('Power factor',
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold)),
-                                          const SizedBox(height: 6),
-                                          Container(
-                                            width: 70 * scale,
-                                            height: 70 * scale,
-                                            clipBehavior: Clip.antiAlias,
-                                            decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: const Color(0xFF242428),
-                                                border: Border.all(
-                                                    color: Colors.grey)),
-                                            child: _ValueWheel(
-                                                key: const ValueKey(
-                                                    'ohms-pf-wheel'),
-                                                values: List.generate(
-                                                    10, (i) => (i + 1) / 10),
-                                                value: _pf,
-                                                format: (v) =>
-                                                    v.toStringAsFixed(1),
-                                                onChanged: (v) =>
-                                                    _settings(pf: v)),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          const Text('Equipment PF',
-                                              style: TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 11)),
-                                        ])),
-                                  ],
-                                ]),
-                          ]);
-                        }),
-                        if (_ac) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                              _ready
-                                  ? 'Apparent power: ${_n(sol.apparentVA)} VA (${_n(sol.apparentVA / 1000)} kVA)\nReal power: watts = VA × PF'
-                                  : 'Select two inputs. Watts = real power; VA = apparent power.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 13)),
-                          if (_three)
-                            const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text(
-                                    'Balanced load · impedance is per load branch.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        color: Colors.white70, fontSize: 13))),
-                        ],
-                        const SizedBox(height: 6),
-                      ]))))),
+                            LayoutBuilder(builder: (context, c) {
+                              // Short phones need smaller dials as well as narrower ones.
+                              // Keep labels readable and let larger text scroll naturally.
+                              final extraLabelRoom = math.max(
+                                      0.0,
+                                      MediaQuery.textScalerOf(context)
+                                              .scale(13) -
+                                          13) *
+                                  14;
+                              final heightScale = ((viewport.maxHeight -
+                                          (_ac ? 234 : 210) -
+                                          extraLabelRoom) /
+                                      320)
+                                  .clamp(.62, 1.0);
+                              final widthScale = math.min(
+                                  (c.maxWidth - 40) / 322,
+                                  (c.maxWidth - 200) / 122);
+                              final scale = math
+                                  .min(heightScale, widthScale)
+                                  .clamp(.48, 1.0);
+                              final side = 100 * scale;
+                              final center = 122 * scale;
+                              return Column(children: [
+                                _bubble(ElectricalValue.volts, 100 * scale),
+                                const SizedBox(height: 2),
+                                Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      _bubble(ElectricalValue.amps, side),
+                                      _solveCircle(center),
+                                      _bubble(ElectricalValue.watts, side),
+                                    ]),
+                                const SizedBox(height: 2),
+                                Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      if (_ac)
+                                        Expanded(
+                                            child: _three
+                                                ? _loadConnectionMenu()
+                                                : const SizedBox()),
+                                      Expanded(
+                                          child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                            _bubble(ElectricalValue.ohms,
+                                                100 * scale),
+                                          ])),
+                                      if (_ac) ...[
+                                        Expanded(
+                                            child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                              const Text('Power factor',
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold)),
+                                              const SizedBox(height: 6),
+                                              Container(
+                                                width: 70 * scale,
+                                                height: 70 * scale,
+                                                clipBehavior: Clip.antiAlias,
+                                                decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color:
+                                                        const Color(0xFF242428),
+                                                    border: Border.all(
+                                                        color: Colors.grey)),
+                                                child: _ValueWheel(
+                                                    key: const ValueKey(
+                                                        'ohms-pf-wheel'),
+                                                    values: List.generate(10,
+                                                        (i) => (i + 1) / 10),
+                                                    value: _pf,
+                                                    format: (v) =>
+                                                        v.toStringAsFixed(1),
+                                                    onChanged: (v) =>
+                                                        _settings(pf: v)),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              const Text('Equipment PF',
+                                                  style: TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 11)),
+                                            ])),
+                                      ],
+                                    ]),
+                              ]);
+                            }),
+                            if (_ac) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                  _ready
+                                      ? 'Apparent power: ${_n(sol.apparentVA)} VA (${_n(sol.apparentVA / 1000)} kVA)'
+                                      : 'Apparent power: —',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 13)),
+                            ],
+                            const SizedBox(height: 6),
+                          ])))))),
       _answerFooter(sol)
     ]);
   }

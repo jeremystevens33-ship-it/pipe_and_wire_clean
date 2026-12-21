@@ -157,6 +157,16 @@ void main() {
       final viewport = t.getRect(find.byKey(const ValueKey('ohms-workbench-scroll')));
       final panel = t.getRect(find.byKey(const ValueKey('ohms-console-panel')));
       expect(panel.bottom, lessThanOrEqualTo(viewport.bottom - 6));
+      final controls = find.byKey(const ValueKey('ohms-controls-scroll'));
+      final scrollable = find.descendant(
+          of: controls, matching: find.byType(Scrollable)).first;
+      for (final mode in ['dc', 'acSingle', 'acThree']) {
+        await t.tap(find.byKey(ValueKey('ohms-mode-$mode')));
+        await t.pump();
+        expect(t.getRect(find.byKey(const ValueKey('ohms-console-panel'))), panel);
+        expect(t.state<ScrollableState>(scrollable).position.maxScrollExtent,
+            lessThanOrEqualTo(2), reason: 'All $mode controls should fit');
+      }
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     });

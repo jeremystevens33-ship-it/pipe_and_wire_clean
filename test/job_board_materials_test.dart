@@ -170,9 +170,9 @@ void main() {
     saved['Second job'] = other;
     await prefs.setString('job_board_saved_jobs_v1', jsonEncode(saved));
     Future<void> openJob(String name) async {
-      await tester.tap(find.byTooltip('Save current job'));
+      await tester.tap(find.byTooltip('Jobs and profile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open saved jobs'));
+      await tester.tap(find.text('Open jobs'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
@@ -186,6 +186,37 @@ void main() {
     expect(find.text('Panel installation'), findsOneWidget);
     await openJob('Room 201 rough-in');
     expect(find.text('New task'), findsOneWidget);
+  });
+
+  testWidgets('Save job keyboard spans the phone and keeps actions in one row',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: JobBoardScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save current job'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Type Job name'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open saved jobs'), findsNothing);
+    expect(tester.getTopLeft(find.text('q')).dx, lessThan(30));
+    expect(tester.getTopRight(find.text('p')).dx, greaterThan(330));
+    final done = find.text('Done');
+    final cancel = find.text('Cancel');
+    final save = find.text('Save');
+    expect(tester.getCenter(cancel).dy, tester.getCenter(done).dy);
+    expect(tester.getCenter(save).dy, tester.getCenter(done).dy);
+    await tester.ensureVisible(done);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(find.text('q'), findsNothing);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.text('Save Job Board'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Material share preview uses clear quantities without statuses',
