@@ -52,12 +52,14 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
   String _name = '', _job = '';
   String _profileId = '';
   int _lastUpdateNumber = 0;
+  int _lastReportNumber = 0;
   String? _localBackupOf;
   bool _showIdentity = false;
   int _taskCount = 0;
   int _locationCount = 0;
   bool _hasMaterials = false;
   bool _showRoster = false;
+  bool _reportSaved = false;
   final _profileChoices = ExpansibleController();
   void _ensureRosterIds() {
     for (final person in _roster) {
@@ -89,6 +91,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       _applied.clear();
       _outgoing.clear();
       _lastUpdateNumber = 0;
+      _lastReportNumber = 0;
       _localBackupOf = null;
       final board = await widget.getBoard(); // Wait for task/material saves.
       final tasks = board["tasks"] as List;
@@ -111,6 +114,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _profileId = data['profileId'] as String? ?? '';
         _lastUpdateNumber =
             (data['lastUpdateNumber'] as int? ?? 0).clamp(0, 999999).toInt();
+        _lastReportNumber = (data['lastReportNumber'] as int? ?? 0);
         _localBackupOf = data['localBackupOf'] as String?;
         _foreman = data['foreman'] as bool;
         _roster.addAll((data['roster'] as List)
@@ -122,8 +126,10 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       }
       final namedJob = prefs.getString('job_board_current_name_v1')?.trim();
       if (_localBackupOf == null && namedJob != null && namedJob.isNotEmpty) {
-        if (crewWorkerKey(_job) != crewWorkerKey(namedJob))
+        if (crewWorkerKey(_job) != crewWorkerKey(namedJob)) {
           _lastUpdateNumber = 0;
+          _lastReportNumber = 0;
+        }
         _job = namedJob;
       }
       _foreman = widget.initialForeman ?? _foreman;
@@ -162,7 +168,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         await widget.restoreBoard();
       }
     });
-    if (success && completed && mounted) Navigator.pop(context);
+    if (success && completed && mounted)
+      Navigator.pop(context, _reportSaved ? 'report_saved' : null);
   }
 
   Future<void> _save() async {
@@ -172,6 +179,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           'name': _name,
           'profileId': _profileId,
           'lastUpdateNumber': _lastUpdateNumber,
+          'lastReportNumber': _lastReportNumber,
           if (_localBackupOf != null) 'localBackupOf': _localBackupOf,
           'job': _job,
           'foreman': _foreman,
@@ -383,7 +391,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       throw StateError('Enter your name and job before sharing.');
     Map<String, dynamic> payload;
     String? title;
-    final nextUpdateNumber = _lastUpdateNumber + 1;
+    final nextUpdateNumber =
+        (update ? _lastUpdateNumber : _lastReportNumber) + 1;
     if (update) {
       payload = await widget.getBoard();
       payload['crewRoster'] = _roster;
@@ -418,6 +427,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         throw StateError(
             'Split this report into smaller updates (maximum 10,000 characters).');
       }
+      title = '$_job - $_name - Crew Report $nextUpdateNumber';
       payload = {
         'message': values.first.isEmpty
             ? '${_outgoing.length} task or material changes'
@@ -438,18 +448,19 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return false;
     await AppShare.file(filename: packet.filename, contents: contents);
-    if ((update || _outgoing.isNotEmpty) &&
-        mounted &&
+    if (mounted &&
         await _confirm(
             'Finished sharing?',
             update
                 ? 'Mark this update shared after you have sent the attachment. Cancel keeps the same update number for another attempt.'
-                : 'Only mark these changes shared after you have sent the attachment. Cancel keeps them ready to send.',
+                : 'Mark this report shared after you have sent the attachment. Cancel keeps its number and any changes ready for another attempt.',
             'Mark shared')) {
       if (update) {
         _lastUpdateNumber = nextUpdateNumber;
-        await _save();
+      } else {
+        _lastReportNumber = nextUpdateNumber;
       }
+      await _save();
       if (_outgoing.isEmpty) return true;
       final prefs = await SharedPreferences.getInstance();
       final data = Map<String, dynamic>.from(
@@ -497,7 +508,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           : '\n\n${changes.map((change) => describeCrewChange(change as Map)).join('\n\n')}';
       final instructions = changes.isEmpty
           ? 'This report contains a message only. Saving it does not change tasks, requested materials, or inventory. No Apply Changes step is needed.'
-          : 'Saving keeps this report without changing the board. To apply its task and requested-material changes, open Job Board → Sharing & Files → Received Reports and tap Apply Changes. Inventory counts are not changed.';
+          : 'After Save report, open Job Board → Sharing & Files → Received Reports and tap Apply Changes to update your task list and material requests.';
       if (!await _confirm(
               'Import Crew Report?',
               '$heading${packet.payload['message']}$changeSummary\n\n$instructions',
@@ -506,6 +517,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       _reports.insert(0, {
         'id': packet.id,
         'sender': packet.sender,
+        if (packet.title != null) 'title': packet.title,
         'job': packet.job,
         'message': packet.payload['message'],
         'changes': packet.payload['changes'] ?? [],
@@ -636,6 +648,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       }
       if (!sameJob) {
         _lastUpdateNumber = 0;
+        _lastReportNumber = 0;
         _reports.clear();
         _applied.clear();
       }
@@ -654,6 +667,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     _applied.add(packet.id);
     // Keep duplicate protection for all imported files, even if report display is trimmed.
     await _save();
+    if (packet.kind == 'report') _reportSaved = true;
     if (packet.kind == 'job_update') {
       final prefs = await SharedPreferences.getInstance();
       final currentName = prefs.getString('job_board_current_name_v1');
@@ -773,18 +787,6 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                     }),
             child: const Text('RESTORE PREVIOUS BOARD')),
         const SizedBox(height: 16),
-        _sharingDetail('SHARING HELP', Icons.help_outline, [
-          Text(_foreman
-              ? 'Share Job Board sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. Open received updates and apply changes before sharing the next board.'
-              : 'Send Update sends your changed task statuses, material requests and optional message to the foreman. Open Pipe & Wire File to import the latest job and review your assignments.'),
-          const SizedBox(height: 12),
-          const Text(
-              'Choose recipients in your phone’s share menu. Save received attachments to Files or Downloads, then open them here.'),
-          const SizedBox(height: 12),
-          const Text(
-              'Restore Previous Board replaces the current board contents with the backup from before the last board import or applied report. To switch between saved jobs, use Open jobs in the folder menu.'),
-        ]),
-        if (widget.sharingDetailBuilder == null) const SizedBox(height: 8),
         _sharingDetail(
             'RECEIVED REPORTS (${_reports.length})', Icons.inbox_outlined, [
           if (_reports.isEmpty)
@@ -794,7 +796,8 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
           for (final report in _reports)
             Column(children: [
               ListTile(
-                  title: Text('${report['sender']} • ${report['job']}'),
+                  title: Text(report['title'] as String? ??
+                      '${report['sender']} • ${report['job']}'),
                   subtitle: Text(report['message'] as String)),
               if (_foreman && (report['changes'] as List? ?? []).isNotEmpty)
                 OutlinedButton(
@@ -806,6 +809,18 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                         : 'APPLY CHANGES')),
             ]),
         ]),
+        _sharingDetail('SHARING HELP', Icons.help_outline, [
+          Text(_foreman
+              ? 'Share Job Board sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. When a worker completes work or requests materials, they tap Send Update and send the report to you. Open the received attachment, tap Save report, then expand Received Reports in Sharing & Files. Tap Apply Changes and confirm to update your task list and materials. Share the updated Job Board with the crew when ready.'
+              : 'Send Update sends your changed task statuses, material requests and optional message to the foreman. Open Pipe & Wire File to import the latest job and review your assignments.'),
+          const SizedBox(height: 12),
+          const Text(
+              'Choose recipients in your phone’s share menu. Save received attachments to Files or Downloads, then open them here.'),
+          const SizedBox(height: 12),
+          const Text(
+              'Restore Previous Board replaces the current board contents with the backup from before the last board import or applied report. To switch between saved jobs, use Open jobs in the folder menu.'),
+        ]),
+        if (widget.sharingDetailBuilder == null) const SizedBox(height: 8),
       ];
 
   Widget _inlineSharing() {
