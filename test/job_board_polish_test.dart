@@ -52,9 +52,9 @@ void main() {
     await tester.ensureVisible(sharing);
     await tester.tap(sharing);
     await tester.pumpAndSettle();
-    expect(find.text('SHARE JOB BOARD'), findsOneWidget);
+    expect(find.text('SEND UPDATE'), findsOneWidget);
     expect(find.text('SEND REPORT'), findsNothing);
-    expect(find.text('SEND UPDATE'), findsNothing);
+    expect(find.text('SHARE JOB BOARD'), findsNothing);
     await tester.tap(find.byTooltip('Change profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Worker'));

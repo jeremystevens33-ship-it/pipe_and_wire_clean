@@ -13,11 +13,11 @@ Updated December 20, 2026.
 5. [ ] **Box Layout** — verify landscape PDF and sharing.
 6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing, Offset/Custom Bender/Power Hub keypad clearance, Ohm’s Law dials and haptics. Home logo stays fixed when menus open (confirmed on iPhone).
 7. [ ] **Field and saved work** — 1-inch Ideal iron 74-003 Kick 90; saved rack continuation, supports and stock totals; saved Load Calculator circuit.
-8. [ ] **Job Board sharing** — Jeremy confirmed the iPhone received Office Renovation, sent a material request back to the Motorola, and received the revised board with the materials marked On hand and zero needed. The iPhone share extension works without Save to Files. A second attachment was delayed until app restart; the import coordinator now finishes after the import confirmation rather than waiting for Job Board to close. Verify a second attachment arrives while both apps remain open, and complete the task-status exchange.
+8. [x] **Job Board sharing** — Jeremy verified successive Office Renovation Updates 3 and 4 on iPhone without restarting the app, worker assignments, numbered crew reports, task completion and material requests returning to Motorola, and explicit Apply Changes. Motorola opened both recent attachments directly from Messages. Earlier Messages download-only behavior was intermittent. Jeremy accepted the final Sharing & Files layout on Motorola, with matching rows and Send Update.
 
 #### Two-phone Job Board walkthrough
 
-- Foreman (Motorola): use Jeremy's Office Renovation demo board with assigned tasks. Open Sharing & Files → Share Job Board and send through Messages or Files.
+- Foreman (Motorola): use Jeremy's Office Renovation demo board with assigned tasks. Open Sharing & Files → Send Update and send through Messages or Files.
 - Worker (iPhone): open the received file under Sharing & Files → Open Pipe & Wire File, preview and replace the demo board. Choose Priscilla with the profile icon; verify My Assignments shows only her tasks. Complete one task and request materials on another. Send Update, review changes, add an optional message, Share PW file, then mark shared only after sending.
 - Foreman: open the returned report, Save report, then Received Reports → Apply Changes. Verify the task completion and exact material quantity. Inventory stays unchanged. Send a separate message-only report to confirm it does not require Apply Changes.
 
@@ -28,7 +28,7 @@ Updated December 20, 2026.
 11. [ ] Prepare signed Android and iOS beta builds, privacy/store information and tester instructions.
 12. [ ] Verify website launch essentials and prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
-December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange and remaining device checks are open.
+December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests passed. The iPhone history and home logo checks passed. The catalog includes low-voltage choices, 11.25° prefab elbows and spring/channel nuts. The physical two-phone exchange passed on December 20. Remaining device checks are open.
 
 ### Future development
 

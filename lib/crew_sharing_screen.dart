@@ -27,6 +27,7 @@ class CrewSharingScreen extends StatefulWidget {
       this.inlineSharing = false,
       this.profileOnly = false,
       this.onChanged,
+      this.onSharingReady,
       this.sharingActionStyle,
       this.sharingDetailBuilder});
   final String? initialFileContents;
@@ -35,6 +36,7 @@ class CrewSharingScreen extends StatefulWidget {
   final String? initialAction;
   final bool inlineSharing, profileOnly;
   final Future<void> Function()? onChanged;
+  final VoidCallback? onSharingReady;
   final ButtonStyle? sharingActionStyle;
   final Widget Function(String title, IconData icon, List<Widget> children)?
       sharingDetailBuilder;
@@ -120,6 +122,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         _roster.addAll((data['roster'] as List)
             .map((item) => Map<String, String>.from(item)));
         _reports.addAll((data['reports'] as List)
+            .where((item) => item['changesApplied'] != true)
             .map((item) => Map<String, dynamic>.from(item)));
         _applied.addAll((data['applied'] as List).cast<String>());
         _ensureRosterIds();
@@ -148,7 +151,14 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
     } catch (_) {
       _failed = true;
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted) {
+      setState(() => _loading = false);
+      if (widget.inlineSharing && !_failed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onSharingReady?.call();
+        });
+      }
+    }
     if (mounted && !_failed && widget.initialAction != null) {
       await _quickAction();
     }
@@ -232,6 +242,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                 insetPadding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
                 title: Text(title),
+                contentPadding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
                 content: SizedBox(
                     width: double.maxFinite,
                     child: SingleChildScrollView(
@@ -710,7 +721,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
             'Apply changes')) return;
     // Recheck against current data after the preview, before committing.
     await widget.applyBoard(applyCrewChanges(await widget.getBoard(), changes));
-    report['changesApplied'] = true;
+    _reports.remove(report);
     await _save();
   }
 
@@ -740,7 +751,7 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
         4 =>
           '4. Materials: Add what the crew needs. Assign materials to tasks when ready.',
         _ =>
-          'Share the Job Board with your crew from Sharing & Files. Open received updates there and apply their changes.',
+          'Use Send Update to share the Job Board with your crew from Sharing & Files. Open received updates there and apply their changes.',
       };
 
   ButtonStyle _stepStyle(int step) => _nextStep == step
@@ -752,52 +763,32 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
       widget.sharingDetailBuilder?.call(title, icon, children) ??
       ExpansionTile(title: Text(title), children: children);
 
+  Widget _sharingButton(String label, IconData icon, VoidCallback action) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FilledButton(
+              style: (widget.sharingActionStyle ?? _actionStyle).copyWith(
+                  minimumSize: const WidgetStatePropertyAll(Size(0, 60)),
+                  padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+                  textStyle: const WidgetStatePropertyAll(
+                      TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  shape: const WidgetStatePropertyAll(RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(14)),
+                      side: BorderSide(color: Color(0xFFC0C0C0), width: 1.2)))),
+              onPressed: _busy ? null : action,
+              child: Row(children: [
+                Icon(icon, color: const Color(0xFFE53935), size: 24),
+                const SizedBox(width: 16),
+                Expanded(child: Text(label)),
+              ])));
+
   List<Widget> _sharingActions() => [
-        if (_foreman)
-          FilledButton.icon(
-              style: widget.sharingActionStyle ?? _actionStyle,
-              onPressed: _busy ? null : () => _run(() => _send(true)),
-              icon: const Icon(Icons.share_outlined),
-              label: const Text('SHARE JOB BOARD'))
-        else ...[
-          Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_outgoing.isEmpty
-                  ? 'No changes waiting to send. You can still send a message.'
-                  : '${_outgoing.length} task or material changes ready to review and send.')),
-          FilledButton.icon(
-              style: widget.sharingActionStyle ?? _actionStyle,
-              onPressed: _busy ? null : () => _run(() => _send(false)),
-              icon: const Icon(Icons.send_outlined),
-              label: Text(_outgoing.isEmpty
-                  ? 'SEND UPDATE'
-                  : 'SEND UPDATE (${_outgoing.length})')),
-        ],
-        const SizedBox(height: 8),
-        FilledButton.icon(
-            style: widget.sharingActionStyle ?? _actionStyle,
-            onPressed: _busy ? null : () => _run(_open),
-            icon: const Icon(Icons.folder_open),
-            label: const Text('OPEN PIPE & WIRE FILE')),
-        const SizedBox(height: 8),
-        FilledButton(
-            style: widget.sharingActionStyle ?? _actionStyle,
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                      if (await _confirm(
-                          'Restore previous board?',
-                          'Replace the current tasks, materials, notes, locations and inventory with the backup from before the last board import or applied report? Your current profile stays active. Use Open jobs for a different saved job.',
-                          'Restore')) await widget.restoreBoard();
-                    }),
-            child: const Text('RESTORE PREVIOUS BOARD')),
-        const SizedBox(height: 16),
         _sharingDetail(
             'RECEIVED REPORTS (${_reports.length})', Icons.inbox_outlined, [
           if (_reports.isEmpty)
             const Padding(
-                padding: EdgeInsets.all(8),
-                child: Text('No reports received yet.')),
+                padding: EdgeInsets.all(8), child: Text('No pending reports.')),
           for (final report in _reports)
             Column(children: [
               ListTile(
@@ -806,17 +797,45 @@ class _CrewSharingScreenState extends State<CrewSharingScreen> {
                   subtitle: Text(report['message'] as String)),
               if (_foreman && (report['changes'] as List? ?? []).isNotEmpty)
                 OutlinedButton(
-                    onPressed: _busy || report['changesApplied'] == true
+                    onPressed:
+                        _busy ? null : () => _run(() => _applyReport(report)),
+                    child: const Text('APPLY CHANGES'))
+              else if ((report['changes'] as List? ?? []).isEmpty)
+                OutlinedButton(
+                    onPressed: _busy
                         ? null
-                        : () => _run(() => _applyReport(report)),
-                    child: Text(report['changesApplied'] == true
-                        ? 'CHANGES APPLIED'
-                        : 'APPLY CHANGES')),
+                        : () => _run(() async {
+                              _reports.remove(report);
+                              await _save();
+                            }),
+                    child: const Text('MARK READ')),
             ]),
         ]),
+        if (_foreman)
+          _sharingButton(
+              'SEND UPDATE', Icons.send_outlined, () => _run(() => _send(true)))
+        else ...[
+          _sharingButton(
+              _outgoing.isEmpty
+                  ? 'SEND UPDATE'
+                  : 'SEND UPDATE (${_outgoing.length})',
+              Icons.send_outlined,
+              () => _run(() => _send(false))),
+        ],
+        _sharingButton(
+            'OPEN PIPE & WIRE FILE', Icons.folder_open, () => _run(_open)),
+        _sharingButton(
+            'RESTORE PREVIOUS BOARD',
+            Icons.restore,
+            () => _run(() async {
+                  if (await _confirm(
+                      'Restore previous board?',
+                      'Replace the current tasks, materials, notes, locations and inventory with the backup from before the last board import or applied report? Your current profile stays active. Use Open jobs for a different saved job.',
+                      'Restore')) await widget.restoreBoard();
+                })),
         _sharingDetail('SHARING HELP', Icons.help_outline, [
           Text(_foreman
-              ? 'Share Job Board sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. When a worker completes work or requests materials, they tap Send Update and send the report to you. Open the received attachment, tap Save report, then expand Received Reports in Sharing & Files. Tap Apply Changes and confirm to update your task list and materials. Share the updated Job Board with the crew when ready.'
+              ? 'Send Update sends the complete updated job to the recipients you choose. Use a group message to distribute assignments to your crew. Each worker opens the attachment and views their own assignments. When a worker completes work or requests materials, they tap Send Update and send the report to you. Open the received attachment, tap Save report, then expand Received Reports in Sharing & Files. Tap Apply Changes and confirm to update your task list and materials. Share the updated Job Board with the crew when ready.'
               : 'Send Update sends your changed task statuses, material requests and optional message to the foreman. Open Pipe & Wire File to import the latest job and review your assignments.'),
           const SizedBox(height: 12),
           const Text(

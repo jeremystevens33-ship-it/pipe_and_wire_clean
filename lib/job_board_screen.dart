@@ -375,6 +375,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   int _taskPage = 0;
   bool _taskListOpen = false;
   int? _openMainSection;
+  final _sharingTileKey = GlobalKey();
   final _mainControllers = <int, ExpansibleController>{
     for (var i = 2; i <= 7; i++) i: ExpansibleController()
   };
@@ -480,7 +481,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
   String _sectionTip(String title) {
     if (title.contains('Sharing'))
       return _activeForeman
-          ? 'Share Job Board sends the updated job, including new assignments, to everyone you choose in your phone’s share menu. You can send it to your crew in a group message. Open Pipe & Wire File to receive worker updates, then open Received Reports and apply their changes. Restore Previous Board brings back the board contents from before your last import or applied report. Use Open jobs to switch between saved jobs.'
+          ? 'Send Update sends the updated job, including new assignments, to everyone you choose in your phone’s share menu. You can send it to your crew in a group message. Open Pipe & Wire File to receive worker updates, then open Received Reports and apply their changes. Restore Previous Board brings back the board contents from before your last import or applied report. Use Open jobs to switch between saved jobs.'
           : 'Send Update shares your task progress, material requests and optional message with the foreman. Use Open Pipe & Wire File to receive the latest assignments. Restore Previous Board brings back the board contents from before your last import. Use Open jobs to switch between saved jobs.';
     if (title.contains('My assignments'))
       return 'Open an assigned task to update progress or request materials.';
@@ -691,6 +692,16 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           initialFileContents: initialFileContents,
           initialForeman: foreman,
           inlineSharing: inline,
+          onSharingReady: inline
+              ? () {
+                  final context = _sharingTileKey.currentContext;
+                  if (mounted && _openMainSection == 7 && context != null) {
+                    Scrollable.ensureVisible(context,
+                        alignment: 0,
+                        duration: const Duration(milliseconds: 250));
+                  }
+                }
+              : null,
           profileOnly: !inline && action == null,
           sharingActionStyle: inline ? _boardSilverActionStyle : null,
           sharingDetailBuilder: inline
@@ -698,6 +709,8 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                   leadingColor: _red,
                   arrowColor: _red,
                   bottomMargin: 8,
+                  tileHeight: 60,
+                  scrollOnOpen: true,
                   infoTip: _sectionTip('Sharing'))
               : null,
           onChanged: () async {
@@ -2299,6 +2312,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
           bool showCompactSubtitle = false,
           EdgeInsets? contentPadding,
           double? bottomMargin,
+          double? tileHeight,
           String? subtitle,
           String? infoTip,
           Key? tileKey}) =>
@@ -2384,11 +2398,12 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                             }
                           },
                           maintainState: maintainState,
-                          minTileHeight: nested
-                              ? 52
-                              : compact
-                                  ? 48
-                                  : null,
+                          minTileHeight: tileHeight ??
+                              (nested
+                                  ? 52
+                                  : compact
+                                      ? 48
+                                      : null),
                           visualDensity: compact
                               ? const VisualDensity(vertical: -2)
                               : null,
@@ -3384,7 +3399,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                 child: SingleChildScrollView(
                     child: Text(
                         'GETTING STARTED\nOpen the folder icon and tap New job to create a named job with its own crew and tasks. Your previous job is saved automatically. Use Open jobs in the folder menu to switch between jobs. Choose Foreman or Worker, then create or edit your profile, or select your name from the crew list as a Worker and tap That’s Me. Use the toolbar profile icon to switch roles or edit your profile.\n\n'
-                        'FOREMAN\nCreate your profile first. 1. Task List: Add tasks. 2. Job Materials: Add supplies. 3. Location: Organize work by area. 4. Workers: Add your crew and manage assignments. When assignments are ready, expand Sharing & Files and tap Share Job Board. Choose the crew members in your phone’s share menu, or send the file through a group message. Each worker imports the updated board and sees their own assignments.\n\n'
+                        'FOREMAN\nCreate your profile first. 1. Task List: Add tasks. 2. Job Materials: Add supplies. 3. Location: Organize work by area. 4. Workers: Add your crew and manage assignments. When assignments are ready, expand Sharing & Files and tap Send Update. Choose the crew members in your phone’s share menu, or send the file through a group message. Each worker imports the updated board and sees their own assignments.\n\n'
                         'WORKER\nSelect Worker and choose your name, then tap My Assignments. If the foreman sends you a job file, save the attachment and open Sharing & Files and tap Open Pipe & Wire File. Review the job and confirm Replace board. Open My Assignments to see your work. Open an assigned task to update progress, add notes, request materials or mark it complete. Tap Send Update to review and send your changes to the foreman. Send pending updates before importing a replacement board.\n\n'
                         'RECEIVING UPDATES\nThe foreman opens Sharing & Files and taps Open Pipe & Wire File, reviews the received report and taps Save report. Expand Sharing & Files and open Received Reports and tap Apply Changes to update the board. Reports carry task status changes and material requests; include any additional notes in the update message. Share an updated Job Board when the crew needs the latest assignments. Your entries are saved on this phone. Tap the Save icon to name the current job or open a saved job. Importing and sending are manual. Use Restore Previous Board to recover the backup from before your last board import.\n\n'
                         'Sections: 1. Task List, 2. Job Materials, 3. Location, 4. Workers, 5. Calendar & Due Dates, 6. Daily Notes, 7. Sharing & Files. Workers see My Assignments, Job Materials, Daily Notes and Sharing & Files. Open a task to see its workers, materials, details, daily notes and dates.\n\n'
@@ -3513,18 +3528,28 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                  Text(
-                                      [
-                                        if (_activeWorker.isNotEmpty)
-                                          _activeWorker.toUpperCase(),
-                                        _activeJobName.isEmpty
-                                            ? 'UNSAVED JOB'
-                                            : _activeJobName.toUpperCase()
-                                      ].join(' • '),
-                                      style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white)),
+                                  Container(
+                                      decoration: const BoxDecoration(
+                                          border: Border(
+                                              top: BorderSide(
+                                                  color: Colors.white38),
+                                              bottom: BorderSide(
+                                                  color: Colors.white38))),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 8),
+                                      child: Text(
+                                          [
+                                            if (_activeWorker.isNotEmpty)
+                                              _activeWorker.toUpperCase(),
+                                            _activeJobName.isEmpty
+                                                ? 'UNSAVED JOB'
+                                                : _activeJobName.toUpperCase()
+                                          ].join(' • '),
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white))),
                                   const SizedBox(height: 6),
                                   if (_activeWorker.isEmpty)
                                     SizedBox(
@@ -3821,6 +3846,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                   Icons.folder_open_outlined,
                                   [_crewScreen(inline: true)],
                                   mainSection: 7,
+                                  tileKey: _sharingTileKey,
                                   maintainState: false,
                                   contentPadding:
                                       const EdgeInsets.fromLTRB(6, 6, 6, 2),
