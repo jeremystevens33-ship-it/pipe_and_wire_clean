@@ -68,7 +68,7 @@ class _RackNameDialogState extends State<_RackNameDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
-        insetPadding: const EdgeInsets.all(10),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
         backgroundColor: Colors.transparent,
         child: Container(
           width: 520,
@@ -82,7 +82,7 @@ class _RackNameDialogState extends State<_RackNameDialog> {
                   colors: [Color(0xFF303438), Color(0xFF111315)])),
           child: SingleChildScrollView(
               child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(
                   width: double.infinity,
@@ -122,7 +122,7 @@ class _RackNameDialogState extends State<_RackNameDialog> {
                             color: Color(0xFFE53935), width: 1.5))),
               ),
               const SizedBox(height: 8),
-              AlphaInputKeypad(horizontalKeyGap: 1, onTap: _key),
+              AlphaInputKeypad(horizontalKeyGap: 1, fillRows: true, onTap: _key),
               const SizedBox(height: 8),
               Wrap(
                   alignment: WrapAlignment.end,

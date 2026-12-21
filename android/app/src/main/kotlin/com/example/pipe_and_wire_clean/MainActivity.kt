@@ -27,6 +27,8 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
 
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
@@ -174,6 +176,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/updates")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "check") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                AppUpdateManagerFactory.create(this).appUpdateInfo
+                    .addOnSuccessListener { info ->
+                        if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+                            result.success(mapOf(
+                                "version" to info.availableVersionCode().toString(),
+                                "url" to "https://play.google.com/store/apps/details?id=$packageName"
+                            ))
+                        } else result.success(null)
+                    }
+                    .addOnFailureListener { result.success(null) }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pipe_and_wire/box_view")
             .setMethodCallHandler { call, result ->
                 if (call.method == "fullscreen") {

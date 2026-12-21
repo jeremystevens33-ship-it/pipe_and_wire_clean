@@ -1179,45 +1179,55 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
       final controller =
           TextEditingController(text: current ?? crew['job'] as String? ?? '');
       final form = GlobalKey<FormState>();
-      final selection = await _showJobDialog<({String? name, bool open})>(
+      final name = await _showJobDialog<String>(
         context: context,
         waitForDismissal: true,
         builder: (context) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          titlePadding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          contentPadding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
           title: const Text('Save Job Board'),
-          content: Form(
-              key: form,
-              child: JobInputField(
-                  controller: controller,
-                  decoration: const InputDecoration(
-                      labelText: 'Job name', border: OutlineInputBorder()),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter a job name'
-                      : null)),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            TextButton(
-                onPressed: () =>
-                    Navigator.pop(context, (name: null, open: true)),
-                child: const Text('Open saved jobs')),
-            FilledButton(
-                onPressed: () {
-                  if (form.currentState!.validate())
-                    Navigator.pop(
-                        context, (name: controller.text.trim(), open: false));
-                },
-                child: const Text('Save')),
-          ],
+          content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                  child: Form(
+                      key: form,
+                      child: JobInputField(
+                        controller: controller,
+                        decoration: const InputDecoration(
+                            labelText: 'Job name',
+                            border: OutlineInputBorder()),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                                ? 'Enter a job name'
+                                : null,
+                        inlineActions: (done) => Row(children: [
+                          Expanded(
+                              child: OutlinedButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Cancel'))),
+                          if (done != null) ...[
+                            const SizedBox(width: 6),
+                            Expanded(
+                                child: OutlinedButton(
+                                    onPressed: done,
+                                    child: const Text('Done'))),
+                          ],
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: FilledButton(
+                                  onPressed: () {
+                                    if (form.currentState!.validate())
+                                      Navigator.pop(
+                                          context, controller.text.trim());
+                                  },
+                                  child: const Text('Save'))),
+                        ]),
+                      )))),
         ),
       );
       controller.dispose();
-      if (selection == null || !mounted) return;
-      if (selection.open) {
-        await _openSavedJob(prefs, jobs, current);
-        return;
-      }
-      final name = selection.name!;
+      if (name == null || !mounted) return;
       if (jobs.containsKey(name) && current != name) {
         final replace = await _showJobDialog<bool>(
             context: context,

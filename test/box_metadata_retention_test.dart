@@ -69,7 +69,7 @@ void main() {
   });
 
   testWidgets(
-      'device circuit stays in center sequence and neutral detail explains its branch',
+      'direct device connection stays at its endpoint and neutral detail explains its branch',
       (tester) async {
     tester.view.physicalSize = const Size(432, 960);
     tester.view.devicePixelRatio = 1;
@@ -118,9 +118,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(key('box-junction-h7'), findsOneWidget);
-    expect(tester.getCenter(key('box-junction-h7')).dy,
-        lessThan(tester.getCenter(key('box-junction-h9|out9')).dy));
+    expect(key('box-junction-h7'), findsNothing);
+    expect(key('box-wire-end-h7'), findsOneWidget);
+    expect(key('box-device-0'), findsOneWidget);
+    expect(key('box-junction-h9|out9'), findsOneWidget);
     await tap(key('box-wire-end-h9'));
     await tap(key('box-more-actions'));
     await tap(find.text('Assign circuit'));

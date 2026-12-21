@@ -119,7 +119,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
       }
       Future<void> select555() async {
-        await tap(find.text('Select Bender Brand'));
+        await tap(find.textContaining('Select Bender Brand'));
         await tap(find.text(b.greenlee555ClassicBrand).last);
         final dynamic state = tester.state(find.byType(RackBuilderScreen));
         expect(state.takeUpCtl.text, RackState.inchFmt(catalogTakeup));
@@ -2517,7 +2517,19 @@ void main() {
       await tapText('Select Pipe Size');
       await tapText('1/2"');
       await tapText('Select Bender Brand');
-      await tapText(radius == 5 ? '56206' : label);
+      if (radius == 5) {
+        final vendor = find.byKey(const ValueKey('bender-vendor-Klein'));
+        await tester.ensureVisible(vendor);
+        await tester.tap(vendor);
+        await tester.pump();
+        final material = find.byKey(const ValueKey('bender-material-Klein (Aluminum)'));
+        await tester.tap(material);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 350));
+      } else {
+        await tapText(label);
+      }
       final dynamic state = tester.state(find.byType(BackToBack90ScreenV2));
       expect(state.radiusCtrl.text, radius == 5 ? '5"' : '4 5/8"');
       expect(find.text(radius == 5 ? '56206' : '51606'), findsOneWidget);
@@ -2537,7 +2549,19 @@ void main() {
       await tapText('Select Pipe Size');
       await tapText('1/2"');
       await tapText('Select Bender Brand');
-      await tapText(radius == 5 ? '56206' : label);
+      if (radius == 5) {
+        final vendor = find.byKey(const ValueKey('bender-vendor-Klein'));
+        await tester.ensureVisible(vendor);
+        await tester.tap(vendor);
+        await tester.pump();
+        final material = find.byKey(const ValueKey('bender-material-Klein (Aluminum)'));
+        await tester.tap(material);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 350));
+      } else {
+        await tapText(label);
+      }
       final dynamic state = tester.state(find.byType(Kick90Screen));
       expect(state.radiusCtrl.text, radius == 5 ? '5' : '4 5/8');
       state.stubCtrl.text = '36';

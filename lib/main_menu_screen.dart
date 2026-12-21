@@ -24,6 +24,7 @@ import 'package:pipe_and_wire_clean/saddle_bend_screen.dart';
 import 'package:pipe_and_wire_clean/angle_finder_screen.dart';
 import 'job_board_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'app_update_notice.dart';
 
 class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
@@ -73,12 +74,50 @@ class _MenuBodyLayout extends MultiChildLayoutDelegate {
 }
 
 class _MainMenuScreenState extends State<MainMenuScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static final _videoChannel =
       Uri.parse('https://www.youtube.com/@pipeandwire');
   static final _website = Uri.parse('https://pipeandwireapp.com');
   bool _openingLink = false;
   bool _openingJobBoard = false;
+  static String? _shownUpdate;
+  DateTime? _lastUpdateCheck;
+  bool _checkingUpdate = false;
+
+  Future<void> _checkForUpdate() async {
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _checkingUpdate) return;
+    final now = DateTime.now();
+    if (_lastUpdateCheck != null &&
+        now.difference(_lastUpdateCheck!) < const Duration(hours: 6)) return;
+    _checkingUpdate = true;
+    try {
+      final notice = await AppUpdateNotice.check();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      _lastUpdateCheck = now;
+      if (notice == null || _shownUpdate == notice.version) return;
+      _shownUpdate = notice.version;
+      final update = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                  title: const Text('Update available'),
+                  content: const Text(
+                      'A new version of Pipe & Wire is available. Update now or continue using this version.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(dialog, false),
+                        child: const Text('Later')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: const Text('Update')),
+                  ]));
+      if (update == true && mounted)
+        await _openLink(notice.url, 'the app store');
+    } finally {
+      _checkingUpdate = false;
+    }
+  }
 
   Future<void> _openLink(Uri url, String name) async {
     if (_openingLink) return;
@@ -155,6 +194,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
     _infoAnimCtrl = AnimationController(
       duration: const Duration(seconds: 3),
       vsync: this,
@@ -163,12 +204,18 @@ class _MainMenuScreenState extends State<MainMenuScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sectionFocusTimer?.cancel();
     for (final section in _sections.values) {
       section.controller.dispose();
     }
     _infoAnimCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkForUpdate();
   }
 
   void _onSectionExpansionChanged(_MenuSection section, bool expanded) {
