@@ -36,7 +36,7 @@ void main() {
     }
     await t.tap(find.byTooltip('Job Board guide'));
     await t.pumpAndSettle();
-    expect(find.textContaining('Share Job Board'), findsOneWidget);
+    expect(find.textContaining('Send Update'), findsOneWidget);
     expect(find.textContaining('My Assignments'), findsOneWidget);
   });
   testWidgets('shared guidance starts closed, updates live, and reopens closed',

@@ -231,7 +231,7 @@ void main() {
       removeWorker: () async {},
     ))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SHARE JOB BOARD'));
+    await tester.tap(find.text('SEND UPDATE'));
     await tester.pumpAndSettle();
     expect(find.text('VA - Update 1'), findsOneWidget);
     await tester.enterText(
@@ -243,7 +243,7 @@ void main() {
     expect(filenames.single, 'VA-Crew-update-1.pw');
     await tester.tap(find.text('Mark shared'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SHARE JOB BOARD'));
+    await tester.tap(find.text('SEND UPDATE'));
     await tester.pumpAndSettle();
     expect(find.text('VA - Update 2'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
@@ -464,7 +464,11 @@ void main() {
     expect(harness.applications, 1);
     expect(harness.board['tasks'][0]['status'], 'Completed');
     expect(harness.board['inventory'][0]['balance'], 25);
-    expect(find.text('CHANGES APPLIED'), findsOneWidget);
+    expect(find.text('CHANGES APPLIED'), findsNothing);
+    expect(
+        jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['reports'], isEmpty);
+    expect(jsonDecode(prefs.getString('pipe_wire_crew_v1')!)['applied'],
+        contains(packet.id));
     expect(tester.takeException(), isNull);
   });
 
