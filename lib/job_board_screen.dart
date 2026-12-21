@@ -725,7 +725,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
 
   Future<void> _openCrewSharing(
       {String? action, bool? foreman, String? initialFileContents}) async {
-    await Navigator.push<String>(
+    final result = await Navigator.push<String>(
         context,
         MaterialPageRoute<String>(
             builder: (_) => Theme(
@@ -745,6 +745,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
         _activeBoardSection = null;
         _infoText = _gettingStartedTip;
       });
+      if (result == 'report_saved') _mainControllers[7]!.expand();
     }
   }
 
