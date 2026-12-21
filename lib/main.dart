@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +34,14 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   late final _fileOpener = PwFileOpenCoordinator(_navigator);
+  Timer? _iosInboxTimer;
+  void _watchIosInbox() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    _iosInboxTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+      if (mounted) _fileOpener.drain();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -41,18 +50,31 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             defaultTargetPlatform == TargetPlatform.android)) {
       WidgetsBinding.instance.addObserver(this);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _fileOpener.start();
+        if (mounted) {
+          _fileOpener.start();
+          if (WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.resumed) {
+            _watchIosInbox();
+          }
+        }
       });
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _fileOpener.drain();
+    if (state == AppLifecycleState.resumed) {
+      _fileOpener.drain();
+      _watchIosInbox();
+    } else {
+      _iosInboxTimer?.cancel();
+      _iosInboxTimer = null;
+    }
   }
 
   @override
   void dispose() {
+    _iosInboxTimer?.cancel();
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.android)) {
