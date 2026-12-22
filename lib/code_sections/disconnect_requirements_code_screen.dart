@@ -29,7 +29,7 @@ class DisconnectRequirementsCodeScreen extends StatelessWidget {
         CodeExpandSection(
           heading: 'Where can I put an A/C or refrigeration disconnect?',
           bullets: [
-            'Within sight of, and readily accessible from, the equipment. For other than cord-and-plug-connected equipment, provide the working space required by 110.26(A). (440.14)',
+            'Normally within sight of, and readily accessible from, the equipment, with the working space required by 110.26(A). The limited industrial exception and accessible plug-and-receptacle exception are in 440.14.',
             'It may be on or within the equipment, but not on a panel designed for access to internal wiring and not where it covers the equipment nameplate.',
             'Readily accessible means reachable quickly without moving obstacles, climbing over or under them, or using a portable ladder. Keys are allowed; tools generally are not. (Article 100)',
             'If unqualified persons can readily access it, an enclosure door exposing energized parts must require a tool to open or be capable of being locked. This enclosure-access rule is separate from locking the disconnect OFF. (440.11)',

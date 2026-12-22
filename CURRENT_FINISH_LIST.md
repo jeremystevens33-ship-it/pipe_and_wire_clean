@@ -602,9 +602,7 @@ cards are the specific visual adjustment in the short list above.
   shared dwelling/service topics. Content edits are already implemented.
 
 
-- [ ] **Later verification:** the remaining recorded direct 2023 source rechecks and Table C.9
-  comparison. Use [Code review details](CODE_CONTENT_TODO.md) for exact references;
-  do not repeat the whole content rewrite.
+- [x] Recorded targeted direct 2023 source rechecks and Table C.9 comparison complete. See [Code review details](CODE_CONTENT_TODO.md) for exact references and corrections.
 
 ## Website / YouTube
 

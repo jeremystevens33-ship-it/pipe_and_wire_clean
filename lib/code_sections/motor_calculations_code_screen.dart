@@ -19,7 +19,7 @@ class MotorCalculationsCodeScreen extends StatelessWidget {
         CodeExpandSection(
           heading: 'How do I size the motor branch conductors?',
           bullets: [
-            'Minimum ampacity = table FLC × 125% under 430.22(A). Example: table FLC 20A requires at least 25A conductor ampacity.',
+            'Minimum ampacity = table FLC × 125% under 430.22. Example: table FLC 20A requires at least 25A conductor ampacity.',
             'Select wire that meets that ampacity after applicable temperature correction, conductor-count adjustment, and terminal limits. The motor breaker calculation is a separate step.',
           ],
         ),
@@ -52,7 +52,7 @@ class MotorCalculationsCodeScreen extends StatelessWidget {
       ],
       codeRefs: [
         '2023 NEC 430.6(A)(1), (2); Tables 430.247–430.250 — Current basis',
-        '430.22(A); 110.14(C); 310.15 — Conductors and ampacity checks',
+        '430.22; 110.14(C); 310.15 — Conductors and ampacity checks',
         '430.32(A)(1), (B), (C), (D); 110.3(B) — Overloads and installation instructions',
         'Table 430.52(C)(1); 430.52(C)(1)(a), (b) — Branch protective devices',
         '240.4(G); 240.6(A) — Motor conductor protection and standard ratings',

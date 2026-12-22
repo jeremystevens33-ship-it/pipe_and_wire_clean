@@ -48,7 +48,7 @@ class GroundingElectrodeConductorCodeScreen extends StatelessWidget {
               'Does a detached building ground rod replace the feeder EGC?',
           bullets: [
             'No. A new feeder to a separate building needs an equipment grounding conductor and a grounding electrode system. Earth does not replace the fault-current return path.',
-            'Connect the building GEC to the disconnect grounding terminal; keep the feeder neutral isolated. See 250.32(B)(1) and (E).',
+            'Connect the building GEC to the disconnect grounding terminal and keep the feeder neutral isolated under 250.32(B)(1). Size the GEC under 250.32(E).',
             'A single branch circuit, including a multiwire branch circuit, that includes an EGC has an exception to the building electrode requirement. See 250.32(A), Exception.',
           ],
         ),
