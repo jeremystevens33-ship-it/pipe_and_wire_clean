@@ -5,8 +5,65 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as b;
 import 'package:pipe_and_wire_clean/remembered_bender_setup.dart';
 import 'package:pipe_and_wire_clean/saddle_bend_screen.dart';
+import 'package:pipe_and_wire_clean/rack_state.dart';
 
 void main() {
+  for (final points in [3, 4]) {
+    testWidgets('Rigid $points-point saddle reuses saved end allowances', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'last_bending_setup_v1': '{"brand":"Greenlee 1818","size":"1.0","type":"rigid"}',
+        'rigid_offset_allowances_v1_1.0': ['+3/4|-3/8'],
+      });
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      Future<void> tap(String text) async {
+        final finder = find.text(text).last;
+        await tester.ensureVisible(finder);
+        await tester.pump();
+        await tester.tap(finder);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+      }
+      await tap('Done');
+      await tap('$points-POINT');
+      final dynamic state = tester.state(find.byType(SaddleBendScreen));
+      state.measurement1Ctrl.text = points == 3 ? '36' : '68';
+      state.measurement2Ctrl.text = '4';
+      state.measurement3Ctrl.text = '22.5';
+      state.measurement4Ctrl.text = points == 3 ? '45' : '12';
+      state.measurement5Ctrl.text = '100';
+      await tester.pump();
+      state.calculate();
+      await tester.pump();
+      List<double> marks() => [state.markAOut, state.markBOut, state.markCOut,
+        if (points == 4) state.markDOut, state.cutLengthOut]
+        .map((mark) => RackState.parseInches(mark as String)).toList();
+      final base = marks();
+      await tester.scrollUntilVisible(find.text('Rigid cut length adjustments'), 150, scrollable: find.byType(Scrollable).first);
+      await tap('Rigid cut length adjustments');
+      await tap('Use saved allowances');
+      await tap('Start +3/4″ / End -3/8″');
+      await tap('Apply');
+      final adjusted = [...base.take(points).map((mark) => mark + .75), base.last + .375];
+      expect(marks(), adjusted);
+      state.calculate();
+      await tester.pump();
+      expect(marks(), adjusted);
+      await tap('Rigid allowances applied · Edit');
+      await tap('Clear');
+      expect(marks(), base);
+      state.measurement5Ctrl.clear();
+      state.calculate();
+      await tester.pump();
+      expect(find.text('Rigid cut length adjustments'), findsNothing);
+      expect(state.cutLengthOut, '');
+    });
+  }
   test('field four-bend example reproduces the displayed marks without changing radius math', () {
     b.Saddle4PointResult result(double length, {double distance = 37.5, double width = 30.5}) => b.calculateSaddle4Point(
       distToCenter: distance, height: 3.5, angleDeg: 30, obstructionLength: width,

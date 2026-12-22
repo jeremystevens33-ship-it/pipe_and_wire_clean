@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:collection/collection.dart';
+import 'rigid_conduit_allowances.dart';
 
 import 'keypad_5.dart';
 import 'keypad_6.dart';
@@ -122,6 +123,28 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   double _rawCut = 0.0;
   double _rawTakeUp = 0.0;
   double _rawGain = 0.0;
+  RigidConduitAllowances _allowances = const RigidConduitAllowances();
+  double _baseCenterA = 0;
+  double _baseCenterB = 0;
+
+  bool get _canAdjustRigid =>
+      _parallelConduitType == 'Rigid' && !_isQuickMode && !_useFullStick;
+
+  bool _validAllowances(RigidConduitAllowances value) => value.fits(
+      markA: _rawMarkA, markB: _rawMarkB, cut: _rawCut,
+      centerA: _baseCenterA, centerB: _baseCenterB);
+
+  Future<void> _editRigidAllowances() async {
+    final result = await showRigidConduitAllowances(
+      context,
+      current: _allowances,
+      pipeSize: _selectedPipeSize,
+      isValid: _validAllowances,
+    );
+    if (!mounted || result == null) return;
+    setState(() => _allowances = result);
+    calculate();
+  }
 
   @override
   void initState() {
@@ -550,8 +573,22 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           reverse: _isBenderDirectionReversed);
     }
 
+    final centers = bending_data.calculateOffsetCenterMarks(
+      layout: offsetLayout, layoutDirection: _offsetLayoutDirection,
+      clr: clr, angleDeg: angle);
+    _rawMarkA = finalMarkA;
+    _rawMarkB = finalMarkB;
+    _rawCut = cutLength;
+    _baseCenterA = centers.markA;
+    _baseCenterB = centers.markB;
+    if (!_canAdjustRigid) {
+      _allowances = const RigidConduitAllowances();
+    } else if (_allowances.isAdjusted && !_validAllowances(_allowances)) {
+      _allowances = const RigidConduitAllowances();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Previous allowances do not fit these measurements. Review and re-enter them.')));
+    }
     setState(() {
-      _rawMarkA = finalMarkA;
       _benderFitWarning = fit.benderFitText(fit.checkOffsetBenderFit(
         bender: _selectedBenderData ?? bending_data.Bender(
           brand: 'Custom', conduitSize: pipeSizeKey,
@@ -560,19 +597,15 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           clr: clr, deduct: takeUp, gain: gain),
         height: offsetHeight, angle: angle,
         centers: _isQuickMode ? null : [
-          bending_data.calculateOffsetCenterMarks(layout: offsetLayout,
-            layoutDirection: _offsetLayoutDirection, clr: clr, angleDeg: angle).markA,
-          bending_data.calculateOffsetCenterMarks(layout: offsetLayout,
-            layoutDirection: _offsetLayoutDirection, clr: clr, angleDeg: angle).markB,
-        ], pieceLength: _isQuickMode ? null : cutLength));
-      _rawMarkB = finalMarkB;
-      _rawCut = cutLength;
+          centers.markA + _allowances.start,
+          centers.markB + _allowances.start,
+        ], pieceLength: _isQuickMode ? null : _allowances.adjustCut(cutLength)));
       _rawTakeUp = takeUp;
       _rawGain = gain;
 
-      markA = fmtInches(finalMarkA);
-      markB = fmtInches(finalMarkB);
-      markC = fmtInches(cutLength);
+      markA = fmtInches(finalMarkA + _allowances.start);
+      markB = fmtInches(finalMarkB + _allowances.start);
+      markC = fmtInches(_allowances.adjustCut(cutLength));
 
       shrinkOut = fmtInches(shrink);
       travelOut = fmtInches(distanceBetweenBends);
@@ -605,6 +638,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
 
   void _startNewBend() {
     setState(() {
+      _allowances = const RigidConduitAllowances();
       for (var c in [
         distanceCtl,
         offsetHeightCtl,
@@ -641,8 +675,19 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       (_isSpaceBetweenMode || parseInches(parallelSpacingCtl.text) > 0) &&
       (!_isRollingOffset || _parallelDirection.abs() == 1);
 
-  void _openRackBuilder() {
+  Future<void> _openRackBuilder() async {
     if (!_canOpenRackBuilder) return;
+    if (_allowances.isAdjusted) {
+      final open = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+        title: const Text('Open Parallel Offset?'),
+        content: const Text('Parallel uses the original measurements. Your applied rigid allowances stay on this Offset result when you return.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Open Parallel')),
+        ],
+      ));
+      if (!mounted || open != true) return;
+    }
     final int count = _parallelPipeCount!;
     final double spacing = parseInches(parallelSpacingCtl.text);
     final String sizeName = _selectedPipeSize != null
@@ -934,6 +979,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               if (_parallelConduitType == 'EMT') return;
               setState(() {
                 _parallelConduitType = 'EMT';
+                _allowances = const RigidConduitAllowances();
                 _selectedBrand = null;
               });
               _updateBenderData();
@@ -975,7 +1021,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          if (_selectedPipeSize == newValue) return; setState(() { _selectedPipeSize = newValue; _selectedBrand = null; });
+          if (_selectedPipeSize == newValue) return; setState(() { _selectedPipeSize = newValue; _selectedBrand = null; _allowances = const RigidConduitAllowances(); });
           _updateBenderData();
         },
         itemBuilder: (context) {
@@ -1255,6 +1301,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               onTap: _continueFromLayoutDirection),
         ] else ...[
           Row(children: [
+            if (!isMachineBender) ...[
             Expanded(
                 child: _buildSilverButton(
                     label: 'ARROW',
@@ -1266,6 +1313,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                               bending_data.BendingMethod.centerline;
                         }))),
             const SizedBox(width: 4),
+            ],
             Expanded(
                 child: _buildSilverButton(
                     label: isMachineBender ? 'HOOK' : 'NOTCH',
@@ -1285,7 +1333,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             const SizedBox(width: 4),
             Expanded(
                 child: _buildSilverButton(
-                    label: '℄ LINE',
+                    label: isMachineBender ? 'CENTERLINE' : '℄ LINE',
                     height: 40,
                     isActive: hasBenderData &&
                         !_isArrowMethod &&
@@ -1604,6 +1652,14 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
           ).firstWhereOrNull((bender) => bender.brand == brand);
     setState(() {
       _selectedBenderData = bender;
+      if (bending_data.mechanicalElectricBenderBrands.contains(bender?.brand)) {
+        if (_isArrowMethod || _bendingMethod == bending_data.BendingMethod.notch) {
+          _isArrowMethod = false;
+          _bendingMethod = bending_data.BendingMethod.hook;
+        }
+      } else if (_bendingMethod == bending_data.BendingMethod.hook) {
+        _bendingMethod = bending_data.BendingMethod.notch;
+      }
       rememberBenderSetup(bender);
       takeUpCtl.text = bender == null
           ? '' : RackState.inchFmt(bender.deduct, addInchMark: false);
@@ -1823,7 +1879,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
 
   Widget _offsetMarksCard(Widget actions) {
     return Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.fromLTRB(5, 8, 5, 8),
         decoration: BoxDecoration(
             color: Colors.black.withAlpha(180),
             borderRadius: BorderRadius.circular(8),
@@ -1840,6 +1896,23 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               markC: markC,
               isBenderDirectionReversed: _isBenderDirectionReversed),
           const SizedBox(height: 8),
+          if (_parallelConduitType == 'Rigid') ...[
+            if (!_canAdjustRigid)
+              const Text('Rigid allowances are available when entering a finished overall length.', style: TextStyle(color: Colors.white70)),
+            const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18),
+              SizedBox(width: 6),
+              Expanded(child: Text(rigidCutLengthWarning,
+                style: TextStyle(color: Colors.amber, fontSize: 13))),
+            ]),
+            const SizedBox(height: 8),
+            if (_canAdjustRigid) ...[
+              _buildSilverButton(label: _allowances.isAdjusted ? 'Rigid allowances applied · Edit' : 'Rigid cut length adjustments',
+                isApplied: _allowances.isAdjusted,
+                height: 44, fontSize: 15, onTap: _editRigidAllowances),
+              const SizedBox(height: 6),
+            ],
+          ],
           actions,
         ]));
   }
@@ -1853,7 +1926,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                   fontSize: 17,
                   fontWeight: FontWeight.w700))),
       Container(
-          width: 132,
+          width: 152,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -1892,6 +1965,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       {required String label,
       VoidCallback? onTap,
       bool isActive = false,
+      bool isApplied = false,
       bool redOutline = false,
       bool isCheckmark = false,
       double height = 44,
@@ -1903,14 +1977,16 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: isActive
+                colors: isApplied
+                    ? const [Color(0xFF20572C), Color(0xFF163B20)]
+                    : isActive
                     ? const [Color(0xFF8A1010), Color(0xFFD12A2A)]
                     : (isEnabled
                         ? const [Color(0xFF4E4E52), Color(0xFF2C3030)]
                         : [Colors.grey.shade800, Colors.grey.shade900])),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-                color: redOutline ? kRed : const Color(0xFF9E9E9E),
+                color: isApplied ? kGreen : redOutline ? kRed : const Color(0xFF9E9E9E),
                 width: redOutline ? 2.0 : 1.1)),
         child: Material(
             color: Colors.transparent,

@@ -20,6 +20,7 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
 import 'remembered_bender_setup.dart';
+import 'rigid_conduit_allowances.dart';
 import 'triangle_calculator.dart' show KickTriangleInput, TriangleCalculator;
 
 void main() async {
@@ -105,6 +106,23 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   double _rawMarkB = 0.0;
   double _rawCut = 0.0;
   double _rawGain = 0.0;
+  RigidConduitAllowances _allowances = const RigidConduitAllowances();
+  double _curveStart = 0;
+  double _curveEnd = 0;
+
+  bool get _isRigid => _selectedConduitType == BoxLayoutConduitType.grc;
+
+  bool _validAllowances(RigidConduitAllowances value) => value.fits(
+      markA: _rawMarkA, markB: _rawMarkB, cut: _rawCut,
+      centerA: _curveStart, centerB: _curveEnd);
+
+  Future<void> _editRigidAllowances() async {
+    final result = await showRigidConduitAllowances(context,
+      current: _allowances, pipeSize: _selectedPipeSize, isValid: _validAllowances);
+    if (!mounted || result == null) return;
+    setState(() => _allowances = result);
+    calculate();
+  }
 
 
   String? _clearanceWarning;
@@ -366,6 +384,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
   void _startNewBend() {
     setState(() {
+      _allowances = const RigidConduitAllowances();
       _completedKick = null;
       _showParallelSetup = false;
       _parallelCountCtrl.clear();
@@ -549,33 +568,45 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       stub: stub, kickHeight: kickHeight, angleDeg: angleDeg, gain90: gain90,
       pipeOD: pipeOD, clr: clr, deduct: takeUp,
       method: bending_data.BendingMethod.centerline);
-    final fitFindings = fit.checkKickBenderFit(bender: bender,
-          stub: stub, pipeOD: pipeOD, angle: angleDeg,
-          center: centerMark, pieceLength: olVal);
-    final overlaps90 = fitFindings.any((finding) => finding.code == 'curveOverlap');
-    final warnings = <String>[
-      if (fit.benderFitText(fitFindings) case final text?) text,
-      if (overlaps90)
-        'A shallower kick angle moves the kick farther from the 90.',
-      if (!overlaps90 && bending_data.needsKickClearanceAdvisory(
-      centerMark: centerMark, stub: stub, clr: clr, pipeOD: pipeOD,
-      deduct: takeUp, angleDeg: angleDeg)) bending_data.kickClearanceAdvisory,
-    ];
-    final warning = warnings.isEmpty ? null : warnings.join('\n');
+    _rawMarkA = markA;
+    _rawMarkB = markB;
+    _rawCut = olVal;
+    _curveStart = stub - clr - pipeOD / 2;
+    _curveEnd = centerMark + bending_data.calculateRadiusAdjustment(clr: clr, angleDeg: angleDeg);
+    if (!_isRigid) {
+      _allowances = const RigidConduitAllowances();
+    } else if (_allowances.isAdjusted && !_validAllowances(_allowances)) {
+      _allowances = const RigidConduitAllowances();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Previous allowances do not fit these measurements. Review and re-enter them.')));
+    }
+    String? warningFor(RigidConduitAllowances allowances) {
+      final adjustedStub = stub + allowances.start;
+      final adjustedCenter = centerMark + allowances.start;
+      final fitFindings = fit.checkKickBenderFit(bender: bender,
+        stub: adjustedStub, pipeOD: pipeOD, angle: angleDeg,
+        center: adjustedCenter, pieceLength: allowances.adjustCut(olVal));
+      final overlaps90 = fitFindings.any((finding) => finding.code == 'curveOverlap');
+      final warnings = <String>[
+        if (fit.benderFitText(fitFindings) case final text?) text,
+        if (overlaps90) 'A shallower kick angle moves the kick farther from the 90.',
+        if (!overlaps90 && bending_data.needsKickClearanceAdvisory(
+          centerMark: adjustedCenter, stub: adjustedStub, clr: clr, pipeOD: pipeOD,
+          deduct: takeUp, angleDeg: angleDeg)) bending_data.kickClearanceAdvisory,
+      ];
+      return warnings.isEmpty ? null : warnings.join('\n');
+    }
+    final warning = warningFor(_allowances);
     setState(() {
-      _rawMarkA = markA;
-      _rawMarkB = markB;
-      _rawCut = olVal;
-
-      markAOut = fmtInches(markA);
-      markBOut = fmtInches(markB);
-      markCOut = fmtInches(olVal);
+      markAOut = fmtInches(markA + _allowances.start);
+      markBOut = fmtInches(markB + _allowances.start);
+      markCOut = fmtInches(_allowances.adjustCut(olVal));
 
       _clearanceWarning = warning;
       _completedKick = KickRackHandoff(
         stub: stub, height: kickHeight, angle: angleDeg, leg: leg,
         markA: markA, markB: markB, cut: olVal, method: _bendingMethod,
-        clearanceWarning: warning,
+        clearanceWarning: _allowances.isAdjusted ? warningFor(const RigidConduitAllowances()) : warning,
         bender: bending_data.Bender(
           brand: bender.brand, model: bender.model,
           conduitSize: bender.conduitSize,
@@ -732,7 +763,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     setState(() => _showParallelSetup = false);
   }
 
-  void _openParallelRack() {
+  Future<void> _openParallelRack() async {
     final handoff = _completedKick;
     if (handoff == null) return;
     final countValue = _parseInches(_parallelCountCtrl.text);
@@ -745,6 +776,17 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     }
     final count = countValue.toInt();
     _hideKeypad();
+    if (_allowances.isAdjusted) {
+      final open = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+        title: const Text('Open Parallel Kick 90?'),
+        content: const Text('Parallel uses the original measurements. Your applied rigid allowances stay on this Kick 90 result when you return.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Open Parallel')),
+        ],
+      ));
+      if (!mounted || open != true) return;
+    }
     Navigator.push(context, MaterialPageRoute(builder: (_) => ChangeNotifierProvider(
       create: (_) => RackState(),
       child: RackBuilderScreen(
@@ -1109,11 +1151,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                   ],
 
                   _buildResultsSection(),
-                  if (_isResultsExpanded) ...[
-                    const SizedBox(height: 8),
-                    _buildResultActions(),
-                    const SizedBox(height: 8),
-                  ],
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
@@ -1421,7 +1459,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                   if (_isBenderSetupComplete || _isEditMode) ...[
 
                     if (_showTravelField)
-                      _inlineField('90° Arc Length', travelCtrl, suffix: '"'),
+                      _inlineField('90° Travel', travelCtrl, suffix: '"'),
 
                     _inlineField('Take Up', takeUpCtrl, onTap: _isEditMode
                         ? () => _showKeypad(takeUpCtrl)
@@ -1730,6 +1768,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             gain: _rawGain,
             method: _bendingMethod,
             angle: next.angle,
+            startAllowance: _allowances.start,
+            endAllowance: _allowances.end,
           )
         : null;
     final accepted = await showDialog<bool>(
@@ -1821,7 +1861,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         key: ValueKey(run), currentAngle: run.angle, formatLength: fmtInches,
         options: kickAngleOptions(bender: run.bender, stub: run.stub,
             kickHeight: run.height, leg: run.leg, pipeOD: od,
-            gain90: run.bender.gain, method: run.method),
+            gain90: run.bender.gain, method: run.method,
+            startAllowance: _allowances.start, endAllowance: _allowances.end),
         onApply: (option) {
           angleCtrl.text = '${option.angle == option.angle.roundToDouble() ? option.angle.toInt() : option.angle}°';
           calculate();
@@ -1860,7 +1901,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
           if (_isResultsExpanded)
             Padding(
-              padding: const EdgeInsets.only(top: 6.0, bottom: 6.0),
+              padding: const EdgeInsets.only(top: 6.0),
               child: Column(
                 children: [
                   if (_clearanceWarning != null)
@@ -1919,6 +1960,19 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                         ),
                       ],
                   ),
+                  if (_isRigid && _completedKick != null) ...[
+                    const SizedBox(height: 8),
+                    const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18), SizedBox(width: 6),
+                      Expanded(child: Text(rigidCutLengthWarning, style: TextStyle(color: Colors.amber, fontSize: 13))),
+                    ]),
+                    const SizedBox(height: 6),
+                    _buildSilverButton(label: _allowances.isAdjusted ? 'Rigid allowances applied · Edit' : 'Rigid cut length adjustments',
+                      isApplied: _allowances.isAdjusted,
+                      height: 44, fontSize: 15, onTap: _editRigidAllowances),
+                  ],
+                  const SizedBox(height: 6),
+                  _buildResultActions(),
                 ],
               ),
             ),
@@ -1935,7 +1989,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           onTap: _startNewBend,
         ),
       ),
-      const SizedBox(width: 10),
+      const SizedBox(width: 6),
       Expanded(
         child: _buildSilverButton(
           label: 'Parallel',
@@ -2054,7 +2108,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
           const SizedBox(height: 12),
           if (_showTravelField) // Conditionally display the travel field
-            _inlineField('90° Arc Length', travelCtrl, suffix: '"'),
+            _inlineField('90° Travel', travelCtrl, suffix: '"'),
           _inlineField('Take Up', takeUpCtrl,
               onTap: _isEditMode ? () => _showKeypad(takeUpCtrl) : null, suffix: '"'),
           _inlineField('Gain90', gainCtrl,
@@ -2114,6 +2168,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               if (_selectedConduitType == BoxLayoutConduitType.emt) return;
               setState(() {
                 _selectedConduitType = BoxLayoutConduitType.emt;
+                _allowances = const RigidConduitAllowances();
                 _selectedBrand = null;
               });
               _updateBenderData();
@@ -2183,6 +2238,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
               _selectedBrand = null; // Clear selection to show fields
               _resolvedBender = null;
               _selectedPipeSize = bender.conduitSize;
+              _allowances = const RigidConduitAllowances();
               _selectedConduitType = bender.conduitType == bending_data.ConduitType.emt
                   ? BoxLayoutConduitType.emt
                   : BoxLayoutConduitType.grc;
@@ -2269,6 +2325,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           if (_selectedPipeSize == newValue && !_isEditMode) return;
           setState(() {
             _selectedPipeSize = newValue;
+            _allowances = const RigidConduitAllowances();
             _selectedBrand = null;
           });
           _updateBenderData();
@@ -2477,7 +2534,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
   }
 
   Widget _buildSilverButton(
-      {Key? key, required String label, VoidCallback? onTap, bool isActive = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
+      {Key? key, required String label, VoidCallback? onTap, bool isActive = false, bool isApplied = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
     final bool isEnabled = onTap != null;
     return Container(
       key: key,
@@ -2485,14 +2542,16 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: isActive
+          colors: isApplied
+              ? [const Color(0xFF20572C), const Color(0xFF163B20)]
+              : isActive
               ? [const Color(0xFF8A1010), const Color(0xFFD12A2A)]
               : (isEnabled
               ? [const Color(0xFF4E4E52), const Color(0xFF2C3030)]
               : [Colors.grey.shade800, Colors.grey.shade900]),
         ),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF9E9E9E), width: 1.1),
+        border: Border.all(color: isApplied ? kGreen : const Color(0xFF9E9E9E), width: 1.1),
       ),
       child: Material(
         color: Colors.transparent,

@@ -292,7 +292,6 @@ class _MainMenuScreenState extends State<MainMenuScreen>
               for (final item in [
                 ('youtube', 'YouTube', Icons.play_circle_fill),
                 ('website', 'Website', Icons.language),
-                ('upload', 'Upload', Icons.cloud_upload_outlined),
               ])
                 _buildStyledButton(
                     context: dialogContext,
@@ -310,9 +309,6 @@ class _MainMenuScreenState extends State<MainMenuScreen>
         await _openLink(_videoChannel, 'YouTube');
       case 'website':
         await _openLink(_website, 'the website');
-      case 'upload':
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Uploads are not available yet.')));
     }
   }
 

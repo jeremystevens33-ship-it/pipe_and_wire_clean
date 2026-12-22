@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'saved_bend_result.dart';
 import 'bender_fit.dart' as fit;
 import 'kick_angle_options.dart';
+import 'rigid_conduit_allowances.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
@@ -299,6 +300,8 @@ class ConduitData {
   double ol = 0.0;
   double angle = 30.0;
   bool measureFromTail = false;
+  RigidConduitAllowances allowances = const RigidConduitAllowances();
+  bool allowanceNeedsReview = false;
 
   // Bender override for individual pipe results
   String? benderBrand;
@@ -333,7 +336,8 @@ class RackState extends ChangeNotifier {
           markD: p.markD, angle: p.angle, measureFromTail: fromTail ?? p.measureFromTail,
           bender: p.benderBrand ?? benderBrand, gain: p.benderGain ?? benderGain,
           takeup: takeup, clr: p.benderCLR ?? kickCLR,
-          od: p.pipeOD ?? kickPipeOD);
+          od: p.pipeOD ?? kickPipeOD,
+          startAllowance: p.allowances.start, endAllowance: p.allowances.end);
       }).toList(),
       progression: _pipeProgressionOffsets,
       inputs: {'Stub': parallel90Stub, 'Leg': parallel90Leg,
@@ -363,6 +367,7 @@ class RackState extends ChangeNotifier {
           conduitType: BoxLayoutConduitType.values.byName(p.conduitType))
         ..markA = p.markA ..markB = p.markB ..ol = p.markC ..markD = p.markD
         ..angle = p.angle ..measureFromTail = p.measureFromTail
+        ..allowances = RigidConduitAllowances(start: p.startAllowance, end: p.endAllowance)
         ..benderBrand = p.bender ..benderGain = p.gain ..benderTakeup = p.takeup
         ..benderCLR = p.clr ..pipeOD = p.od ..benderOverridden = true);
     }
@@ -1644,6 +1649,12 @@ class RackState extends ChangeNotifier {
   }
 
   void setCalcMode(RackCalcMode mode) {
+    if (_calcMode != mode) {
+      for (final pipe in _allConduits) {
+        pipe.allowances = const RigidConduitAllowances();
+        pipe.allowanceNeedsReview = false;
+      }
+    }
     _calcMode = mode;
     _recalculate();
     notifyListeners();
@@ -1726,6 +1737,8 @@ class RackState extends ChangeNotifier {
       if (!changed) _pipeODs = Map.of(_pipeODs);
       changed = true;
       _clearPipeBender(pipe);
+      pipe.allowances = const RigidConduitAllowances();
+      pipe.allowanceNeedsReview = false;
       pipe.conduitType = type;
       final diameters = type == BoxLayoutConduitType.grc
           ? bending_data.grcOD : bending_data.emtOD;
@@ -1835,6 +1848,8 @@ class RackState extends ChangeNotifier {
       if (i < _allConduits.length) {
         // KEEP EXISTING DATA if size/type hasn't changed drastically
         if (_pipeSizeKey(_allConduits[i].size) != _pipeSizeKey(sizeStr)) {
+          _allConduits[i].allowances = const RigidConduitAllowances();
+          _allConduits[i].allowanceNeedsReview = false;
           _allConduits[i].benderBrand = null;
           _allConduits[i].benderTakeup = null;
           _allConduits[i].benderGain = null;
@@ -2145,6 +2160,92 @@ class RackState extends ChangeNotifier {
         _calculateRollingOffsetRack();
         break;
     }
+    _applyRigidAllowances();
+  }
+
+  bool canAdjustRigidPipe(ConduitData pipe) =>
+      pipe.conduitType == BoxLayoutConduitType.grc &&
+      pipe.ol > 0 && pipe.ol <= RunSegment.stockStickLength + 1e-8 &&
+      !(_calcMode == RackCalcMode.parallel90 && (_isFromBox ||
+          _parallel90Direction == 'up' || _parallel90Direction == 'down')) &&
+      !(_calcMode != RackCalcMode.kick90 && _calcMode != RackCalcMode.parallel90 && _isFullStick);
+
+  bool _allowancesFit(ConduitData p, RigidConduitAllowances value, {
+    required double markA, required double markB, required double cut,
+  }) {
+    final takeup = p.benderTakeup ?? benderTakeup;
+    final radius = p.benderCLR ?? kickCLR;
+    final od = p.pipeOD ?? kickPipeOD;
+    if (radius <= 0 || od <= 0 || value.adjustCut(cut) > RunSegment.stockStickLength + 1e-8) return false;
+    final double curveStart;
+    final double curveEnd;
+    if (_calcMode == RackCalcMode.parallel90) {
+      curveStart = markA + takeup - radius - od / 2;
+      curveEnd = curveStart + math.pi * radius / 2;
+    } else if (_calcMode == RackCalcMode.kick90) {
+      final referenceTakeup = _kick90RackStyle == Kick90RackStyle.perpendicular
+          ? (_allConduits.first.benderTakeup ?? benderTakeup) : takeup;
+      final referenceShift = bending_data.convertCenterMarkToBenderReference(
+          centerMark: 0, method: bendingMethod, clr: kickCLR, deduct: referenceTakeup,
+          pipeOD: kickPipeOD, angleDeg: p.angle,
+          reverse: _kick90RackStyle == Kick90RackStyle.sameAngle && isBenderDirectionReversed);
+      curveStart = markA + takeup - radius - od / 2;
+      curveEnd = markB - referenceShift + math.pi * radius * p.angle / 360;
+    } else {
+      final centerShift = isArrowMethod
+          ? (offsetLayoutDirection == bending_data.OffsetLayoutDirection.towardObstruction ? -1 : 1) *
+              bending_data.calculateRadiusAdjustment(clr: radius, angleDeg: p.angle)
+          : -bending_data.convertCenterMarkToBenderReference(centerMark: 0,
+              method: bendingMethod, clr: radius, deduct: takeup, pipeOD: od,
+              angleDeg: p.angle, reverse: isBenderDirectionReversed);
+      final halfArc = math.pi * radius * p.angle / 360;
+      curveStart = math.min(markA, markB) + centerShift - halfArc;
+      curveEnd = math.max(markA, markB) + centerShift + halfArc;
+    }
+    return value.fits(markA: markA, markB: _calcMode == RackCalcMode.parallel90 ? markA : markB,
+      cut: cut, centerA: curveStart, centerB: curveEnd);
+  }
+
+  bool rigidAllowancesFit(ConduitData pipe, RigidConduitAllowances value) =>
+      canAdjustRigidPipe(pipe) && _allowancesFit(pipe, value,
+        markA: pipe.markA - pipe.allowances.start,
+        markB: _calcMode == RackCalcMode.parallel90 ? 0 : pipe.markB - pipe.allowances.start,
+        cut: pipe.ol - pipe.allowances.start - pipe.allowances.end);
+
+  bool setRigidAllowances(ConduitData pipe, RigidConduitAllowances value) {
+    if (!_allConduits.contains(pipe) || !canAdjustRigidPipe(pipe) ||
+        (value.isAdjusted && !rigidAllowancesFit(pipe, value))) return false;
+    pipe.allowances = value;
+    pipe.allowanceNeedsReview = false;
+    _recalculate();
+    notifyListeners();
+    return true;
+  }
+
+  void clearRigidAllowances() {
+    if (!_allConduits.any((pipe) => pipe.allowances.isAdjusted || pipe.allowanceNeedsReview)) return;
+    for (final pipe in _allConduits) {
+      pipe.allowances = const RigidConduitAllowances();
+      pipe.allowanceNeedsReview = false;
+    }
+    _recalculate();
+    notifyListeners();
+  }
+
+  void _applyRigidAllowances() {
+    for (final pipe in _allConduits) {
+      final value = pipe.allowances;
+      if (!value.isAdjusted) continue;
+      if (!canAdjustRigidPipe(pipe) || !_allowancesFit(pipe, value,
+          markA: pipe.markA, markB: pipe.markB, cut: pipe.ol)) {
+        pipe.allowances = const RigidConduitAllowances();
+        pipe.allowanceNeedsReview = true;
+        continue;
+      }
+      pipe.markA += value.start;
+      if (_calcMode != RackCalcMode.parallel90) pipe.markB += value.start;
+      pipe.ol = value.adjustCut(pipe.ol);
+    }
   }
 
   void _calculateKick90Rack() {
@@ -2398,6 +2499,7 @@ class RackState extends ChangeNotifier {
       ..kickSize = kickSize
       ..kickAngle = angle;
     draft._calculateKick90Rack();
+    draft._applyRigidAllowances();
     final findings = <fit.BenderFitFinding>[];
     if (maximizeStub) {
       final maximum = draft.maximumKickStub(fallbackMinimum: fallbackMinimum);
@@ -2407,6 +2509,7 @@ class RackState extends ChangeNotifier {
       } else {
         draft.kickStubLength = maximum;
         draft._calculateKick90Rack();
+        draft._applyRigidAllowances();
       }
     }
     if (![kickStubLength, kickHeight, kickLegLength, kickCLR, kickPipeOD]
@@ -2417,6 +2520,10 @@ class RackState extends ChangeNotifier {
     var minimumTail = double.infinity;
     for (var i = 0; i < draft._allConduits.length; i++) {
       final pipe = draft._allConduits[i];
+      if (pipe.allowanceNeedsReview) {
+        findings.add(fit.BenderFitFinding('invalid',
+          'P${i + 1}: The selected rigid allowances do not fit this angle.'));
+      }
       final checks = draft.kickBenderFitFindingsFor(pipe);
       for (final finding in checks) {
         findings.add(fit.BenderFitFinding(finding.code,
@@ -2503,8 +2610,8 @@ class RackState extends ChangeNotifier {
         final fromTail = panelBentDrop == null ? p.measureFromTail :
             _parallel90FromTail(leg, preferTail: current.measureFromTail);
         findings = fit.check90BenderFit(bender: bender,
-          stub: (fromTail ? leg : parallel90Stub) + progression,
-          otherLeg: (fromTail ? parallel90Stub : leg) + progression,
+          stub: (fromTail ? leg : parallel90Stub) + progression + p.allowances.start,
+          otherLeg: (fromTail ? parallel90Stub : leg) + progression + p.allowances.end,
           pipeOD: od, pieceLength: p.ol - (parallel90Leg - leg));
       } else {
         final centerShift = isArrowMethod

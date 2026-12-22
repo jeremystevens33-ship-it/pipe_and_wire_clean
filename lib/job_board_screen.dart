@@ -1,4 +1,5 @@
 import 'job_board_info_bar.dart';
+import 'swirling_help_button.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -3508,10 +3509,10 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                           PopupMenuItem(value: true, child: Text('Foreman')),
                           PopupMenuItem(value: false, child: Text('Worker')),
                         ]),
-                IconButton(
+                SwirlingHelpButton(
                     tooltip: 'Job Board guide',
                     onPressed: _help,
-                    icon: const Icon(Icons.info_outline))
+                    child: const Icon(Icons.info_outline))
               ]),
           body: _loading
               ? const Center(child: CircularProgressIndicator())

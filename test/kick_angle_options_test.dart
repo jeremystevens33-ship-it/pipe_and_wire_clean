@@ -60,6 +60,21 @@ void main() {
       }
     }
   });
+  test('rigid allowances translate preview marks and adjust remaining tail', () {
+    final machine = b.matchingBenderModels(brand: 'Greenlee 1818', conduitSize: '1.0', conduitType: b.ConduitType.rigid).single;
+    final pipeOD = b.grcOD['1.0']!;
+    KickAngleOption preview(double start, double end) => evaluateKickAngle(
+      bender: machine, stub: 36, kickHeight: 8, leg: 60, od: pipeOD,
+      gain: b.calculateGain90(machine.clr, pipeOD), method: b.BendingMethod.hook,
+      angle: 15, startAllowance: start, endAllowance: end);
+    final base = preview(0, 0);
+    final adjusted = preview(.75, -.375);
+    expect(adjusted.markA, closeTo(base.markA + .75, 1e-8));
+    expect(adjusted.markB, closeTo(base.markB + .75, 1e-8));
+    expect(adjusted.cutLength, closeTo(base.cutLength + .375, 1e-8));
+    expect(adjusted.curveGap, closeTo(base.curveGap, 1e-8));
+    expect(adjusted.straightAfterKick, closeTo(base.straightAfterKick - .375, 1e-8));
+  });
   test(
       'short leg, stock overflow, invalid dimensions and inadequate stub disable choices',
       () {

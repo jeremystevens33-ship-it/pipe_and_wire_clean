@@ -11,6 +11,7 @@ import 'code_screen.dart';
 import 'main_menu_screen.dart';
 import 'bender_picker_dialog.dart';
 import 'remembered_bender_setup.dart';
+import 'rigid_conduit_allowances.dart';
 import 'bender_fit.dart' as fit;
 import 'bender_fit_notice.dart';
 import 'package:pipe_and_wire_clean/keypad_6.dart';
@@ -109,6 +110,25 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
   String markCOut = '';
   String markDOut = '';
   String cutLengthOut = '';
+  RigidConduitAllowances _allowances = const RigidConduitAllowances();
+  List<double> _baseMarks = const [];
+  double _baseCut = 0;
+  double _curveStart = 0;
+  double _curveEnd = 0;
+
+  bool get _isRigid => _selectedConduitType == BoxLayoutConduitType.grc;
+
+  bool _validAllowances(RigidConduitAllowances value) => _baseMarks.isNotEmpty && value.fits(
+      markA: _baseMarks.reduce(math.min), markB: _baseMarks.reduce(math.max),
+      cut: _baseCut, centerA: _curveStart, centerB: _curveEnd);
+
+  Future<void> _editRigidAllowances() async {
+    final value = await showRigidConduitAllowances(context, current: _allowances,
+      pipeSize: _selectedPipeSize, isValid: _validAllowances);
+    if (!mounted || value == null) return;
+    setState(() => _allowances = value);
+    calculate();
+  }
 
   // Keypad State
   bool _isKeypadVisible = false;
@@ -331,6 +351,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
   void _startNewBend() {
     _hideKeypad();
     setState(() {
+      _allowances = const RigidConduitAllowances();
       for (var c in [measurement1Ctrl, measurement2Ctrl, measurement3Ctrl, measurement4Ctrl, measurement5Ctrl, travelCtrl, takeUpCtrl, gainCtrl, radiusCtrl, setbackCtrl]) { c.clear(); }
       _selectedBrand = null; _selectedPipeSize = null; _selectedSaddleType = null; _selectedConduitType = BoxLayoutConduitType.emt;
       markAOut = ''; markBOut = ''; markCOut = ''; markDOut = ''; cutLengthOut = '';
@@ -398,14 +419,15 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
     }
 
     String? fitWarning(double angle, ({List<double> marks, double cut}) centers) {
-      final pieceLength = enteredRunLength > 0 ? centers.cut : 120.0;
+      final pieceLength = enteredRunLength > 0 ? _allowances.adjustCut(centers.cut) : 120.0;
+      final adjustedCenters = centers.marks.map((mark) => mark + _allowances.start).toList();
       return fit.benderFitText(isThreePoint
-          ? fit.checkBendPiece(bender: fitBender, centers: centers.marks,
+          ? fit.checkBendPiece(bender: fitBender, centers: adjustedCenters,
               angles: [angle, angle * 2, angle], pieceLength: pieceLength,
               describeCurveOverrun: true,
               overlengthGuidance: _overlengthGuidance)
           : fit.checkOffsetBenderFit(bender: fitBender, height: height,
-              angle: angle, centers: centers.marks, pieceLength: pieceLength,
+              angle: angle, centers: adjustedCenters, pieceLength: pieceLength,
               describeCurveOverrun: true,
               overlengthGuidance: _overlengthGuidance));
     }
@@ -413,6 +435,18 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
     const centerline = bending_data.BendingMethod.centerline;
     final result = layout(outsideAngle, _bendingMethod);
     final centers = layout(outsideAngle, centerline);
+    _baseMarks = result.marks;
+    _baseCut = result.cut;
+    final outsideHalfArc = bending_data.calculateRadiusAdjustment(clr: clr, angleDeg: outsideAngle);
+    _curveStart = centers.marks.reduce(math.min) - outsideHalfArc;
+    _curveEnd = centers.marks.reduce(math.max) + outsideHalfArc;
+    if (!_isRigid || enteredRunLength <= 0) {
+      _allowances = const RigidConduitAllowances();
+    } else if (_allowances.isAdjusted && !_validAllowances(_allowances)) {
+      _allowances = const RigidConduitAllowances();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Previous allowances do not fit these measurements. Review and re-enter them.')));
+    }
     final warning = fitWarning(outsideAngle, centers);
     final options = <({double angle, String? blocker, bool minimumUnknown})>[];
     if (warning != null) {
@@ -437,11 +471,11 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       _angleOptions = options;
       _isStartOnRight = dist > runLength / 2;
       _fourPointAIsNearest = !isThreePoint && result.marks.first < result.marks.last;
-      markAOut = fmtInches(result.marks[0]);
-      markBOut = fmtInches(result.marks[1]);
-      markCOut = fmtInches(result.marks[2]);
-      markDOut = isThreePoint ? '' : fmtInches(result.marks[3]);
-      cutLengthOut = enteredRunLength > 0 ? fmtInches(result.cut) : '';
+      markAOut = fmtInches(result.marks[0] + _allowances.start);
+      markBOut = fmtInches(result.marks[1] + _allowances.start);
+      markCOut = fmtInches(result.marks[2] + _allowances.start);
+      markDOut = isThreePoint ? '' : fmtInches(result.marks[3] + _allowances.start);
+      cutLengthOut = enteredRunLength > 0 ? fmtInches(_allowances.adjustCut(result.cut)) : '';
       _shrinkOut = fmtInches(result.cut - runLength);
       _bendSpacingOut = fmtInches((centers.marks[1] - centers.marks[0]).abs());
       _currentStep = 3;
@@ -680,7 +714,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
     final bool canOpen = _currentStep >= 3; final bool is3Point = _selectedSaddleType == SaddleType.threePoint;
     return _buildGroupContainer(child: Column(children: [
       _buildSilverButton(label: '4. RESULTS', fontSize: 20, height: 60, isActive: _currentStep == 3, onTap: canOpen ? () => setState(() { _currentStep = 3; _isResultsExpanded = !_isResultsExpanded; if (_isResultsExpanded) { _isBenderExpanded = false; _isMeasurementsExpanded = false; } }) : null),
-      if (_isResultsExpanded) Padding(padding: const EdgeInsets.only(top: 6, bottom: 4), child: Column(children: [
+      if (_isResultsExpanded) Padding(padding: const EdgeInsets.only(top: 6), child: Column(children: [
         _resultRow(is3Point ? 'Mark A (Farthest)' : 'Mark A (1st Bend)', markAOut),
         _resultRow(is3Point ? 'Mark B (Middle)' : 'Mark B (2nd Bend)', markBOut),
         _resultRow(is3Point ? 'Mark C (Closest)' : 'Mark C (3rd Bend)', markCOut),
@@ -702,8 +736,6 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
               _isMeasurementsExpanded = true;
             });
           }),
-        const SizedBox(height: 6),
-        _buildSilverButton(label: 'Start New Bend', height: 40, onTap: _startNewBend),
         const SizedBox(height: 6),
         SizedBox(height: _resultsGraphicBlockHeight, child: Column(children: [
           SizedBox(
@@ -727,7 +759,19 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
               fourPointAIsNearest: _fourPointAIsNearest,
             ),
           ),
-        ]))
+        ])),
+        if (_isRigid && cutLengthOut.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18), SizedBox(width: 6),
+            Expanded(child: Text(rigidCutLengthWarning, style: TextStyle(color: Colors.amber, fontSize: 13))),
+          ]),
+          const SizedBox(height: 6),
+          _buildSilverButton(label: _allowances.isAdjusted ? 'Rigid allowances applied · Edit' : 'Rigid cut length adjustments',
+            isApplied: _allowances.isAdjusted, onTap: _editRigidAllowances),
+        ],
+        const SizedBox(height: 6),
+        _buildSilverButton(label: 'Start New Bend', height: 44, onTap: _startNewBend),
       ]))
     ]));
   }
@@ -818,7 +862,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
 
   Widget _buildConduitTypeSelector() {
     return Row(children: [
-      Expanded(child: _buildSilverButton(label: 'EMT', height: 40, isActive: _selectedConduitType == BoxLayoutConduitType.emt, onTap: () { if (_selectedConduitType == BoxLayoutConduitType.emt) return; setState(() { _selectedConduitType = BoxLayoutConduitType.emt; _selectedBrand = null; }); _updateBenderData(); })),
+      Expanded(child: _buildSilverButton(label: 'EMT', height: 40, isActive: _selectedConduitType == BoxLayoutConduitType.emt, onTap: () { if (_selectedConduitType == BoxLayoutConduitType.emt) return; setState(() { _selectedConduitType = BoxLayoutConduitType.emt; _allowances = const RigidConduitAllowances(); _selectedBrand = null; }); _updateBenderData(); })),
       const SizedBox(width: 6.0),
       Expanded(child: _buildSilverButton(label: 'Rigid', height: 40, isActive: _selectedConduitType == BoxLayoutConduitType.grc, onTap: () { if (_selectedConduitType == BoxLayoutConduitType.grc) return; setState(() { _selectedConduitType = BoxLayoutConduitType.grc; _selectedBrand = null; }); _updateBenderData(); }))
     ]);
@@ -827,7 +871,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
   Widget _buildPipeSizeSelector() {
     final bool needsPipeSize = _selectedPipeSize == null;
     return Theme(data: Theme.of(context).copyWith(hoverColor: Colors.transparent, splashColor: Colors.transparent, highlightColor: Colors.transparent),
-      child: PopupMenuButton<String>(offset: const Offset(0, 50), color: const Color(0xFF151515), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5)), onSelected: (newValue) { if (_selectedPipeSize == newValue) return; setState(() { _selectedPipeSize = newValue; _selectedBrand = null; }); _updateBenderData(); if (_isEditMode) _showKeypad(takeUpCtrl); },
+      child: PopupMenuButton<String>(offset: const Offset(0, 50), color: const Color(0xFF151515), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5)), onSelected: (newValue) { if (_selectedPipeSize == newValue) return; setState(() { _selectedPipeSize = newValue; _allowances = const RigidConduitAllowances(); _selectedBrand = null; }); _updateBenderData(); if (_isEditMode) _showKeypad(takeUpCtrl); },
         itemBuilder: (context) => bending_data.pipeSizes.keys.map((v) => PopupMenuItem<String>(value: v, height: 44, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: (v == _selectedPipeSize) ? [const Color(0xFF8A1010), const Color(0xFFD12A2A)] : [const Color(0xFF3A3A3A), const Color(0xFF1E1E1E)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white24, width: 1)), child: Text(bending_data.pipeSizes[v]!, style: const TextStyle(color: kLight, fontSize: 17, fontWeight: FontWeight.w800))))).toList(),
         child: Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(12), border: Border.all(color: needsPipeSize ? kGreen : const Color(0xFFC0C0C0), width: needsPipeSize ? 2.0 : 1.2)), child: Row(children: [ Expanded(child: Text(_selectedPipeSize == null ? 'Select Pipe Size' : bending_data.pipeSizes[_selectedPipeSize!]!, style: TextStyle(color: _selectedPipeSize == null ? Colors.white70 : kLight, fontSize: 18, fontWeight: FontWeight.w700))), Icon(Icons.arrow_drop_down, color: needsPipeSize ? kGreen : Colors.white54, size: 28) ]))));
   }
@@ -847,7 +891,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       ), selectedBrand: _selectedBrand,
       onSelected: (name) { setState(() => _selectedBrand = name); _updateBenderData(); },
       onDelete: (name) { setState(() { _customBenders.removeWhere((b) => b.brand == name); bending_data.BenderStore.delete(name); if (_selectedBrand == name) { _selectedBrand = null; _updateBenderData(); } }); },
-      onEdit: (name) { final bender = bending_data.bendersForConduit(_customBenders, conduitSize: size, conduitType: _benderConduitType).firstWhereOrNull((b) => b.brand == name); if (bender != null) { setState(() { _isEditMode = true; _isNewBender = false; _selectedBrand = null; _selectedPipeSize = bender.conduitSize; _selectedConduitType = bender.conduitType == bending_data.ConduitType.emt ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc; takeUpCtrl.text = fmtInches(bender.deduct, addInchMark: false); gainCtrl.text = fmtInches(bender.gain, addInchMark: false); radiusCtrl.text = fmtInches(bender.clr, addInchMark: false); final setback = bender.deduct - bender.gain; setbackCtrl.text = fmtInches(setback, addInchMark: false); _customBenderName = bender.brand; }); _showKeypad(takeUpCtrl); } }));
+      onEdit: (name) { final bender = bending_data.bendersForConduit(_customBenders, conduitSize: size, conduitType: _benderConduitType).firstWhereOrNull((b) => b.brand == name); if (bender != null) { setState(() { _isEditMode = true; _isNewBender = false; _selectedBrand = null; _selectedPipeSize = bender.conduitSize; _allowances = const RigidConduitAllowances(); _selectedConduitType = bender.conduitType == bending_data.ConduitType.emt ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc; takeUpCtrl.text = fmtInches(bender.deduct, addInchMark: false); gainCtrl.text = fmtInches(bender.gain, addInchMark: false); radiusCtrl.text = fmtInches(bender.clr, addInchMark: false); final setback = bender.deduct - bender.gain; setbackCtrl.text = fmtInches(setback, addInchMark: false); _customBenderName = bender.brand; }); _showKeypad(takeUpCtrl); } }));
   }
 
   Widget _inlineField(String label, TextEditingController c, {VoidCallback? onTap, String? suffix}) {
@@ -962,9 +1006,9 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
     );
   }
 
-  Widget _buildSilverButton({required String label, VoidCallback? onTap, bool isActive = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
+  Widget _buildSilverButton({required String label, VoidCallback? onTap, bool isActive = false, bool isApplied = false, bool isCheckmark = false, double height = 44, double fontSize = 15}) {
     final bool isEnabled = onTap != null;
-    return Container(height: height, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: isActive ? [const Color(0xFF8A1010), const Color(0xFFD12A2A)] : (isEnabled ? [const Color(0xFF4E4E52), const Color(0xFF2C3030)] : [Colors.grey.shade800, Colors.grey.shade900])), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF9E9E9E), width: 1.1)),
+    return Container(height: height, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: isApplied ? [const Color(0xFF20572C), const Color(0xFF163B20)] : isActive ? [const Color(0xFF8A1010), const Color(0xFFD12A2A)] : (isEnabled ? [const Color(0xFF4E4E52), const Color(0xFF2C3030)] : [Colors.grey.shade800, Colors.grey.shade900])), borderRadius: BorderRadius.circular(12), border: Border.all(color: isApplied ? kGreen : const Color(0xFF9E9E9E), width: 1.1)),
       child: Material(color: Colors.transparent, child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [ Flexible(child: Text(label, textAlign: TextAlign.center, style: TextStyle(color: isEnabled ? Colors.white : Colors.grey.shade500, fontSize: fontSize, fontWeight: FontWeight.w700))), if (isCheckmark) ...[ const SizedBox(width: 8), const Icon(Icons.check_circle, color: kGreen, size: 24) ] ] )))));
   }
 

@@ -5,16 +5,21 @@ class SavedPipeResult {
   final bool measureFromTail;
   final String? bender;
   final double gain, takeup, clr, od;
+  final double startAllowance, endAllowance;
   const SavedPipeResult({required this.size, required this.conduitType,
     required this.markA, required this.markB, required this.markC,
     required this.markD, required this.angle, required this.measureFromTail,
     required this.bender, required this.gain, required this.takeup,
-    required this.clr, required this.od});
+    required this.clr, required this.od,
+    this.startAllowance = 0, this.endAllowance = 0});
 
   Map<String, Object?> toJson() => {
     'size': size, 'type': conduitType, 'a': markA, 'b': markB, 'c': markC,
     'd': markD, 'angle': angle, 'fromTail': measureFromTail, 'bender': bender,
     'gain': gain, 'takeup': takeup, 'clr': clr, 'od': od,
+    if (startAllowance != 0 || endAllowance != 0) ...{
+      'startAllowance': startAllowance, 'endAllowance': endAllowance,
+    },
   };
 
   factory SavedPipeResult.fromJson(Map<String, dynamic> data) => SavedPipeResult(
@@ -25,6 +30,8 @@ class SavedPipeResult {
     bender: data['bender'] as String?, gain: (data['gain'] as num).toDouble(),
     takeup: (data['takeup'] as num).toDouble(), clr: (data['clr'] as num).toDouble(),
     od: (data['od'] as num).toDouble(),
+    startAllowance: (data['startAllowance'] as num?)?.toDouble() ?? 0,
+    endAllowance: (data['endAllowance'] as num?)?.toDouble() ?? 0,
   );
 }
 

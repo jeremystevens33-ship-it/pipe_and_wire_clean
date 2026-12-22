@@ -41,7 +41,7 @@ Primary references: 200.4; 210.4(A)–(D); 240.15(B); 300.3(B); 300.13(B);
   grounding rules was performed during the box-fill review; this does not close
   the other direct-source checks recorded below.
 - [ ] Remaining phone readability/navigation and recorded source rechecks,
-  including Table C.9, remain open. Do not mark the whole reference library
+  remain open. The Table C.9 displayed conductor-count comparison is complete. Do not mark the whole reference library
   verified from a single box-fill article or viewer session.
 
 Use CURRENT_FINISH_LIST.md's evening release queue; older entries are evidence
@@ -162,8 +162,11 @@ scrollable chart for 1/2–2 in. conduit and #12/#10/#8 standard copper
 THHN/THWN-2, with total-conductor and ampacity reminders. Retained both links.
 EMT counts checked directly against 2023 Table C.1, printed p. 70–775.
 Rigid counts cross-checked with Spike Electric Controls' published fill chart;
-2023 Table C.9 THHN row direct comparison pending (viewer stopped loading
-after the first C.9 page). Manual phone appearance review pending.
+All 18 displayed RMC counts for #12, #10 and #8 THHN/THWN-2, 1/2–2 in.,
+match Gibson Stainless's NFPA-authorized reproduction of the 2023 edition.
+No data changes needed. Original NFPA viewer comparison was interrupted.
+Source: https://www.gibsonstainless.com/wp-content/uploads/rigid-metal-conduit-fill-chart-1.pdf
+Manual phone appearance review pending.
 Source: https://spikeelectric.com/wp-content/uploads/2020/04/Conduit-Fill-Table.pdf
 
 - [x] Raceways: Burial Depth content/table implemented; manual appearance review pending.
@@ -303,5 +306,4 @@ https://www.electricalassociation.com/common/Uploaded%20files/PowerPoints/Powerp
 Validation: focused Dart analysis of all four revised pages passed. User will
 perform manual phone walkthroughs; no full build or visual acceptance claimed.
 First-release content sweep is implemented. Remaining review work: manual phone
-readability/navigation, direct 2023 viewer rechecks, and earlier Table C.9 count
-comparison. Broader app work can now resume from TODO.md / COMPATIBILITY_TODO.md.
+readability/navigation, direct 2023 viewer rechecks (Table C.9 displayed values verified against an authorized 2023 reproduction). Broader app work can now resume from TODO.md / COMPATIBILITY_TODO.md.

@@ -166,13 +166,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('main-menu-links')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.ensureVisible(find.text('Upload'));
-      await tester.tap(find.text('Upload'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Uploads are not available yet.'), findsOneWidget);
-      ScaffoldMessenger.of(tester.element(find.byType(MainMenuScreen)))
-          .removeCurrentSnackBar();
+      expect(find.text('Upload'), findsNothing);
+      await tester.tap(find.byTooltip('Close links'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(() async {

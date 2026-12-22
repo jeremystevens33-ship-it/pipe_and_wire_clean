@@ -1,6 +1,6 @@
 # Pipe & Wire — Release Work
 
-Updated December 20, 2026.
+Updated December 21, 2026.
 
 ## Current release checklist
 
@@ -10,10 +10,10 @@ This section supersedes older device-review queues in CURRENT_FINISH_LIST.md and
 
 1. [x] **Job Materials** — Jeremy accepted the main catalog, final material request workflow and line-spaced parentheses text export after phone testing. Catalog and material entry checks passed in the full suite.
 2. [x] **Fraction Calculator** — Jeremy verified on iPhone that history fits, the entire Recall row expands, and Recall answer brings the result back to the display. Previous Motorola history check passed.
-3. [x] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Jeremy confirmed saving, reopening and switching between jobs on both phones. Widened Save Job Board dialog passes the narrow-screen geometry test; review its appearance on the next iPhone build.
+3. [x] **Job Board saving** — New job and Open jobs controls plus named saving; each job retains its own tasks, crew, inventory, reports and pending changes. Jeremy confirmed saving, reopening and switching between jobs on both phones. Widened Save Job Board dialog passes the narrow-screen geometry test; Jeremy accepted the revised naming keypad appearance on iPhone.
 4. [x] **Material sharing** — Jeremy accepted the line-spaced parentheses text format and sent the PDF. Jeremy confirmed the revised PDF transferred and opened from iPhone to Motorola.
 5. [x] **Box Layout** — landscape PDF and editable PW export transferred from iPhone to Motorola. Jeremy accepted the rendered refined PDF with shaded strut, side dimensions and an example crosshair.
-6. [ ] **iPhone layout** — Pipe & Box Fill tips/control spacing accepted on iPhone. Offset, Custom Bender and Power Hub keypad clearance passed on iPhone. Remaining: Ohm’s Law revised dial size and AC panel fit on next phone build (40 focused tests passed, including DC/AC single/three-phase fit). Home logo stays fixed when menus open (confirmed on iPhone).
+6. [x] **iPhone layout** — Pipe & Box Fill tips/control spacing accepted on iPhone. Offset, Custom Bender and Power Hub keypad clearance passed on iPhone. Jeremy approved the revised Ohm's Law panel and confirmed no top/bottom overflow on iPhone (40 focused tests passed, including DC/AC single/three-phase fit). Home logo stays fixed when menus open (confirmed on iPhone).
 7. [x] **Field and saved work** — Jeremy confirmed the 1-inch Ideal iron Kick 90 worked after selecting the correct bender and gain. Saved rack continuation and expanded view passed on both phones. Rack naming keypad widened and tested. Saved Load Calculator circuit and full-precision results passed six automated tests. Rack support and stock checks covered by the full suite.
 8. [x] **Job Board sharing** — Jeremy verified successive Office Renovation Updates 3 and 4 on iPhone without restarting the app, worker assignments, numbered crew reports, task completion and material requests returning to Motorola, and explicit Apply Changes. Motorola opened both recent attachments directly from Messages. Earlier Messages download-only behavior was intermittent. Jeremy accepted the final Sharing & Files layout on Motorola, with matching rows and Send Update.
 
@@ -25,10 +25,10 @@ This section supersedes older device-review queues in CURRENT_FINISH_LIST.md and
 
 ### Release preparation
 
-9. [x] Full Flutter suite — 1,215 passed, zero failures after final PDF, keypad, Ohm layout and update reminder refinements.
-10. [ ] **Reference-source review** — finish the direct 2023 NEC rechecks listed in CODE_CONTENT_TODO.md (including Table C.9). The automated checks verify the implemented data and behavior; the source comparison remains open.
+9. [x] Full Flutter suite — 1,226 passed, zero failures after the rigid-conduit allowance rollout. Final focused rerun after the stock-length guard: 83 passed. Offset and Kick 90 controls visually accepted by Jeremy; further bend checks were delegated to automated testing.
+10. [ ] **Reference-source review** — finish the direct 2023 NEC rechecks listed in CODE_CONTENT_TODO.md (Table C.9 displayed RMC values now match an NFPA-authorized 2023 reproduction). The automated checks verify the implemented data and behavior; the source comparison remains open.
 11. [ ] **Beta distribution** — confirm permanent store app identifiers and version/build (currently 1.0.0+1). Android release currently uses debug signing; establish the production upload key and signed AAB. On Mac, verify distribution signing for Runner and PWImport with the shared App Group and create the TestFlight build. Complete privacy/store information and concise tester instructions.
-12. [ ] **Public launch** — confirm the protected website, privacy/support links and real store links; connect or hide the unfinished signup/upload actions. Prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
+12. [ ] **Public launch** — confirm the protected website, privacy/support links and real store links; finish website signup and store links. Prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 
 #### iPhone Messages share-extension trial (`codex/ios-share-import`)
 
@@ -42,7 +42,11 @@ December 20 checkpoint: 51 focused Job Board, materials, voice and sharing tests
 
 December 20 release test checkpoint (`1dd9e66`): 1,191 passed, 22 failed. Remaining failures cluster in Box Design junction metadata, Greenlee 881 warning expectations, Kick/Rack catalog and reset workflows, optional vertical-destination labels, and the obsolete Flutter counter smoke test. Job Board focused tests passed and no Job Board failures appeared in the full suite. All 22 were traced to outdated test expectations: 8 Greenlee 881 stock-length warning checks, 8 removed optional Kick 90 destination cases, 4 bender-selection workflow checks, 1 direct-device junction layout check, and 1 starter counter smoke test. Updated tests exercise the current UI and retain numerical, direction, saved-result, and metadata checks. Full rerun: 1,213 passed, zero failed. No production code changed during this triage. Logs: `.dart_tool/release_1dd9e66_full.log` and `.dart_tool/release_triage_full.log`.
 
+December 21 rigid conduit checkpoint: shared signed 1/16-inch sliders, saved pairs by conduit size, condensed threading warning and green applied button on Offset, Kick 90, Back-to-Back 90s, three- and four-point saddles, single-piece segmented Stub 90, and individual Rack Builder pipes. Rack allowances are supported for single-piece ordinary 90, kick and offset results; fixed-length sticks, vertical/box-transition rack cuts and multi-stick arc-only calculations retain their existing layout workflow. Rack allowances are captured with the selected pipe result and restored through saved PW data. Both Back-to-Back mark methods retain the same tape origin. Jeremy requested automated verification for remaining bend screens before beta.
+
 ### Future development
+
+- Contributor photo/video intake is recorded in CURRENT_FINISH_LIST.md under Website / YouTube; the in-app Upload action was removed. Submissions will be handled on the website.
 
 - Verify the applicable Ugly’s edition and pages for concentric 90s.
 - Compound 90s with two angles totaling 90°, one tape pull and existing centerline adjustment.
@@ -560,7 +564,7 @@ the main cross-device check. Use MAC_IPHONE_HANDOFF.md for the short sequence.
 
 - [x] **Main menu iPhone visual check (December 4):** Jeremy confirmed the menu,
   dropdown behavior and larger logo look good. External-link destinations and
-  Upload are separate work; Upload remains a placeholder.
+  website work remains. The Upload placeholder was subsequently removed.
 
 
 - [ ] **Power Hub final device smoke check:** Home returns to the main menu;
