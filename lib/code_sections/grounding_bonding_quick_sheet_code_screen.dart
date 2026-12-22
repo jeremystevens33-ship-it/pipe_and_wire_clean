@@ -51,7 +51,7 @@ class GroundingBondingQuickSheetCodeScreen extends StatelessWidget {
           _QuickEntry(
             title: 'MBJ — Main Bonding Jumper',
             description:
-                'Bonds the grounded conductor, enclosure, and equipment grounding system in each service disconnect enclosure. Feeder-panel neutrals stay isolated.',
+                'Bonds the grounded conductor, enclosure, and equipment grounding system at the service disconnect. Listed assemblies with multiple disconnects may use one jumper under 250.24(C), Exception No. 1. Feeder-panel neutrals stay isolated.',
             sizing: 'Sizing: service conductors • 250.28(D), 250.102(C)',
           ),
           _QuickEntry(

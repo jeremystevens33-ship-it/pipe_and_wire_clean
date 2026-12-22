@@ -26,7 +26,7 @@ This section supersedes older device-review queues in CURRENT_FINISH_LIST.md and
 ### Release preparation
 
 9. [x] Full Flutter suite — 1,226 passed, zero failures after the rigid-conduit allowance rollout. Final focused rerun after the stock-length guard: 83 passed. Offset and Kick 90 controls visually accepted by Jeremy; further bend checks were delegated to automated testing.
-10. [ ] **Reference-source review** — finish the direct 2023 NEC rechecks listed in CODE_CONTENT_TODO.md (Table C.9 displayed RMC values now match an NFPA-authorized 2023 reproduction). The automated checks verify the implemented data and behavior; the source comparison remains open.
+10. [x] **Reference-source review** — recorded targeted 2023 NEC comparisons complete: branch/feeder sizing, shared-neutral demand and derating, grounding/bonding and electrode connections, motor protection and major disconnect requirements. Table C.9 displayed RMC values match an NFPA-authorized 2023 reproduction. Reference corrections and exact source sections are documented in CODE_CONTENT_TODO.md.
 11. [ ] **Beta distribution** — confirm permanent store app identifiers and version/build (currently 1.0.0+1). Android release currently uses debug signing; establish the production upload key and signed AAB. On Mac, verify distribution signing for Runner and PWImport with the shared App Group and create the TestFlight build. Complete privacy/store information and concise tester instructions.
 12. [ ] **Public launch** — confirm the protected website, privacy/support links and real store links; finish website signup and store links. Prepare at least three Pipe & Wire videos for the website and YouTube, including “More coming soon.”
 

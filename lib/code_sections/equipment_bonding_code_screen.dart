@@ -27,7 +27,7 @@ class EquipmentBondingCodeScreen extends StatelessWidget {
           heading: 'Can flex be the equipment grounding path?',
           bullets: [
             'FMC and LFMC qualify only under the conditions in 250.118(A)(5) and (6), including listed fittings, length, size, and overcurrent-device limits. Do not assume every flex connection qualifies.',
-            'Where flexibility is needed after installation, provide a wire EGC. The combined FMC/LFMC length in the same fault-current path cannot exceed 6 ft when relying on the flex as the EGC.',
+            'Where flexibility is needed after installation, provide a wire-type EGC or permitted bonding jumper under 250.102(E)(2). The combined FMC/LFMC length in the same fault-current path cannot exceed 6 ft when relying on the flex as the EGC.',
             'The 2023 rules require a wire EGC or the specified bonding jumper for stainless-steel FMC and LFMC.',
           ],
         ),

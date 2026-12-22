@@ -14,7 +14,7 @@ class GroundingBondingCodeScreen extends StatelessWidget {
       shortAnswer:
           'For a grounded service, the main bonding jumper connects the neutral, enclosure, and equipment grounding system at the service disconnect.',
       corePoints: const [
-        'A main bonding jumper is required in each service disconnect enclosure — not simply at whichever switch comes first.',
+        'Each service disconnect enclosure generally needs a main bonding jumper. A listed service equipment assembly with multiple disconnects may use one jumper to bond the grounded conductor to the assembly enclosure. See 250.24(C), Exception No. 1.',
         'An outdoor emergency disconnect marked NOT SERVICE EQUIPMENT does not replace the bonding connection at the actual service disconnect. See 230.85(B).',
       ],
       expandSections: const [

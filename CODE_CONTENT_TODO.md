@@ -307,3 +307,53 @@ Validation: focused Dart analysis of all four revised pages passed. User will
 perform manual phone walkthroughs; no full build or visual acceptance claimed.
 First-release content sweep is implemented. Remaining review work: manual phone
 readability/navigation, direct 2023 viewer rechecks (Table C.9 displayed values verified against an authorized 2023 reproduction). Broader app work can now resume from TODO.md / COMPATIBILITY_TODO.md.
+
+## Direct 2023 NEC viewer verification — grounding conductor sizing
+
+- [x] Table 250.66 and 250.66(A)–(C), printed page 70-149: all displayed copper service/GEC example sizes, parallel sizing basis, and rod, concrete-encased electrode and ground-ring allowances match.
+- [x] 250.118(A)(2)–(4), printed page 70-155: RMC, IMC and EMT are permitted equipment grounding conductors.
+- [x] 250.122(A)–(B) and Table 250.122, printed pages 70-157–158: all displayed copper EGC examples, intermediate breaker-rating selection and proportional upsizing guidance match.
+- No correction required to GroundingConductorSizingCodeScreen for these provisions. Other grounding and bonding provisions remain subject to their separate direct review.
+- Source: https://link.nfpa.org/free-access/publications/70/2023
+
+## Direct 2023 NEC viewer verification — ordinary motor calculations
+
+- [x] 430.6(A)(1)–(2), printed page 70-340: table versus nameplate current basis matches.
+- [x] 430.22, printed page 70-344: ordinary single-motor continuous duty conductor sizing matches 125% FLC. Corrected two references from 430.22(A) to 430.22; subsection (A) concerns DC motor-rectifier supplied motors.
+- [x] 430.32(A)(1), printed page 70-346: 125% and 115% separate overload limits match.
+- [x] 430.52(C)(1)(a)–(b) and Table 430.52(C)(1), printed pages 70-349–350: next standard rating, starting exceptions, and ordinary squirrel-cage 250% inverse-time breaker / 175% dual-element time-delay fuse values match.
+- Source: https://link.nfpa.org/free-access/publications/70/2023
+
+## Direct 2023 NEC viewer verification — disconnect requirements
+
+- [x] 430.102(A), (B) and exceptions, 430.109–110, printed pages 70-356–357: motor/controller location and disconnect type/rating guidance matches.
+- [x] 440.14, printed pages 70-367–368: clarified the limited industrial and accessible plug/receptacle exceptions in the app.
+- [x] 450.14, printed page 70-376: transformer disconnect, remote locking and location marking match.
+- [x] 422.31(B), (C), 422.33(A), 422.34, printed page 70-321: appliance disconnect guidance matches.
+- [x] 225.41 and 230.85(A), (B), (E), printed pages 70-106 and 70-114: dwelling outdoor emergency disconnect location, service/meter/supply-side alternatives and markings match the app examples.
+- Source: https://link.nfpa.org/free-access/publications/70/2023
+
+## Direct 2023 NEC viewer verification — branch circuits, bonding and neutrals
+
+- [x] 210.19(A), 210.20(A), 210.21(B), 210.23(B), printed pages 70-83–85: ordinary branch circuit sizing, continuous loads, receptacle ratings, shared load limits and voltage-drop note match.
+- [x] 215.2(A)(1)–(2), 215.3, printed page 70-90: feeder sizing, adjustment/correction, protection and voltage-drop note match.
+- [x] 250.92(B), 250.96(A), 250.97, 250.118(A)(5)–(6) and 250.148, printed pages 70-150–151, 70-155–156 and 70-161: equipment bonding guidance matches after clarifying that a permitted bonding jumper is an alternative where continued flexibility is needed.
+- [x] 220.61(A), (B)(1), (C), printed page 70-98: service-neutral demand basis and permitted cooking/dryer demand treatment match the 120/240V calculator scope.
+- [x] 310.15(E)(1)–(3), (F) and Table 310.15(C)(1), printed page 70-186: the five shared/dedicated-neutral examples and cited adjustment factors match.
+- Final remaining direct checks completed below. Prior secondary-source checks remain documented above.
+- Source: https://link.nfpa.org/free-access/publications/70/2023
+
+Validation after the three reference corrections: 21 focused neutral/Code navigation tests passed; Dart analysis of all three revised screens found no issues.
+
+## Final targeted 2023 NEC viewer comparison
+
+- [x] 250.24(A), (B), (C), (D), 250.28, printed pages 70-139–141: service grounding connection, downstream isolation, main bonding jumper and neutral minimum. Added the listed multiple-disconnect assembly exception to the Neutral–Ground Bond and Quick Reference pages.
+- [x] 250.30(A)(1), (A)(5), printed pages 70-141–142: indoor and outdoor separately derived system bonding and GEC connection match.
+- [x] 250.32(A), (B)(1), (E), printed pages 70-143–144: separate-building electrode system, feeder EGC, neutral isolation, single-branch-circuit exception and GEC sizing. Clarified the reference to subsection (E) as a sizing rule.
+- [x] 250.50, 250.52(A), printed pages 70-145–146: qualifying electrodes must be bonded together; existing-building concrete electrode exception matches.
+- [x] Table 250.102(C)(1), printed page 70-152: service neutral minimum basis confirmed.
+- [x] 200.4(A)–(B), 210.4(A)–(D), 240.15(B)(1), 300.3(B), 300.13(B), printed pages 70-76, 70-78, 70-125, 70-166, 70-171: MWBC origin, neutral grouping, simultaneous disconnect, allowed handle ties, conductor routing and neutral continuity match the existing reference guidance.
+- Targeted first-release direct source review complete, with the earlier Table C.9 comparison and documented secondary-source checks. Scope is the recorded release review; this is not a comprehensive audit of every NEC article or every possible installation.
+- Source: https://link.nfpa.org/free-access/publications/70/2023
+
+Validation of the final three grounding reference screen edits: scoped Dart analysis passed.
