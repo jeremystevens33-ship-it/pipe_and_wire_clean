@@ -22,6 +22,118 @@ import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 import 'package:pipe_and_wire_clean/bender_picker_dialog.dart';
 
 void main() {
+  testWidgets('Rigid Back-to-Back allowances apply to both methods from one tape end', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'last_bending_setup_v1': '{"brand":"Greenlee 1818","size":"1.0","type":"rigid"}',
+      'rigid_offset_allowances_v1_1.0': ['+3/4|-3/8'],
+    });
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: BackToBack90ScreenV2()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    Future<void> tap(String label) async {
+      final finder = find.text(label).last;
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    final dynamic state = tester.state(find.byType(BackToBack90ScreenV2));
+    state.stub1Ctrl.text = '24';
+    state.stub2Ctrl.text = '18';
+    state.backToBackDistanceCtrl.text = '40';
+    state.calculate();
+    await tester.pump();
+    List<double> marks() => [state.markAOut, state.markBOut, state.markCOut]
+        .map((mark) => RackState.parseInches(mark as String)).toList();
+    final push = marks();
+    await tap('Reverse Bender');
+    final reverse = marks();
+    await tester.scrollUntilVisible(find.text('Rigid cut length adjustments'), 150, scrollable: find.byType(Scrollable).first);
+    await tap('Rigid cut length adjustments');
+    await tap('Use saved allowances');
+    await tap('Start +3/4″ / End -3/8″');
+    await tap('Apply');
+    expect(marks(), [reverse[0] + .75, reverse[1] + .75, reverse[2] + .375]);
+    await tap('Push Through');
+    expect(marks(), [push[0] + .75, push[1] + .75, push[2] + .375]);
+    state.calculate();
+    await tester.pump();
+    expect(marks(), [push[0] + .75, push[1] + .75, push[2] + .375]);
+    await tester.scrollUntilVisible(find.text('Rigid allowances applied · Edit'), 150, scrollable: find.byType(Scrollable).first);
+    await tap('Rigid allowances applied · Edit');
+    await tap('Clear');
+    expect(marks(), push);
+    await tap('Rigid cut length adjustments');
+    final end = tester.widget<Slider>(find.byKey(const ValueKey('End adjustment')));
+    end.onChanged!(-.5);
+    await tester.pump();
+    await tap('Apply');
+    expect(marks(), [push[0], push[1], push[2] - .5]);
+    await tap('Reverse Bender');
+    expect(marks(), [reverse[0], reverse[1], reverse[2] - .5]);
+    expect(state.stub1Ctrl.text, '24');
+    expect(state.stub2Ctrl.text, '18');
+  });
+
+  testWidgets('Rigid Kick 90 reuses Offset allowances and preserves single tape marks', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'last_bending_setup_v1': '{"brand":"Greenlee 1818","size":"1.0","type":"rigid"}',
+      'rigid_offset_allowances_v1_1.0': ['+3/4|-3/8'],
+    });
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    Future<void> tap(String label) async {
+      final finder = find.text(label).last;
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    final dynamic state = tester.state(find.byType(Kick90Screen));
+    state.stubCtrl.text = '36';
+    state.kickCtrl.text = '8';
+    state.angleCtrl.text = '15';
+    state.legCtrl.text = '60';
+    state.calculate();
+    await tester.pump();
+    List<double> marks() => [state.markAOut, state.markBOut, state.markCOut]
+        .map((mark) => RackState.parseInches(mark as String)).toList();
+    final original = marks();
+    await tap('Rigid cut length adjustments');
+    await tap('Use saved allowances');
+    await tap('Start +3/4″ / End -3/8″');
+    await tap('Apply');
+    expect(marks(), [original[0] + .75, original[1] + .75, original[2] + .375]);
+    expect(find.text('Rigid allowances applied · Edit'), findsOneWidget);
+    expect(find.textContaining('Applied · Start'), findsNothing);
+    state.calculate();
+    await tester.pump();
+    expect(marks(), [original[0] + .75, original[1] + .75, original[2] + .375]);
+    await tap('Rigid allowances applied · Edit');
+    await tap('Clear');
+    expect(marks(), original);
+    await tap('Rigid cut length adjustments');
+    final end = tester.widget<Slider>(find.byKey(const ValueKey('End adjustment')));
+    end.onChanged!(-.5);
+    await tester.pump();
+    await tap('Apply');
+    expect(marks(), [original[0], original[1], original[2] - .5]);
+    await tester.scrollUntilVisible(find.text('Start New Bend'), 150, scrollable: find.byType(Scrollable).first);
+    await tap('Start New Bend');
+    expect(find.text('Rigid allowances applied · Edit'), findsNothing);
+  });
+
   test('four 2-inch 555C same-plane kicks match the reported MAX STUB marks', () {
     final rack = RackState()
       ..setPipeProgressionOffsets(

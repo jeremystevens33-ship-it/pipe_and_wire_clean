@@ -10,6 +10,7 @@ import 'collapsible_tips_bar.dart';
 import 'bending_method_guidance.dart';
 import 'bender_picker_dialog.dart';
 import 'remembered_bender_setup.dart';
+import 'rigid_conduit_allowances.dart';
 import 'bender_starting_point_screen.dart' show BenderStartingPointScreen;
 
 void main() {
@@ -107,6 +108,29 @@ class _Segmented90PlusRadiusScreenState
   String anglePerShotOut = '';
   String? _layoutWarning;
   bending_data.Segmented90Layout? _stubLayout;
+  bending_data.Segmented90Layout? _baseStubLayout;
+  RigidConduitAllowances _allowances = const RigidConduitAllowances();
+
+  bool get _canAdjustRigidStub => _selectedConduitType == BoxLayoutConduitType.grc &&
+      _segmentedMode == SegmentedMode.stubbed90 && _baseStubLayout?.warning == null &&
+      (_baseStubLayout?.cutLength ?? 0) > 0 && _baseStubLayout!.cutLength! <= 120;
+
+  bool _validAllowances(RigidConduitAllowances value) {
+    final layout = _baseStubLayout!;
+    final cut = layout.cutLength!;
+    return value.adjustCut(cut) <= 120 && value.fits(
+      markA: layout.marks.first, markB: layout.marks.last, cut: cut,
+      centerA: layout.midpoint - layout.developedLength / 2,
+      centerB: layout.midpoint + layout.developedLength / 2);
+  }
+
+  Future<void> _editRigidAllowances() async {
+    final value = await showRigidConduitAllowances(context, current: _allowances,
+      pipeSize: _selectedPipeSize, isValid: _validAllowances);
+    if (!mounted || value == null) return;
+    setState(() => _allowances = value);
+    calculate();
+  }
   bool _showAllMarks = false;
   bending_data.Bender? _referenceBender;
   List<bending_data.Bender> _customReferenceBenders = [];
@@ -245,6 +269,8 @@ class _Segmented90PlusRadiusScreenState
 
   void _startNewBend() {
     setState(() {
+      _allowances = const RigidConduitAllowances();
+      _baseStubLayout = null;
       _resultsOnly = false;
       _resultTip = null;
       _layoutWarning = null;
@@ -521,6 +547,7 @@ class _Segmented90PlusRadiusScreenState
     _layoutWarning = null;
     _resultTip = null;
     _stubLayout = null;
+    _baseStubLayout = null;
     _showAllMarks = false;
 
     // Clear arc-only outputs before reusing
@@ -538,6 +565,7 @@ class _Segmented90PlusRadiusScreenState
     option6Out = '';
 
     if (_segmentedMode == SegmentedMode.arcOnly) {
+      _allowances = const RigidConduitAllowances();
       final byAngle = _arcInputMode == ArcInputMode.arcAngle;
       final enteredAngle = _parseDegrees(arcAngleCtrl.text);
       final lockedLength = _lockedPipeLength;
@@ -634,6 +662,20 @@ class _Segmented90PlusRadiusScreenState
         _hideKeypad();
         _revealResults();
         return;
+      }
+      _baseStubLayout = layout;
+      if (!_canAdjustRigidStub || (_allowances.isAdjusted && !_validAllowances(_allowances))) {
+        if (_allowances.isAdjusted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Previous allowances do not fit this single-piece bend. Review and re-enter them.')));
+        }
+        _allowances = const RigidConduitAllowances();
+      }
+      if (_allowances.isAdjusted) {
+        layout = bending_data.Segmented90Layout(centerlineRadius: layout.centerlineRadius,
+          developedLength: layout.developedLength, midpoint: layout.midpoint + _allowances.start,
+          spacing: layout.spacing, marks: layout.marks.map((mark) => mark + _allowances.start).toList(),
+          anglePerShot: layout.anglePerShot, cutLength: _allowances.adjustCut(layout.cutLength!),
+          warning: layout.warning);
       }
       final anglePerShot = layout.anglePerShot;
       markA = layout.marks.first;
@@ -1351,6 +1393,7 @@ class _Segmented90PlusRadiusScreenState
     required String label,
     VoidCallback? onTap,
     bool isActive = false,
+    bool isApplied = false,
     bool isCheckmark = false,
     double height = 44,
     double fontSize = 15,
@@ -1363,7 +1406,9 @@ class _Segmented90PlusRadiusScreenState
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isActive
+          colors: isApplied
+              ? const [Color(0xFF20572C), Color(0xFF163B20)]
+              : isActive
               ? const [Color(0xFF8A1010), Color(0xFFD12A2A)]
               : (isEnabled
                   ? const [Color(0xFF4E4E52), Color(0xFF2C3030)]
@@ -1371,7 +1416,7 @@ class _Segmented90PlusRadiusScreenState
         ),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFF9E9E9E),
+          color: isApplied ? kGreen : const Color(0xFF9E9E9E),
           width: 1.1,
         ),
       ),
@@ -2740,6 +2785,14 @@ class _Segmented90PlusRadiusScreenState
                       ),
                     ],
                   ],
+                  if (_canAdjustRigidStub) ...[
+                    const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18), SizedBox(width: 6),
+                      Expanded(child: Text(rigidCutLengthWarning, style: TextStyle(color: Colors.amber, fontSize: 13))),
+                    ]),
+                    _buildSilverButton(label: _allowances.isAdjusted ? 'Rigid allowances applied · Edit' : 'Rigid cut length adjustments',
+                      isApplied: _allowances.isAdjusted, onTap: _editRigidAllowances),
+                  ],
                   Row(
                     spacing: 6,
                     children: [
@@ -2850,7 +2903,7 @@ class _Segmented90PlusRadiusScreenState
             height: 40,
             isActive: _selectedConduitType == BoxLayoutConduitType.emt,
             onTap: () {
-              setState(() => _selectedConduitType = BoxLayoutConduitType.emt);
+              setState(() { _selectedConduitType = BoxLayoutConduitType.emt; _allowances = const RigidConduitAllowances(); });
               _updateBenderData();
             },
           ),
@@ -2888,7 +2941,7 @@ class _Segmented90PlusRadiusScreenState
           side: const BorderSide(color: Color(0xFFC8C8C8), width: 1.5),
         ),
         onSelected: (newValue) {
-          setState(() => _selectedPipeSize = newValue);
+          setState(() { _selectedPipeSize = newValue; _allowances = const RigidConduitAllowances(); });
           _updateBenderData();
         },
         itemBuilder: (context) {

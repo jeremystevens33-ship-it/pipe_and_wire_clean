@@ -624,8 +624,9 @@ is fixed; WEB and YouTube destinations are connected. Remaining work follows.
 
 ### Photos, videos and featured work
 
-- [ ] **Build:** connect the app's UPLOAD button and a website submission page
-  to the same private photo/video intake. Include contact/credit name, a short
+December 20 rollout idea: add a Submit a video / photo page at pipeandwireapp.com. Visitors will access submissions directly on the website. Use the existing Cloudflare deployment for a server-side intake endpoint, with private R2 storage, short-lived upload URLs, limits and server-validated Turnstile. Collect a contact address, credit name, optional job description, and explicit permission to review, edit and feature the media. Keep submitted media private until Jeremy reviews it and chooses whether to publish on YouTube. Plan as website work after the app beta; no public upload endpoint is enabled yet.
+
+- [ ] **Build:** create a website submission page with private photo/video intake. Include contact/credit name, a short
   description and permission to feature/edit the submission on YouTube/website.
   Decide storage, file-size limits and the inbox Jeremy will review.
 

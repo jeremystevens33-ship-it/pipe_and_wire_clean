@@ -6,8 +6,50 @@ import 'package:pipe_and_wire_clean/keypad_6.dart' show AlphaInputKeypad;
 import 'package:pipe_and_wire_clean/bending_data.dart' show BenderStore;
 import 'package:pipe_and_wire_clean/bender_picker_dialog.dart' show BenderPickerDialog;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pipe_and_wire_clean/rack_state.dart';
 
 void main() {
+  testWidgets('rigid single-piece segmented stub shifts shot centers and cut', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'last_bending_setup_v1': '{"brand":"Greenlee 1818","size":"1.0","type":"rigid"}',
+      'rigid_offset_allowances_v1_1.0': ['+3/4|-3/8'],
+    });
+    await t.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const MaterialApp(home: Segmented90PlusRadiusScreen()));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 450));
+    final dynamic state = t.state(find.byType(Segmented90PlusRadiusScreen));
+    state.radiusCtrl.text = '24';
+    state.measurement1Ctrl.text = '40';
+    state.measurement2Ctrl.text = '12';
+    state.measurement3Ctrl.text = '60';
+    state.calculate();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 450));
+    List<double> marks() => [state.markAOut, state.markBOut, state.markCOut]
+      .map((value) => RackState.parseInches(value as String)).toList();
+    final base = marks();
+    Future<void> tap(String text) async {
+      final finder = find.text(text).last;
+      await t.pump(const Duration(milliseconds: 700));
+      await t.pump();
+      await t.ensureVisible(finder);
+      await t.pump();
+      await t.tap(finder);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 450));
+    }
+    await tap('Rigid cut length adjustments');
+    await tap('Use saved allowances');
+    await tap('Start +3/4″ / End -3/8″');
+    await tap('Apply');
+    expect(marks(), [base[0] + .75, base[1] + .75, base[2] + .375]);
+    await tap('Rigid allowances applied · Edit');
+    await tap('Clear');
+    expect(marks(), base);
+  });
+
   testWidgets(
       'stubbed 90 confirms each field, shows tips and flags a mark before the pipe end',
       (t) async {

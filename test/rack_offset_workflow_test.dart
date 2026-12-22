@@ -10,7 +10,7 @@ import 'package:pipe_and_wire_clean/rack_state.dart';
 import 'package:pipe_and_wire_clean/rack_builder_11.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart' show NumericInputKeypad;
 import 'package:pipe_and_wire_clean/offset_starting_point_screen.dart' show OffsetStartingPointScreen;
-import 'package:pipe_and_wire_clean/bending_data.dart' show OffsetLayoutDirection;
+import 'package:pipe_and_wire_clean/bending_data.dart' show OffsetLayoutDirection, BendingMethod, ConduitType, matchingBenderModels;
 
 Widget phoneInsets(BuildContext context, Widget? child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
@@ -59,6 +59,170 @@ Future<void> mountOffset(WidgetTester tester, RackState rack,
 }
 
 void main() {
+  testWidgets('rack selected rigid pipe edits and commits its own allowances', (tester) async {
+    await phone(tester);
+    final rack = RackState();
+    addTearDown(rack.dispose);
+    final bender = matchingBenderModels(brand: 'Greenlee 1818', conduitSize: '1.0', conduitType: ConduitType.rigid).single;
+    await tester.pumpWidget(MaterialApp(builder: phoneInsets,
+      home: ChangeNotifierProvider.value(value: rack, child: RackBuilderScreen(
+        startInOffsetMode: true, initialDirection: 1, initialDistance: 66,
+        initialOffsetHeight: 6, initialAngle: 30, initialOverallLength: 100,
+        initialPipeCount: 2, initialPipeSizes: const ['1"', '1"'], initialSpacing: 2,
+        boxLayoutConduitType: 'RMC', initialBender: bender,
+        initialBendingMethod: BendingMethod.hook, initialIsArrowMethod: false,
+      ))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final first = rack.allConduits.first.ol;
+    final second = rack.allConduits.last.ol;
+    rack.select(1);
+    await tester.pump();
+    final button = find.text('P2 · Rigid cut length adjustments');
+    await tester.scrollUntilVisible(button, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    tester.widget<Slider>(find.byKey(const ValueKey('Start adjustment'))).onChanged!(.75);
+    tester.widget<Slider>(find.byKey(const ValueKey('End adjustment'))).onChanged!(-.375);
+    await tester.pump();
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(rack.allConduits.first.ol, first);
+    expect(rack.allConduits.last.ol, second + .375);
+    expect(rack.runSequence.last.savedResult!.pipes.last.endAllowance, -.375);
+    expect(rack.runSequence.last.savedResult!.pipes.last.markC, second + .375);
+    expect(find.text('P2 · Rigid allowances applied · Edit'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('rigid offset applies signed allowances once and reuses saved pairs',
+      (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(MaterialApp(
+        builder: phoneInsets, home: const OffsetStartingPointScreen()));
+    Future<void> tap(Finder finder) async {
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    await tap(find.text('RIGID'));
+    await tap(find.text('SKIP BENDER INFO'));
+    await tap(find.text('Full'));
+    await tap(find.text('NO'));
+    final dynamic offset = tester.state(find.byType(OffsetStartingPointScreen));
+    offset.offsetHeightCtl.text = '8';
+    offset.angleCtl.text = '30';
+    offset.distanceCtl.text = '66';
+    offset.overallCtl.text = '100';
+    await tester.pump();
+    await tap(find.text('DONE'));
+    await tap(find.text('PAST OBSTRUCTION'));
+    await tap(find.text('CONTINUE'));
+    await tap(find.text('4. CALCULATE'));
+    final original = [offset.markA, offset.markB, offset.markC]
+        .map((mark) => RackState.parseInches(mark as String)).toList();
+    await tap(find.text('Rigid cut length adjustments'));
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), findsNothing);
+    Future<void> adjust(String label, double value) async {
+      final slider = tester.widget<Slider>(find.byKey(ValueKey(label)));
+      expect(slider.min, -1.5);
+      expect(slider.max, 1.5);
+      expect(slider.divisions, 48);
+      slider.onChanged!(value);
+      await tester.pump();
+    }
+    await adjust('Start adjustment', .5);
+    await adjust('End adjustment', -.25);
+    await tap(find.text('Save allowances for reuse'));
+    await screenshot(tester, 'rigid_offset_allowance_dialog');
+    await tap(find.text('Apply'));
+    final adjusted = [offset.markA, offset.markB, offset.markC]
+        .map((mark) => RackState.parseInches(mark as String)).toList();
+    expect(adjusted, [original[0] + .5, original[1] + .5, original[2] + .25]);
+    await tester.pump(const Duration(milliseconds: 450));
+    await screenshot(tester, 'rigid_offset_adjusted_results');
+    offset.calculate();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(RackState.parseInches(offset.markC as String), adjusted[2]);
+    await tap(find.text('Rigid allowances applied · Edit'));
+    await tap(find.text('Clear'));
+    expect(RackState.parseInches(offset.markC as String), original[2]);
+    await tap(find.text('Rigid cut length adjustments'));
+    await adjust('Start adjustment', 0);
+    await adjust('End adjustment', .6875);
+    await tap(find.byTooltip('Increase End adjustment'));
+    await tap(find.text('Apply'));
+    expect(RackState.parseInches(offset.markA as String), original[0]);
+    expect(RackState.parseInches(offset.markB as String), original[1]);
+    expect(RackState.parseInches(offset.markC as String), original[2] + .75);
+    await tap(find.text('Rigid allowances applied · Edit'));
+    await tap(find.text('Use saved allowances'));
+    await tap(find.text('Start +1/2″ / End -1/4″'));
+    await tap(find.text('Apply'));
+    expect(RackState.parseInches(offset.markC as String), adjusted[2]);
+    expect(find.text('Rigid allowances applied · Edit'), findsOneWidget);
+    await tap(find.text('Parallel'));
+    offset.parallelPipeCountCtl.text = '2';
+    offset.parallelSpacingCtl.text = '2';
+    await tester.pump();
+    await tap(find.text('SHOW RESULTS'));
+    expect(find.text('Open Parallel Offset?'), findsOneWidget);
+    await tap(find.text('Cancel'));
+    expect(RackState.parseInches(offset.markC as String), adjusted[2]);
+    await tap(find.text('SHOW RESULTS'));
+    await tap(find.text('Open Parallel'));
+    final rack = tester.element(find.byType(RackBuilderScreen)).read<RackState>();
+    expect(rack.overallLength, 100);
+    expect(rack.offsetDistance, 66);
+    await tester.pump(const Duration(seconds: 4));
+    Navigator.of(tester.element(find.byType(RackBuilderScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(RackState.parseInches(offset.markC as String), adjusted[2]);
+  });
+
+  testWidgets('Greenlee 1818 Offset defaults to hook and offers centerline',
+      (tester) async {
+    await phone(tester);
+    SharedPreferences.setMockInitialValues({'last_bending_setup_v1':
+      '{"brand":"Greenlee 1818","size":"1.0","type":"rigid"}'});
+    await tester.pumpWidget(MaterialApp(builder: phoneInsets, home: const OffsetStartingPointScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    expect(find.textContaining('Greenlee 1818'), findsOneWidget);
+    await tap(find.text('DONE'));
+    await tap(find.text('Full'));
+    await tap(find.text('NO'));
+    final dynamic offset = tester.state(find.byType(OffsetStartingPointScreen));
+    offset.offsetHeightCtl.text = '6';
+    offset.angleCtl.text = '30';
+    offset.distanceCtl.text = '66';
+    offset.overallCtl.text = '100';
+    await tester.pump();
+    await tap(find.text('CONTINUE'));
+    await tap(find.text('PAST OBSTRUCTION'));
+    await tap(find.text('CONTINUE'));
+    expect(find.text('ARROW'), findsNothing);
+    expect(find.text('HOOK'), findsOneWidget);
+    expect(find.text('CENTERLINE'), findsOneWidget);
+    expect(find.textContaining('front edge of the hook'), findsWidgets);
+    await tap(find.text('CENTERLINE'));
+    expect(find.textContaining('center-of-bend mark'), findsWidgets);
+  });
+
   for (final direction in [-1, 1]) {
     testWidgets('standalone Parallel Offset hands off direction $direction',
         (tester) async {

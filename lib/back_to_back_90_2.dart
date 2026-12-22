@@ -13,6 +13,7 @@ import 'code_screen.dart';
 import 'bender_picker_dialog.dart';
 import 'main_menu_screen.dart';
 import 'remembered_bender_setup.dart';
+import 'rigid_conduit_allowances.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,6 +94,23 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   double _rawCut = 0.0;
   double _rawTakeUp = 0.0;
   double _rawGain = 0.0;
+  RigidConduitAllowances _allowances = const RigidConduitAllowances();
+  double _curveStart = 0;
+  double _curveEnd = 0;
+
+  bool get _isRigid => _selectedConduitType == bending_data.ConduitType.rigid;
+
+  bool _validAllowances(RigidConduitAllowances value) => value.fits(
+      markA: _rawMarkA, markB: _rawMarkB, cut: _rawCut,
+      centerA: _curveStart, centerB: _curveEnd);
+
+  Future<void> _editRigidAllowances() async {
+    final value = await showRigidConduitAllowances(context,
+      current: _allowances, pipeSize: _selectedPipeSize, isValid: _validAllowances);
+    if (!mounted || value == null) return;
+    setState(() => _allowances = value);
+    _updateResultDisplay();
+  }
 
   // Keypad State
   bool _isKeypadVisible = false;
@@ -341,6 +359,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
   void _startNewBend() {
     setState(() {
+      _allowances = const RigidConduitAllowances();
       stub1Ctrl.clear();
       stub2Ctrl.clear();
       backToBackDistanceCtrl.clear();
@@ -455,8 +474,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     if (bender == null) return null;
     final offset = _isParallelMode ? _parallelEffectiveOffset : 0.0;
     return fit.benderFitText(fit.checkBackToBackBenderFit(bender: bender,
-      stub1: _parseInches(stub1Ctrl.text) + offset,
-      stub2: _parseInches(stub2Ctrl.text) + offset,
+      stub1: _parseInches(stub1Ctrl.text) + offset + _allowances.start,
+      stub2: _parseInches(stub2Ctrl.text) + offset + _allowances.end,
       distance: _parseInches(backToBackDistanceCtrl.text) + 2 * offset,
       pipeOD: _selectedPipeOD()));
   }
@@ -491,6 +510,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
       'markA': markA,
       'markB': markB,
       'cut': cut,
+      'stub1': stub1,
+      'stub2': stub2,
     };
   }
 
@@ -542,13 +563,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     if (results == null) return;
 
     setState(() {
-      _rawMarkA = results['markA']!;
-      _rawMarkB = results['markB']!;
-      _rawCut = results['cut']!;
-
-      markAOut = fmtInches(_rawMarkA);
-      markBOut = fmtInches(_rawMarkB);
-      markCOut = fmtInches(_rawCut);
+      _applyResultValues(results);
 
       _currentStep = 3;
       _isResultsExpanded = true;
@@ -721,15 +736,28 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     final results = _buildResultValues();
     if (results == null) return;
 
-    setState(() {
-      _rawMarkA = results['markA']!;
-      _rawMarkB = results['markB']!;
-      _rawCut = results['cut']!;
+    setState(() => _applyResultValues(results));
+  }
 
-      markAOut = fmtInches(_rawMarkA);
-      markBOut = fmtInches(_rawMarkB);
-      markCOut = fmtInches(_rawCut);
-    });
+  void _applyResultValues(Map<String, double> results) {
+    _rawMarkA = results['markA']!;
+    _rawMarkB = results['markB']!;
+    _rawCut = results['cut']!;
+    final envelope = (_resolvedBender?.clr ?? 0) + _selectedPipeOD() / 2;
+    _curveStart = results['stub1']! - envelope;
+    _curveEnd = _rawCut - (results['stub2']! - envelope);
+    if (!_isRigid) {
+      _allowances = const RigidConduitAllowances();
+    } else if (_allowances.isAdjusted && !_validAllowances(_allowances)) {
+      _allowances = const RigidConduitAllowances();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Previous allowances do not fit these measurements. Review and re-enter them.')));
+    }
+    // Both Mark B methods measure from the same end as Mark A. The end
+    // allowance increases or decreases the second stub and the cut equally.
+    markAOut = fmtInches(_rawMarkA + _allowances.start);
+    markBOut = fmtInches(_rawMarkB + _allowances.start);
+    markCOut = fmtInches(_allowances.adjustCut(_rawCut));
   }
   void _showKeypad(TextEditingController controller) {
     if (controller.text.isNotEmpty) {
@@ -1292,7 +1320,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           ),
           if (_isResultsExpanded)
             Padding(
-              padding: const EdgeInsets.only(top: 10.0, bottom: 6.0),
+              padding: const EdgeInsets.only(top: 6.0),
               child: Column(
                 children: [
                   _buildMethodSelector(),
@@ -1305,52 +1333,6 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                   if (_benderFitWarning case final warning?)
                     BenderFitNotice(message: warning),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSilverButton(
-                          label: 'Start New Bend',
-                          height: 38,
-                          onTap: _startNewBend,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildSilverButton(
-                          label: 'Parallel',
-                          height: 38,
-                          onTap: () {
-                            if (_isParallelMode || _isParallelEntryMode) {
-                              setState(() {
-                                _isParallelMode = false;
-                                _isParallelEntryMode = false;
-                                _parallelEffectiveOffset = 0.0;
-                                parallelSpacingCtrl.clear();
-                              });
-                              calculate();
-                            } else {
-                              setState(() {
-                                _isParallelEntryMode = true;
-                                _isParallelMode = false;
-                                _isResultsExpanded = false;
-                                _isMeasurementsExpanded = true;
-                                _currentStep = 1;
-
-                                parallelSpacingCtrl.clear();
-                              });
-
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                _showKeypad(parallelSpacingCtrl);
-                              });
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 6),
-
                   SizedBox(
                     height: _resultsGraphicBlockHeight,
                     child: Column(
@@ -1386,6 +1368,61 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                         ),
                       ],
                     ),
+                  ),
+                  if (_isRigid) ...[
+                    const SizedBox(height: 8),
+                    const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18),
+                      SizedBox(width: 6),
+                      Expanded(child: Text(rigidCutLengthWarning, style: TextStyle(color: Colors.amber, fontSize: 13))),
+                    ]),
+                    const SizedBox(height: 6),
+                    _buildSilverButton(label: _allowances.isAdjusted ? 'Rigid allowances applied · Edit' : 'Rigid cut length adjustments',
+                      isApplied: _allowances.isAdjusted, height: 44, fontSize: 15, onTap: _editRigidAllowances),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildSilverButton(
+                          label: 'Start New Bend',
+                          height: 44,
+                          onTap: _startNewBend,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildSilverButton(
+                          label: 'Parallel',
+                          height: 44,
+                          onTap: () {
+                            if (_isParallelMode || _isParallelEntryMode) {
+                              setState(() {
+                                _isParallelMode = false;
+                                _isParallelEntryMode = false;
+                                _parallelEffectiveOffset = 0.0;
+                                parallelSpacingCtrl.clear();
+                              });
+                              calculate();
+                            } else {
+                              setState(() {
+                                _isParallelEntryMode = true;
+                                _isParallelMode = false;
+                                _isResultsExpanded = false;
+                                _isMeasurementsExpanded = true;
+                                _currentStep = 1;
+
+                                parallelSpacingCtrl.clear();
+                              });
+
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                _showKeypad(parallelSpacingCtrl);
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1495,6 +1532,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
               if (_selectedConduitType == bending_data.ConduitType.emt) return;
               setState(() {
                 _selectedConduitType = bending_data.ConduitType.emt;
+                _allowances = const RigidConduitAllowances();
                 _selectedBrand = null;
               });
               _updateBenderData();
@@ -1554,6 +1592,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
               _isNewBender = false;
               _selectedBrand = null;
               _selectedPipeSize = bender.conduitSize;
+              _allowances = const RigidConduitAllowances();
               _selectedConduitType = bender.conduitType;
 
               takeUpCtrl.text = fmtInches(bender.deduct, addInchMark: false);
@@ -1636,6 +1675,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           if (_selectedPipeSize == newValue && !_isEditMode) return;
           setState(() {
             _selectedPipeSize = newValue;
+            _allowances = const RigidConduitAllowances();
             _selectedBrand = null;
           });
           _updateBenderData();
@@ -1830,6 +1870,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     required String label,
     VoidCallback? onTap,
     bool isActive = false,
+    bool isApplied = false,
     bool isCheckmark = false,
     double height = 44,
     double fontSize = 15,
@@ -1841,14 +1882,16 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isActive
+          colors: isApplied
+              ? [const Color(0xFF20572C), const Color(0xFF163B20)]
+              : isActive
               ? [const Color(0xFF8A1010), const Color(0xFFD12A2A)]
               : (isEnabled
               ? [const Color(0xFF4E4E52), const Color(0xFF2C3030)]
               : [Colors.grey.shade800, Colors.grey.shade900]),
         ),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF9E9E9E), width: 1.1),
+        border: Border.all(color: isApplied ? kGreen : const Color(0xFF9E9E9E), width: 1.1),
       ),
       child: Material(
         color: Colors.transparent,

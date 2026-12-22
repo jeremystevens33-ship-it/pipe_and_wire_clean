@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
 import 'package:pipe_and_wire_clean/rack_state.dart';
+import 'package:pipe_and_wire_clean/rigid_conduit_allowances.dart';
+import 'package:pipe_and_wire_clean/saved_bend_result.dart';
 import 'dart:math' as math;
 
 const _distance = 66.0;
@@ -101,6 +103,79 @@ RackState _buildRack({
 }
 
 void main() {
+  test('rack rigid straight 90 and Kick 90 retain tape-end allowances and fit previews', () {
+    final bender = bending_data.matchingBenderModels(brand: 'Greenlee 1818',
+      conduitSize: '1.0', conduitType: bending_data.ConduitType.rigid).single;
+    final od = bending_data.grcOD['1.0']!;
+    final rack = RackState()
+      ..setPipeProgressionOffsets([0, 3], sizes: ['1"', '1"'])
+      ..setConduitType('RMC')
+      ..assignBenderToSize(bender)
+      ..setParallel90Direction('right')
+      ..setStubLength(36)
+      ..setLegLength(60);
+    addTearDown(rack.dispose);
+    final pipe = rack.allConduits.first;
+    final baseA = pipe.markA;
+    final baseCut = pipe.ol;
+    const allowance = RigidConduitAllowances(start: .75, end: -.375);
+    expect(rack.setRigidAllowances(pipe, allowance), isTrue);
+    expect(pipe.markA, baseA + .75);
+    expect(pipe.markB, 0);
+    expect(pipe.ol, baseCut + .375);
+    rack.setCalcMode(RackCalcMode.kick90);
+    rack.setKick90Inputs(stub: 36, height: 8, angle: 15, leg: 60,
+      matchBendDistance: 0, gain: bender.gain, takeup: bender.deduct,
+      clr: bender.clr, pipeOD: od, method: bending_data.BendingMethod.hook,
+      style: Kick90RackStyle.parallel, size: '1"');
+    final marks = [pipe.markA, pipe.markB, pipe.ol];
+    final baseline = rack.previewKickAngles().firstWhere((option) => option.angle == 15);
+    expect(rack.setRigidAllowances(pipe, allowance), isTrue);
+    expect([pipe.markA, pipe.markB, pipe.ol], [marks[0] + .75, marks[1] + .75, marks[2] + .375]);
+    final preview = rack.previewKickAngles().firstWhere((option) => option.angle == 15);
+    expect(preview.pipes.first.markA, closeTo(baseline.pipes.first.markA + .75, 1e-8));
+    expect(preview.pipes.first.markB, closeTo(baseline.pipes.first.markB + .75, 1e-8));
+    expect(preview.pipes.first.markC, closeTo(baseline.pipes.first.markC + .375, 1e-8));
+  });
+
+  test('rack allowances affect one rigid pipe, survive PW result round trip and reset', () {
+    final rack = RackState()
+      ..setPipeProgressionOffsets([0, 3], sizes: ['1"', '1"'])
+      ..setConduitType('RMC')
+      ..setCalcMode(RackCalcMode.parallelOffset)
+      ..assignBenderToSize(bending_data.matchingBenderModels(brand: 'Greenlee 1818',
+        conduitSize: '1.0', conduitType: bending_data.ConduitType.rigid).single)
+      ..setBendingMethod(bending_data.BendingMethod.hook, arrow: false)
+      ..setOffsetInputs(distanceToObstruction: 66, offsetHeightValue: 6,
+        overallLengthValue: 100, bendAngleValue: 30);
+    addTearDown(rack.dispose);
+    List<double> marks(ConduitData pipe) => [pipe.markA, pipe.markB, pipe.ol];
+    final first = marks(rack.allConduits[0]);
+    final second = marks(rack.allConduits[1]);
+    final allowance = const RigidConduitAllowances(start: .75, end: -.375);
+    expect(rack.setRigidAllowances(rack.allConduits[1], allowance), isTrue);
+    final expected = [second[0] + .75, second[1] + .75, second[2] + .375];
+    expect(marks(rack.allConduits[0]), first);
+    expect(marks(rack.allConduits[1]), expected);
+    final saved = SavedBendResult.fromJson(rack.captureResult({}).toJson());
+    final restored = RackState.fromSavedResult(saved);
+    addTearDown(restored.dispose);
+    expect(marks(restored.allConduits[1]), expected);
+    expect(restored.allConduits[1].allowances.start, .75);
+    restored.setOffsetInputs(distanceToObstruction: 66, offsetHeightValue: 6,
+        overallLengthValue: 100, bendAngleValue: 30);
+    expect(marks(restored.allConduits[1]), expected);
+    restored.clearRigidAllowances();
+    expect(marks(restored.allConduits[1]), second);
+    restored.setOffsetInputs(distanceToObstruction: 66, offsetHeightValue: 6,
+        overallLengthValue: 118, bendAngleValue: 30);
+    expect(restored.canAdjustRigidPipe(restored.allConduits[1]), isTrue);
+    expect(restored.setRigidAllowances(restored.allConduits[1],
+        const RigidConduitAllowances(end: 1.5)), isFalse);
+    restored.setFullStick(true);
+    expect(restored.canAdjustRigidPipe(restored.allConduits[1]), isFalse);
+  });
+
   group('standalone Offset to Rack Builder Pipe 1 parity', () {
     for (final rolling in <bool>[false, true]) {
       for (final direction in bending_data.OffsetLayoutDirection.values) {

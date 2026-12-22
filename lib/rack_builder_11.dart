@@ -32,6 +32,7 @@ import 'pw_file_button.dart';
 import 'pw_pdf_preview.dart';
 import 'pw_report.dart';
 import 'rack_report.dart';
+import 'rigid_conduit_allowances.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -234,6 +235,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     if (value) _resultBeforeRackChange = null;
   }
   void _beginNewBendResult() {
+    rack.clearRigidAllowances();
     _maximizedKickStub = null;
     _resultCommitId = Object();
     _lastResultCommitted = false;
@@ -6158,6 +6160,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   Widget _buildUniversalBendingMethodCard() {
     final shoeMethod = _offsetShoeMethod;
+    final isMachineBender = shoeMethod == bending_data.BendingMethod.hook;
 
     return Container(
       padding: const EdgeInsets.all(8),
@@ -6184,6 +6187,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           const SizedBox(height: 8),
           Row(
             children: [
+              if (!isMachineBender) ...[
               Expanded(
                 child: _BeveledButton(
                   active: rack.isArrowMethod,
@@ -6202,6 +6206,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                 ),
               ),
               const SizedBox(width: 4),
+              ],
               Expanded(
                 child: _BeveledButton(
                   active: !rack.isArrowMethod &&
@@ -6234,8 +6239,8 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                           arrow: false);
                     });
                   },
-                  child: const Text('℄ LINE',
-                      style: TextStyle(
+                  child: Text(isMachineBender ? 'CENTERLINE' : '℄ LINE',
+                      style: const TextStyle(
                           color: kLight,
                           fontSize: 13,
                           fontWeight: FontWeight.w800)),
@@ -8806,7 +8811,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
     // --- STICKY FOOTER LOGIC ---
     final pinOffsetResultActions = _isOffsetMode && _showRackResults &&
-        !_showRackSetupStart;
+        !_showRackSetupStart && !_canAdjustRackAllowances;
     Widget? stickyFooter;
     if (_isProjectHubVisible) {
       stickyFooter = null;
@@ -9286,9 +9291,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                                               content: Text('Choose Left or Right for the rolling offset, then continue.')));
                                             return;
                                           }
-                                          if (!rack.isArrowMethod &&
+                                          if ((rack.isArrowMethod && _offsetShoeMethod == bending_data.BendingMethod.hook) || (!rack.isArrowMethod &&
                                               rack.bendingMethod != bending_data.BendingMethod.centerline &&
-                                              rack.bendingMethod != _offsetShoeMethod) {
+                                              rack.bendingMethod != _offsetShoeMethod)) {
                                             rack.setBendingMethod(_offsetShoeMethod, arrow: false);
                                           }
                                           setState(() {
@@ -9956,10 +9961,48 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  bool get _canAdjustRackAllowances => widget.savedResult == null &&
+      _isResultVisible && rack.allConduits.isNotEmpty &&
+      !_isVertical90 && _panelCutResult == null &&
+      rack.canAdjustRigidPipe(rack.current);
+
+  Future<void> _editRackAllowances() async {
+    final pipe = rack.current;
+    final result = await showRigidConduitAllowances(context,
+      current: pipe.allowances, pipeSize: _rackPipeSizeKey(pipe.size),
+      isValid: (value) => rack.rigidAllowancesFit(pipe, value));
+    if (!mounted || result == null) return;
+    if (!rack.setRigidAllowances(pipe, result)) return;
+    setState(() => _lastResultCommitted = false);
+    _commitVisibleResultIfNeeded();
+  }
+
   Widget _buildBendResultActions() {
     return Padding(
       padding: EdgeInsets.only(top: _isParallel90sMode && rack.isFromBox ? 2 : 8),
-      child: Row(
+      child: Column(children: [
+        if (rack.allConduits.isNotEmpty && rack.current.allowanceNeedsReview)
+          const Text('Previous allowances do not fit these measurements. Review and re-enter them.', style: TextStyle(color: Colors.amber)),
+        if (_canAdjustRackAllowances) ...[
+          const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18), SizedBox(width: 6),
+            Expanded(child: Text(rigidCutLengthWarning, style: TextStyle(color: Colors.amber, fontSize: 13))),
+          ]),
+          const SizedBox(height: 6),
+          SizedBox(width: double.infinity, height: 44, child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: rack.current.allowances.isAdjusted ? const Color(0xFF163B20) : const Color(0xFF303033),
+              foregroundColor: Colors.white,
+              side: BorderSide(color: rack.current.allowances.isAdjusted ? const Color(0xFF4CAF50) : const Color(0xFFC0C0C0)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+            onPressed: _editRackAllowances,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(rack.current.allowances.isAdjusted
+                ? 'P${rack.selectedPipeIndex + 1} · Rigid allowances applied · Edit'
+                : 'P${rack.selectedPipeIndex + 1} · Rigid cut length adjustments', style: const TextStyle(fontWeight: FontWeight.bold))),
+          )),
+          const SizedBox(height: 6),
+        ],
+        Row(
         children: [
           if (_canAdvanceToNextBend) ...[
             Expanded(child: _RackResultButton(
@@ -9982,7 +10025,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             )),
           ],
         ],
-      ),
+      ),]),
     );
   }
 

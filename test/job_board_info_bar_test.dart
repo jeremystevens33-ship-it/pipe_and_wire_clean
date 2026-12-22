@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pipe_and_wire_clean/job_board_info_bar.dart';
 import 'package:pipe_and_wire_clean/job_board_screen.dart';
+import 'package:pipe_and_wire_clean/swirling_help_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pipe_and_wire_clean/collapsible_tips_bar.dart';
 import 'package:pipe_and_wire_clean/fraction_calculator_1.dart' as fraction;
@@ -34,6 +35,7 @@ void main() {
       await t.pumpAndSettle();
       expect(tips(), general);
     }
+    expect(find.byType(SwirlingHelpButton), findsOneWidget);
     await t.tap(find.byTooltip('Job Board guide'));
     await t.pumpAndSettle();
     expect(find.textContaining('Send Update'), findsOneWidget);

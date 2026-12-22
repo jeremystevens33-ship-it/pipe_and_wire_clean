@@ -39,8 +39,10 @@ class KickAngleOption {
     return enabled ? null : 'The bend marks do not fit this layout.';
   }
 
-  String? get clearanceAdvisory =>
-      findings.where((f) => f.code == 'kickClearanceAdvisory').firstOrNull?.message;
+  String? get clearanceAdvisory => findings
+      .where((f) => f.code == 'kickClearanceAdvisory')
+      .firstOrNull
+      ?.message;
 }
 
 /// Preview only: uses the same mark references, stock limits and fit checks as
@@ -52,12 +54,22 @@ List<KickAngleOption> kickAngleOptions(
         required double leg,
         required double pipeOD,
         required double gain90,
-        required b.BendingMethod method}) =>
+        required b.BendingMethod method,
+        double startAllowance = 0,
+        double endAllowance = 0}) =>
     [
       for (final angle in const [10.0, 15.0, 22.5, 30.0, 45.0, 60.0])
         evaluateKickAngle(
-            bender: bender, stub: stub, kickHeight: kickHeight, leg: leg,
-            od: pipeOD, gain: gain90, method: method, angle: angle),
+            bender: bender,
+            stub: stub,
+            kickHeight: kickHeight,
+            leg: leg,
+            od: pipeOD,
+            gain: gain90,
+            method: method,
+            angle: angle,
+            startAllowance: startAllowance,
+            endAllowance: endAllowance),
     ];
 
 KickAngleOption evaluateKickAngle({
@@ -69,12 +81,23 @@ KickAngleOption evaluateKickAngle({
   required double gain,
   required b.BendingMethod method,
   required double angle,
+  double startAllowance = 0,
+  double endAllowance = 0,
 }) {
-  final invalid = ![stub, kickHeight, leg, od, gain, bender.clr, bender.deduct, angle]
-          .every((v) => v.isFinite) ||
+  final invalid = ![
+        stub,
+        kickHeight,
+        leg,
+        od,
+        gain,
+        bender.clr,
+        bender.deduct,
+        angle
+      ].every((v) => v.isFinite) ||
       stub <= 0 ||
       kickHeight <= 0 ||
-      angle <= 0 || angle >= 90 ||
+      angle <= 0 ||
+      angle >= 90 ||
       leg <= 0 ||
       od <= 0 ||
       bender.clr <= 0;
@@ -99,29 +122,36 @@ KickAngleOption evaluateKickAngle({
       clr: bender.clr,
       deduct: bender.deduct,
       method: reference);
-  final center = mark(b.BendingMethod.centerline);
+  final center = mark(b.BendingMethod.centerline) + startAllowance;
   final cut = b.calculateKick90CutLength(
-      stub: stub,
-      leg: leg,
-      kickHeight: kickHeight,
-      angleDeg: angle,
-      gain90: gain);
+          stub: stub,
+          leg: leg,
+          kickHeight: kickHeight,
+          angleDeg: angle,
+          gain90: gain) +
+      startAllowance +
+      endAllowance;
   final halfArc = math.pi * bender.clr * angle / 360;
   return KickAngleOption(
       angle: angle,
-      markA: b.calculateKick90MarkA(stub: stub, takeUp: bender.deduct),
-      markB: mark(method),
+      markA: b.calculateKick90MarkA(stub: stub, takeUp: bender.deduct) +
+          startAllowance,
+      markB: mark(method) + startAllowance,
       cutLength: cut,
       curveGap: center -
           halfArc -
-          b.calculateCurveEnd(stub: stub, clr: bender.clr, pipeOD: od),
+          b.calculateCurveEnd(
+              stub: stub + startAllowance, clr: bender.clr, pipeOD: od),
       straightAfterKick: math.min(cut, 120) - center - halfArc,
       findings: [
         ...fit.check90BenderFit(
-            bender: bender, stub: stub, otherLeg: leg, pipeOD: od),
+            bender: bender,
+            stub: stub + startAllowance,
+            otherLeg: leg,
+            pipeOD: od),
         ...fit.checkKickBenderFit(
             bender: bender,
-            stub: stub,
+            stub: stub + startAllowance,
             pipeOD: od,
             angle: angle,
             center: center,
