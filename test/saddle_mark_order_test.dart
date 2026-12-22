@@ -46,6 +46,8 @@ void main() {
       final base = marks();
       await tester.scrollUntilVisible(find.text('Rigid cut length adjustments'), 150, scrollable: find.byType(Scrollable).first);
       await tap('Rigid cut length adjustments');
+      expect(tester.getCenter(find.text('START')).dx,
+          greaterThan(tester.getCenter(find.text('END')).dx));
       await tap('Use saved allowances');
       await tap('Start +3/4″ / End -3/8″');
       await tap('Apply');

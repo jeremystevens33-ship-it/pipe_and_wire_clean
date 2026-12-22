@@ -139,6 +139,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       context,
       current: _allowances,
       pipeSize: _selectedPipeSize,
+      ends: RigidAllowanceEnds.tapeFromRight,
       isValid: _validAllowances,
     );
     if (!mounted || result == null) return;

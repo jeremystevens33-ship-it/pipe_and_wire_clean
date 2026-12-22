@@ -41,6 +41,9 @@ void main() {
       await t.pump(const Duration(milliseconds: 450));
     }
     await tap('Rigid cut length adjustments');
+    expect(find.text('Stub end'), findsOneWidget);
+    expect(t.getCenter(find.text('START')).dx,
+        lessThan(t.getCenter(find.text('END')).dx));
     await tap('Use saved allowances');
     await tap('Start +3/4″ / End -3/8″');
     await tap('Apply');

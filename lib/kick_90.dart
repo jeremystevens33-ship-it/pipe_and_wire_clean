@@ -118,7 +118,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
   Future<void> _editRigidAllowances() async {
     final result = await showRigidConduitAllowances(context,
-      current: _allowances, pipeSize: _selectedPipeSize, isValid: _validAllowances);
+      current: _allowances, pipeSize: _selectedPipeSize,
+      ends: RigidAllowanceEnds.stubFromLeft, isValid: _validAllowances);
     if (!mounted || result == null) return;
     setState(() => _allowances = result);
     calculate();

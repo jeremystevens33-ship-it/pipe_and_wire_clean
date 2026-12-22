@@ -106,7 +106,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
 
   Future<void> _editRigidAllowances() async {
     final value = await showRigidConduitAllowances(context,
-      current: _allowances, pipeSize: _selectedPipeSize, isValid: _validAllowances);
+      current: _allowances, pipeSize: _selectedPipeSize,
+      ends: RigidAllowanceEnds.stubPairFromLeft, isValid: _validAllowances);
     if (!mounted || value == null) return;
     setState(() => _allowances = value);
     _updateResultDisplay();

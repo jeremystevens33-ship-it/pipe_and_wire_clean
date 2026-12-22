@@ -83,6 +83,8 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.getCenter(find.text('START')).dx,
+        greaterThan(tester.getCenter(find.text('END')).dx));
     tester.widget<Slider>(find.byKey(const ValueKey('Start adjustment'))).onChanged!(.75);
     tester.widget<Slider>(find.byKey(const ValueKey('End adjustment'))).onChanged!(-.375);
     await tester.pump();
@@ -128,6 +130,10 @@ void main() {
     final original = [offset.markA, offset.markB, offset.markC]
         .map((mark) => RackState.parseInches(mark as String)).toList();
     await tap(find.text('Rigid cut length adjustments'));
+    expect(find.text('Tape-measure end'), findsOneWidget);
+    expect(find.text('Cut end'), findsOneWidget);
+    expect(tester.getCenter(find.text('START')).dx,
+        greaterThan(tester.getCenter(find.text('END')).dx));
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), findsNothing);
     Future<void> adjust(String label, double value) async {
       final slider = tester.widget<Slider>(find.byKey(ValueKey(label)));
