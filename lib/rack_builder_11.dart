@@ -9968,8 +9968,16 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   Future<void> _editRackAllowances() async {
     final pipe = rack.current;
+    final ends = switch (rack.calcMode) {
+      RackCalcMode.kick90 => RigidAllowanceEnds.stubFromLeft,
+      RackCalcMode.parallel90 => pipe.measureFromTail
+          ? RigidAllowanceEnds.legFromLeft
+          : RigidAllowanceEnds.stubFromRight,
+      _ => RigidAllowanceEnds.tapeFromRight,
+    };
     final result = await showRigidConduitAllowances(context,
       current: pipe.allowances, pipeSize: _rackPipeSizeKey(pipe.size),
+      ends: ends,
       isValid: (value) => rack.rigidAllowancesFit(pipe, value));
     if (!mounted || result == null) return;
     if (!rack.setRigidAllowances(pipe, result)) return;

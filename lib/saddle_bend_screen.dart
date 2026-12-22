@@ -124,7 +124,8 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
 
   Future<void> _editRigidAllowances() async {
     final value = await showRigidConduitAllowances(context, current: _allowances,
-      pipeSize: _selectedPipeSize, isValid: _validAllowances);
+      pipeSize: _selectedPipeSize, ends: RigidAllowanceEnds.tapeFromRight,
+      isValid: _validAllowances);
     if (!mounted || value == null) return;
     setState(() => _allowances = value);
     calculate();

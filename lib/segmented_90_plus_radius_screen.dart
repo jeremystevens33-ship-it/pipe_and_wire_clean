@@ -126,7 +126,8 @@ class _Segmented90PlusRadiusScreenState
 
   Future<void> _editRigidAllowances() async {
     final value = await showRigidConduitAllowances(context, current: _allowances,
-      pipeSize: _selectedPipeSize, isValid: _validAllowances);
+      pipeSize: _selectedPipeSize, ends: RigidAllowanceEnds.stubFromLeft,
+      isValid: _validAllowances);
     if (!mounted || value == null) return;
     setState(() => _allowances = value);
     calculate();

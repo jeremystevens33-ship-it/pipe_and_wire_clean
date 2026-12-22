@@ -55,6 +55,10 @@ void main() {
     final reverse = marks();
     await tester.scrollUntilVisible(find.text('Rigid cut length adjustments'), 150, scrollable: find.byType(Scrollable).first);
     await tap('Rigid cut length adjustments');
+    expect(find.text('Stub 1').hitTestable(), findsOneWidget);
+    expect(find.text('Stub 2').hitTestable(), findsOneWidget);
+    expect(tester.getCenter(find.text('START')).dx,
+        lessThan(tester.getCenter(find.text('END')).dx));
     await tap('Use saved allowances');
     await tap('Start +3/4″ / End -3/8″');
     await tap('Apply');
@@ -111,6 +115,10 @@ void main() {
         .map((mark) => RackState.parseInches(mark as String)).toList();
     final original = marks();
     await tap('Rigid cut length adjustments');
+    expect(find.text('Stub end'), findsOneWidget);
+    expect(find.text('Leg end'), findsOneWidget);
+    expect(tester.getCenter(find.text('START')).dx,
+        lessThan(tester.getCenter(find.text('END')).dx));
     await tap('Use saved allowances');
     await tap('Start +3/4″ / End -3/8″');
     await tap('Apply');

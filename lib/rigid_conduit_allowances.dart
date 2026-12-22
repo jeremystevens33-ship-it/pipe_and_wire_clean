@@ -4,6 +4,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 const rigidCutLengthWarning =
     'Verify cut lengths before cutting and threading. Allow for locknuts or threaded hubs.';
 
+enum RigidAllowanceEnds {
+  tapeFromRight(false, 'Tape-measure end', 'Cut end'),
+  stubFromLeft(true, 'Stub end', 'Leg end'),
+  stubPairFromLeft(true, 'Stub 1', 'Stub 2'),
+  legFromLeft(true, 'Leg end', 'Stub end'),
+  stubFromRight(false, 'Stub end', 'Leg end');
+
+  const RigidAllowanceEnds(this.startOnLeft, this.startName, this.endName);
+
+  final bool startOnLeft;
+  final String startName;
+  final String endName;
+}
+
 class RigidConduitAllowances {
   const RigidConduitAllowances({this.start = 0, this.end = 0});
 
@@ -71,6 +85,7 @@ Future<RigidConduitAllowances?> showRigidConduitAllowances(
   BuildContext context, {
   required RigidConduitAllowances current,
   required String? pipeSize,
+  required RigidAllowanceEnds ends,
   required bool Function(RigidConduitAllowances) isValid,
 }) async {
   final prefs = await SharedPreferences.getInstance();
@@ -80,16 +95,18 @@ Future<RigidConduitAllowances?> showRigidConduitAllowances(
   return showDialog<RigidConduitAllowances>(
       context: context,
       builder: (_) => _RigidAllowanceDialog(
-          current: current, isValid: isValid, prefs: prefs, storageKey: key));
+          current: current, ends: ends, isValid: isValid, prefs: prefs, storageKey: key));
 }
 
 class _RigidAllowanceDialog extends StatefulWidget {
   const _RigidAllowanceDialog(
       {required this.current,
+      required this.ends,
       required this.isValid,
       required this.prefs,
       required this.storageKey});
   final RigidConduitAllowances current;
+  final RigidAllowanceEnds ends;
   final bool Function(RigidConduitAllowances) isValid;
   final SharedPreferences prefs;
   final String storageKey;
@@ -231,6 +248,46 @@ class _RigidAllowanceDialogState extends State<_RigidAllowanceDialog> {
     ]);
   }
 
+  Widget _endDiagram() {
+    final ends = widget.ends;
+    Widget endpoint(bool isStart, bool isLeft) => Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: isLeft
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
+            children: [
+              Text(isStart ? 'START' : 'END',
+                  style: TextStyle(
+                      color: isStart ? const Color(0xFF81C784) : Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15)),
+              Text(isStart ? ends.startName : ends.endName,
+                  textAlign: isLeft ? TextAlign.left : TextAlign.right,
+                  style: const TextStyle(fontSize: 13)),
+              const Icon(Icons.arrow_downward, size: 20),
+            ],
+          ),
+        );
+    return Column(
+      key: const ValueKey('rigid-allowance-end-diagram'),
+      children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          endpoint(ends.startOnLeft, true),
+          endpoint(!ends.startOnLeft, false),
+        ]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Image.asset('assets/conduits/emt/pipe_5_ol.png',
+              height: 12, width: double.infinity, fit: BoxFit.fill),
+        ),
+        const SizedBox(height: 4),
+        const Text('START is where you pull the tape from.',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 13)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
       data: ThemeData.dark().copyWith(
@@ -262,6 +319,8 @@ class _RigidAllowanceDialogState extends State<_RigidAllowanceDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _endDiagram(),
+                    const SizedBox(height: 10),
                     const Text('Slide left to subtract or right to add.'),
                     const SizedBox(height: 12),
                     _adjustment(
