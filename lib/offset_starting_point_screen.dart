@@ -1481,6 +1481,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             child: Column(children: [
               if (_isQuickMode) ...[
                 _buildOffsetExtras(),
+                if (_benderFitWarning case final warning?)
+                  BenderFitNotice(message: warning),
                 const SizedBox(height: 8),
                 _buildSilverButton(
                     label: 'Start New Bend', height: 44, onTap: _startNewBend),

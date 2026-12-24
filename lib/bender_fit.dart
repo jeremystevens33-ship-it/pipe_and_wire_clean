@@ -42,6 +42,9 @@ double? minimumBenderMarkFromEnd(Bender bender) =>
 // shoe CLR, mark spacings, kick separations or an end-grip specification.
 // Chart finished-curve radii remain separate from nominal shoe CLR.
 double? minimumBenderOffsetHeight(Bender bender, double angle) {
+  if (bender.brand == 'Greenlee 1818') {
+    return _minimum1818Height(bender, angle);
+  }
   if (_verified881Shoe(bender) == null) return minimum555OffsetHeight(bender, angle);
   const angles = [15.0, 22.5, 30.0, 45.0, 60.0];
   final index = angles.indexOf(angle);
@@ -60,6 +63,47 @@ double? minimumBenderOffsetHeight(Bender bender, double angle) {
     '4.0': [3.73, 6.62, 10.13591, 18.78, 29.08],
   };
   return (bender.conduitType == ConduitType.emt ? emt : rigid)[bender.conduitSize]?[index];
+}
+
+// Greenlee 99901404 / IM1101 Rev18 (05/21), pp.12–17. These are the
+// printed minimum H values for the special bending chart, not hook spacing.
+double? _minimum1818Height(Bender bender, double angle) {
+  final index = const [15.0, 22.5, 30.0, 45.0, 60.0].indexOf(angle);
+  if (index < 0) return null;
+  const emt = {
+    '0.75': [1.13, 1.94, 2.90, 5.18, 7.83],
+    '1.0': [1.24, 2.18, 3.30, 6.04, 9.26],
+    '1.25': [1.45, 2.58, 3.96, 7.36, 11.42],
+    '1.5': [1.50, 2.65, 4.06, 7.50, 11.60],
+    '2.0': [1.80, 3.14, 4.75, 8.68, 13.31],
+  };
+  const rigid = {
+    // The 15° row prints an anomalous 9.22; leave it unverified.
+    '0.5': [null, 1.50, 2.15, 3.61, 5.20],
+    '0.75': [1.06, 1.81, 2.70, 4.80, 7.22],
+    '1.0': [1.33, 2.28, 3.39, 6.05, 9.12],
+    '1.25': [1.54, 2.67, 4.01, 7.25, 11.02],
+    '1.5': [1.87, 3.20, 4.87, 8.81, 13.41],
+    // The 1818 manual restricts the 2-inch rigid stub setup to aluminum;
+    // our RMC selector does not distinguish steel from aluminum.
+  };
+  return switch (bender.conduitType) {
+    ConduitType.emt => emt[bender.conduitSize]?[index],
+    ConduitType.rigid => rigid[bender.conduitSize]?[index],
+    _ => null,
+  };
+}
+
+/// These special charts use the outside bend angle for a three-point saddle.
+/// The basic 555 offset capacity table does not specify saddle limits.
+double? minimumBenderSaddleHeight(Bender bender, double outsideAngle) {
+  if (bender.brand == 'Greenlee 1818') {
+    return _minimum1818Height(bender, outsideAngle);
+  }
+  if (_verified881Shoe(bender) != null) {
+    return minimumBenderOffsetHeight(bender, outsideAngle);
+  }
+  return null;
 }
 
 List<BenderFitFinding> _stubFindings(Bender bender, double stub) {
@@ -118,6 +162,40 @@ String _inches(double value) {
   final number = whole > 0 ? '$whole${fraction.isEmpty ? '' : ' $fraction'}'
       : fraction.isEmpty ? '0' : fraction;
   return '${value < 0 && ticks > 0 ? '-' : ''}$number"';
+}
+
+// Show a minimum as the next usable sixteenth, never below its chart value.
+String _minimumInches(double value) => _inches((value * 16 - 1e-8).ceil() / 16);
+
+/// Developed curve spacing is independent of the operator's mark reference.
+/// A negative straight gap means nominal bend arcs intersect on the same pipe.
+List<BenderFitFinding> checkAdjacentBendClearance({required Bender bender,
+  required List<double> centers, required List<double> angles}) {
+  if (centers.length < 2 || centers.length != angles.length ||
+      ![bender.clr, ...centers, ...angles].every((v) => v.isFinite) ||
+      bender.clr <= 0 || angles.any((a) => a <= 0 || a > 180)) {
+    return [];
+  }
+  double? shortestGap;
+  double? shortestSpacing;
+  double? requiredSpacing;
+  for (var i = 1; i < centers.length; i++) {
+    final spacing = (centers[i] - centers[i - 1]).abs();
+    final minimum = math.pi * bender.clr * (angles[i] + angles[i - 1]) / 360;
+    final gap = spacing - minimum;
+    if (shortestGap == null || gap < shortestGap) {
+      shortestGap = gap;
+      shortestSpacing = spacing;
+      requiredSpacing = minimum;
+    }
+  }
+  if (shortestGap! >= -1e-8) return [];
+  return [BenderFitFinding('curveOverlap',
+    'Bends are too close for the selected radius. '
+    'Center spacing ${_inches(shortestSpacing!)}; nominal curves need '
+    '${_minimumInches(requiredSpacing!)} before allowing for shoe clearance. '
+    'Try a shallower angle or increase spacing.',
+    limit: requiredSpacing, available: shortestSpacing)];
 }
 
 List<BenderFitFinding> check90BenderFit({required Bender bender,
@@ -206,9 +284,24 @@ List<BenderFitFinding> checkOffsetBenderFit({required Bender bender,
     findings.add(const BenderFitFinding('offsetUnknown',
         'Minimum offset is not verified for this bender/angle. Check shoe and roller clearance between bends.'));
   } else if (height < minimum - 1e-8) {
+    final method = hasVerified555Limits(bender)
+        ? ' (basic offset table). Tighter offsets may require the additional bending chart.'
+        : ' (special bending chart).';
     findings.add(BenderFitFinding('offsetMinimum',
       '${_inches(height)} offset at $angle°; manufacturer minimum '
-      '${_inches(minimum)} for this conduit size.', limit: minimum, available: height));
+      '${_minimumInches(minimum)} for this conduit size$method Try a shallower angle.',
+      limit: minimum, available: height));
+  }
+  final bendCenters = centers ?? [0.0, height / math.sin(angle * math.pi / 180)];
+  findings.addAll(checkAdjacentBendClearance(bender: bender, centers: bendCenters,
+    angles: List.filled(bendCenters.length, angle)));
+  // IDEAL's hand-bender offset instructions recommend shallow angles for
+  // 1–2 inch box offsets. This is a clearance advisory, not a rated minimum.
+  if (const {'Ideal', 'Ideal (Iron)'}.contains(bender.brand) &&
+      height >= 1 && height <= 2 && angle >= 30 && findings.every((f) => f.code != 'curveOverlap')) {
+    findings.add(const BenderFitFinding('smallOffsetGuidance',
+      'Small offset with a steep angle. IDEAL recommends 10° for 1–2" box offsets. '
+      'A shallower angle gives the bender more room. Check shoe clearance.'));
   }
   if (centers != null && pieceLength != null) {
     findings.addAll(checkBendPiece(bender: bender, centers: centers,
@@ -218,6 +311,26 @@ List<BenderFitFinding> checkOffsetBenderFit({required Bender bender,
           'Plan separate pieces and keep every bend clear of the couplings.'));
   }
   return findings;
+}
+
+List<BenderFitFinding> checkThreePointSaddleFit({required Bender bender,
+  required double height, required double outsideAngle,
+  required List<double> centers, required double pieceLength,
+  bool describeCurveOverrun = false, String? overlengthGuidance}) {
+  final angles = [outsideAngle, outsideAngle * 2, outsideAngle];
+  final minimum = minimumBenderSaddleHeight(bender, outsideAngle);
+  return [
+    if (minimum != null && height < minimum - 1e-8)
+      BenderFitFinding('saddleMinimum',
+        '${_inches(height)} saddle at ${outsideAngle * 2}° center; manufacturer chart '
+        'minimum ${_minimumInches(minimum)}. Try a shallower angle.',
+        limit: minimum, available: height),
+    ...checkAdjacentBendClearance(bender: bender, centers: centers, angles: angles),
+    ...checkBendPiece(bender: bender, centers: centers, angles: angles,
+      pieceLength: pieceLength, describeCurveOverrun: describeCurveOverrun,
+      overlengthGuidance: overlengthGuidance ??
+          'Plan separate pieces and keep every bend clear of the couplings.'),
+  ];
 }
 
 /// [center] is the developed center-of-bend mark, independent of hook/notch.

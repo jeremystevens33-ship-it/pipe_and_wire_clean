@@ -423,8 +423,8 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       final pieceLength = enteredRunLength > 0 ? _allowances.adjustCut(centers.cut) : 120.0;
       final adjustedCenters = centers.marks.map((mark) => mark + _allowances.start).toList();
       return fit.benderFitText(isThreePoint
-          ? fit.checkBendPiece(bender: fitBender, centers: adjustedCenters,
-              angles: [angle, angle * 2, angle], pieceLength: pieceLength,
+          ? fit.checkThreePointSaddleFit(bender: fitBender, height: height,
+              outsideAngle: angle, centers: adjustedCenters, pieceLength: pieceLength,
               describeCurveOverrun: true,
               overlengthGuidance: _overlengthGuidance)
           : fit.checkOffsetBenderFit(bender: fitBender, height: height,
@@ -462,8 +462,9 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
         options.add((
           angle: angle,
           blocker: candidateWarning,
-          minimumUnknown: !isThreePoint &&
-              fit.minimumBenderOffsetHeight(fitBender, angle) == null,
+          minimumUnknown: isThreePoint
+              ? fit.minimumBenderSaddleHeight(fitBender, candidateAngle) == null
+              : fit.minimumBenderOffsetHeight(fitBender, candidateAngle) == null,
         ));
       }
     }
