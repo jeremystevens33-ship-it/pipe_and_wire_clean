@@ -56,6 +56,7 @@ class BoxLayoutModeScreen extends StatefulWidget {
   final double? prePopulatedStrutDepth;
   final bool showBackButton;
   final String? initialFileContents;
+  final VoidCallback? onInitialFileHandled;
 
   const BoxLayoutModeScreen({
     super.key,
@@ -65,6 +66,7 @@ class BoxLayoutModeScreen extends StatefulWidget {
     this.prePopulatedStrutDepth,
     this.showBackButton = false,
     this.initialFileContents,
+    this.onInitialFileHandled,
   });
 
   @override
@@ -79,10 +81,15 @@ class _BoxLayoutModeScreenState extends State<BoxLayoutModeScreen> {
   void initState() {
     super.initState();
     if (widget.initialFileContents != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted)
-          _widgetKey.currentState
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final handled = widget.onInitialFileHandled;
+        try {
+          await _widgetKey.currentState
               ?._openLayoutFile(contentsOverride: widget.initialFileContents);
+        } finally {
+          handled?.call();
+        }
       });
     }
   }

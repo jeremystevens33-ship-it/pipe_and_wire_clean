@@ -68,10 +68,10 @@ const kBlack = Colors.black;
 const kLight = Colors.white;
 const kGreen = Color(0xFF4CAF50); // Added kGreen constant
 
-Future<void> openRackProject(BuildContext context, RackProjectFile file) async {
+Future<void> openRackProject(BuildContext context, RackProjectFile file) {
   final workspace = file.restore();
   final expanded = file.expandedStageIds(workspace.branches[workspace.active].rack);
-  await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+  return Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
     ChangeNotifierProvider(
       create: (_) => workspace.branches.first.rack,
       child: RackBuilderScreen(

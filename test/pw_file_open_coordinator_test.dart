@@ -335,6 +335,78 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  for (final firstKind in ['rack', 'box']) {
+    testWidgets('show the next rack while the shared $firstKind stays open',
+        (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final rack = RackState()..addStraightSegment(120);
+      addTearDown(rack.dispose);
+      final workspace = RackBranches(RackBranch(
+          name: 'Main',
+          rack: rack,
+          spacing: 2,
+          centerToCenter: true,
+          conduitType: 'EMT',
+          benders: {},
+          strutLength: 12));
+      Map<String, String> attachment(String name) {
+        final file = RackProjectFile.create(name, workspace);
+        return {'filename': file.filename, 'contents': file.contents};
+      }
+
+      final queue = [
+        if (firstKind == 'box')
+          {'filename': 'layout.pw', 'contents': BoxLayoutFile.create(fixture()).encode()}
+        else
+          attachment('First rack'),
+      ];
+      const channel = MethodChannel('pipe_and_wire/share');
+      final messenger = t.binding.defaultBinaryMessenger;
+      const boxView = MethodChannel('pipe_and_wire/box_view');
+      messenger.setMockMethodCallHandler(boxView, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(boxView, null));
+      messenger.setMockMethodCallHandler(channel, (call) async =>
+          call.method == 'takeIncomingFile' && queue.isNotEmpty
+              ? queue.removeAt(0)
+              : null);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final key = GlobalKey<NavigatorState>();
+      final opener = PwFileOpenCoordinator(key);
+      addTearDown(opener.dispose);
+      await t.pumpWidget(MaterialApp(navigatorKey: key, home: const Scaffold()));
+      final startup = opener.start();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      final confirm = firstKind == 'box' ? 'Open as new layout' : 'Open Rack';
+      await t.tap(find.text(confirm));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      final editor = firstKind == 'box'
+          ? find.byKey(const ValueKey('box-results-done'))
+          : find.text('First rack');
+      expect(editor, findsOneWidget);
+
+      queue.add(attachment('Rack Attack'));
+      final resumed = opener.drain();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Open shared rack?'), findsOneWidget);
+      expect(find.text('Rack Attack'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(editor, findsOneWidget);
+      key.currentState!.pop();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await startup;
+      await resumed;
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('invalid external files show an error without opening an editor',
       (t) async {
     final queue = [

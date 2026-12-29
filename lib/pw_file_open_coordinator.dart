@@ -31,6 +31,26 @@ class PwFileOpenCoordinator {
     AppShare.onIncomingFile(null);
   }
 
+  // Only one import confirmation at a time. The editor may stay open while
+  // another attachment arrives, and closing it early must release the queue too.
+  Future<void> _openForImport(Widget Function(VoidCallback) build,
+      {Future<void> Function()? onClose}) {
+    final handled = Completer<void>();
+    void complete() {
+      if (!handled.isCompleted) handled.complete();
+    }
+
+    unawaited(navigatorKey.currentState!
+        .push<void>(MaterialPageRoute<void>(builder: (_) => build(complete)))
+        .then<void>((_) async {
+      complete();
+      await onClose?.call();
+    }, onError: (Object error, StackTrace stack) {
+      if (!handled.isCompleted) handled.completeError(error, stack);
+    }));
+    return handled.future;
+  }
+
   Future<void> drain() async {
     if (_disposed || navigatorKey.currentState == null) return;
     if (_draining) {
@@ -61,9 +81,8 @@ class PwFileOpenCoordinator {
             if (kind == 'box_layout') {
               BoxLayoutFile.decode(
                   contents); // Validate before opening an editor.
-              await navigatorKey.currentState!.push(MaterialPageRoute<void>(
-                  builder: (_) =>
-                      BoxLayoutModeScreen(initialFileContents: contents)));
+              await _openForImport((complete) => BoxLayoutModeScreen(
+                  initialFileContents: contents, onInitialFileHandled: complete));
             } else if (kind == 'rack_project') {
               final project = RackProjectFile.decode(contents);
               final approved = await showDialog<bool>(
@@ -80,7 +99,7 @@ class PwFileOpenCoordinator {
                                 child: const Text('Open Rack')),
                           ]));
               if (approved == true && context.mounted)
-                await openRackProject(context, project);
+                unawaited(openRackProject(context, project));
             } else if (PipeFillFile.isFile(contents)) {
               final project = PipeFillFile.decode(contents);
               final approved = await showDialog<bool>(
@@ -99,29 +118,15 @@ class PwFileOpenCoordinator {
                                 child: const Text('Open project')),
                           ]));
               if (approved == true && context.mounted)
-                await openPipeFillProject(context, project);
+                unawaited(openPipeFillProject(context, project));
             } else if (kind == 'job_update' || kind == 'report') {
               CrewPacket.decode(contents);
               if (!await JobBoardScreen.openInCurrentBoard(contents)) {
-                // Wait for the import confirmation, not for the user to leave
-                // Job Board. A worker can stay on this screen all day.
-                final handled = Completer<void>();
-                void complete() {
-                  if (!handled.isCompleted) handled.complete();
-                }
-
-                unawaited(navigatorKey.currentState!
-                    .push<void>(MaterialPageRoute<void>(
-                        builder: (_) => JobBoardScreen(
-                            initialFileContents: contents,
-                            onInitialFileHandled: complete)))
-                    .then<void>((_) async {
-                  complete();
-                  await JobBoardScreen.refreshCurrentBoard();
-                }, onError: (Object error, StackTrace stack) {
-                  if (!handled.isCompleted) handled.completeError(error, stack);
-                }));
-                await handled.future;
+                await _openForImport(
+                    (complete) => JobBoardScreen(
+                        initialFileContents: contents,
+                        onInitialFileHandled: complete),
+                    onClose: JobBoardScreen.refreshCurrentBoard);
               }
             } else {
               throw const FormatException(
