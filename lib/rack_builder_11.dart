@@ -910,10 +910,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _rackSpacingIsCenterToCenter = false;
 
       _rackBenderByPipeKey.clear();
-      _selectedRackBender = null;
-      _selectedRackBenderBrand = null;
-      _skipRackBenderForNow = false;
-      _syncControllersToBender(null);
+      _clearRackBenderSelection();
 
       _choosingNextBend = false;
       _rackNextBendMode = false;
@@ -1003,13 +1000,24 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
     );
   }
 
+  void _clearRackBenderSelection() {
+    clearActiveBenderSetup();
+    _isEditMode = false;
+    _isNewBender = false;
+    _isNameEntryMode = false;
+    _customBenderName = '';
+    _rackBenderMatchError = null;
+    _selectedRackBender = null;
+    _selectedRackBenderBrand = null;
+    _skipRackBenderForNow = false;
+    _syncControllersToBender(null);
+  }
+
   void _resetRackBender() {
     _hideKeypad();
     setState(() {
       _rackBenderByPipeKey.remove(_rackBenderMemoryKey());
-      _selectedRackBender = null;
-      _selectedRackBenderBrand = null;
-      _syncControllersToBender(null);
+      _clearRackBenderSelection();
     });
     rack.clearBenderForSize(_selectedRackPipeSizeKey(), _rackBendingConduitType());
   }
@@ -1590,6 +1598,18 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                   ),
                   const SizedBox(height: 8),
                   _buildDefaultPipeSizeRow(highlight: nextInput == rackDefaultPipeSizeCtl),
+                  if (previousBenderSetup case final previous? when
+                      _rackDefaultPipeSize.isEmpty && _rackBenderByPipeKey.isEmpty &&
+                      _rackPipeSizes.every((size) => size.isEmpty) &&
+                      !_isEditMode && rack.runSequence.isEmpty) ...[
+                    const SizedBox(height: 8),
+                    _BeveledButton(
+                      height: 40,
+                      onTap: () => _usePreviousSetup(previous),
+                      child: const Text('Use Previous', style: TextStyle(
+                          color: kLight, fontSize: 15, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   _buildDualSpacingCard(highlight: nextInput == runC2C),
                   if (runC2C.text.isNotEmpty && _showSpacingError) ...[
@@ -1808,7 +1828,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
 
   void _changeRackConduitType(String type) {
     if (_rackConduitType == type) return;
-    setupRevision++;
     setState(() {
       _rackConduitType = type;
       rack.setConduitType(type);
@@ -2033,7 +2052,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
   }
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
@@ -2041,22 +2059,23 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       _customBenders.addAll(benders);
     });
     // Imports, recalled projects and historical edits always own their setup.
-    if (widget.initialKick != null || widget.initialBender != null ||
+    if (widget.boxLayoutPipeSizes != null || widget.initialKick != null || widget.initialBender != null ||
         widget.branch != null || widget.restoredWorkspace != null ||
         widget.savedResult != null || widget.editingResult != null ||
         widget.startFromBoxTransition || widget.startInOffsetMode ||
         widget.startInRollingOffsetMode || rack.runSequence.isNotEmpty) return;
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || revision != setupRevision || previous == null || _rackBenderByPipeKey.isNotEmpty ||
-        _isEditMode || rack.runSequence.isNotEmpty) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       lastBenderBrand = previous.brand;
-      if (_rackPipeCount == 0 && rackPipeCountCtl.text.isEmpty) {
-        _rackConduitType = previous.conduitType == bending_data.ConduitType.emt ? 'EMT' : 'RMC';
-        _rackDefaultPipeSize = bending_data.pipeSizes[previous.conduitSize] ?? previous.conduitSize;
-        rackDefaultPipeSizeCtl.text = _rackDefaultPipeSize;
-        rack.setConduitType(_rackConduitType);
-      }
+      _rackConduitType = previous.conduitType == bending_data.ConduitType.emt ? 'EMT' : 'RMC';
+      _rackDefaultPipeSize = bending_data.pipeSizes[previous.conduitSize] ?? previous.conduitSize;
+      rackDefaultPipeSizeCtl.text = _rackDefaultPipeSize;
+      rack.setConduitType(_rackConduitType);
+      if (_activeController == rackPipeCountCtl) _saveStateFromActiveController();
+      _rackPipeSizes.fillRange(0, _rackPipeSizes.length, _rackDefaultPipeSize);
       if (_rackPipeSizes.isNotEmpty) {
         _sendPipeProgressionOffsetsToRackState();
         _clearRackBenderIfPipeChanged();
@@ -2172,6 +2191,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             bending_data.BenderStore.delete(name);
+            forgetDeletedBender(name);
             if (_selectedRackBenderBrand == name) {
               _selectedRackBenderBrand = null;
               _selectedRackBender = null;
@@ -2283,6 +2303,18 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
                       ),
                     ),
                   ),
+                  if (previousBenderSetup case final previous? when
+                      bender == null && !_isEditMode &&
+                      previous.conduitSize == _selectedRackPipeSizeKey() &&
+                      previous.conduitType == _rackBendingConduitType()) ...[
+                    const SizedBox(height: 8),
+                    _BeveledButton(
+                      height: 40,
+                      onTap: () => _selectRackBender(previous.brand),
+                      child: const Text('Use Previous', style: TextStyle(
+                          color: kLight, fontSize: 15, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                   if (_rackBenderMatchError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -4948,7 +4980,6 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
         onTap: () {
           setState(() {
             _rackDefaultPipeSize = size;
-            setupRevision++;
 
             for (int i = 0; i < _rackPipeSizes.length; i++) {
               _rackPipeSizes[i] = size;

@@ -35,9 +35,12 @@ void main() {
       await (FontLoader('MenuPreview')..addFont(Future.value(fontBytes!)))
           .load();
       const codec = StandardMessageCodec();
+      final policyBytes = await tester.runAsync(() async => ByteData.sublistView(
+          await File('website/site/privacy.txt').readAsBytes()));
       const weights = ['Bold', 'ExtraBold', 'Black'];
       messenger.setMockMessageHandler('flutter/assets', (message) async {
         final key = const StringCodec().decodeMessage(message);
+        if (key == 'website/site/privacy.txt') return policyBytes;
         if (key == 'AssetManifest.bin') {
           final bytes =
               await messenger.delegate.send('flutter/assets', message);
@@ -167,9 +170,23 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Upload'), findsNothing);
-      await tester.tap(find.byTooltip('Close links'));
+      final policy = find.text('Privacy Policy');
+      rootBundle.evict('website/site/privacy.txt');
+      await tester.ensureVisible(policy);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(policy);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Pipe & Wire Privacy Policy'), findsOneWidget);
+      expect(find.text('Voice entry'), findsOneWidget);
+      await tester.ensureVisible(find.text('Privacy questions'));
+      await tester.pump();
+      expect(find.text('Privacy questions').hitTestable(), findsOneWidget);
+      expect(launched, hasLength(4));
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.runAsync(() async {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
             find.byKey(const ValueKey('menu-capture')));

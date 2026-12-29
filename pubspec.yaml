@@ -30,6 +30,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - website/site/privacy.txt
     - assets/sounds/soft_click_22k.wav
     - assets/conduits/emt/
     - assets/images/logo/

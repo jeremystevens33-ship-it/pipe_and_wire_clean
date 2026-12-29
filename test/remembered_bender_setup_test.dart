@@ -162,7 +162,7 @@ void main() {
     const Kick90Screen(), const BackToBack90ScreenV2(), const OffsetStartingPointScreen(),
     const SaddleBendScreen(), const BenderStartingPointScreen(), const Segmented90PlusRadiusScreen(),
   ]) {
-    testWidgets('${screen.runtimeType} prefills remembered setup and offers Change Bender', (tester) async {
+    testWidgets('${screen.runtimeType} can reuse a remembered setup and offers Change Bender', (tester) async {
       await tester.runAsync(() => RememberedBenderSetup.remember(model));
       await tester.pumpWidget(MaterialApp(home: screen));
       await tester.pump();
@@ -170,9 +170,17 @@ void main() {
       final stored = await tester.runAsync(() => RememberedBenderSetup.load());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Select Pipe Size'), findsOneWidget);
+      if (screen is! Segmented90PlusRadiusScreen) {
+        expect(find.text('Select Bender Brand'), findsOneWidget);
+      }
+      expect(find.text('Change Bender'), findsNothing);
+      await tester.ensureVisible(find.text('Use Previous'));
+      await tester.tap(find.text('Use Previous'));
+      await tester.pump();
       final dynamic state = tester.state(find.byType(screen.runtimeType));
       expect(find.byType(CurrentBenderSetup), findsOneWidget,
-        reason: 'stored=${stored?.brand}, last=${state.lastBenderBrand}, revision=${state.setupRevision}');
+        reason: 'stored=${stored?.brand}, last=${state.lastBenderBrand}');
       final summary = tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup));
       expect(summary.bender.brand, model.brand);
       expect(summary.bender.conduitSize, '2.0');
@@ -213,6 +221,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    await tester.tap(find.text('Use Previous'));
     await tester.pump();
     final emt = find.text('EMT').first;
     await tester.ensureVisible(emt);
@@ -263,6 +273,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.runAsync(() => RememberedBenderSetup.load());
     await tester.pump();
+    await tester.tap(find.text('Use Previous'));
+    await tester.pump();
     expect(tester.widget<CurrentBenderSetup>(find.byType(CurrentBenderSetup)).bender.brand,
       b.greenlee555CxDxComboBrand);
     expect(tester.takeException(), isNull);
@@ -270,25 +282,41 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('new Rack Builder prefills material/default size and keeps pipe count manual', (tester) async {
-    await tester.runAsync(() => RememberedBenderSetup.remember(model));
-    final rack = RackState();
-    addTearDown(rack.dispose);
-    await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
-      value: rack, child: const RackBuilderScreen())));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.runAsync(() => RememberedBenderSetup.load());
-    await tester.pump();
-    final dynamic state = tester.state(find.byType(RackBuilderScreen));
-    expect(state.rackDefaultPipeSizeCtl.text, '2"');
-    expect(state.rackPipeCountCtl.text, isEmpty);
-    expect(state.lastBenderBrand, model.brand);
-    expect(rack.allConduits.first.conduitType.name, 'grc');
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
-  });
+  for (final count in ['', '3']) {
+    testWidgets('new Rack Builder offers previous setup with pipe count "$count"', (tester) async {
+      await tester.runAsync(() => RememberedBenderSetup.remember(model));
+      final rack = RackState();
+      addTearDown(rack.dispose);
+      await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider.value(
+        value: rack, child: const RackBuilderScreen())));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.runAsync(() => RememberedBenderSetup.load());
+      await tester.pump();
+      final dynamic state = tester.state(find.byType(RackBuilderScreen));
+      expect(state.rackDefaultPipeSizeCtl.text, isEmpty);
+      expect(state.lastBenderBrand, isNull);
+      state.rackPipeCountCtl.text = count;
+      await tester.pump();
+      await tester.ensureVisible(find.text('Use Previous'));
+      await tester.tap(find.text('Use Previous'));
+      await tester.pump();
+      expect(state.rackDefaultPipeSizeCtl.text, '2"');
+      expect(state.rackPipeCountCtl.text, count);
+      expect(state.lastBenderBrand, model.brand);
+      expect(rack.allConduits.first.conduitType.name, 'grc');
+      final reset = find.byKey(const ValueKey('rack-reset-1. RACK SETUP'));
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pump();
+      expect(state.rackDefaultPipeSizeCtl.text, isEmpty);
+      expect(state.lastBenderBrand, isNull);
+      expect(find.text('Use Previous'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('Rack Change Bender can leave custom setup for a catalog bender', (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
@@ -327,6 +355,13 @@ void main() {
     await tap('Ideal');
     await tap('74-031');
     expect(find.textContaining('74-031'), findsOneWidget);
+    final reset = find.byKey(const ValueKey('rack-reset-2. BENDER & CONDUIT SIZE'));
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pump();
+    expect(find.text('Select Bender Brand (1/2")'), findsOneWidget);
+    await tap('Use Previous');
+    expect(find.textContaining('74-031'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -340,6 +375,8 @@ void main() {
     await tester.runAsync(() => RememberedBenderSetup.load());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Use Previous'));
+    await tester.pump();
     await tester.tap(find.text('4"').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -355,6 +392,79 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('Kick 90 hides Use Previous if no setup was saved', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
+    await tester.runAsync(() => RememberedBenderSetup.load());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Use Previous'), findsNothing);
+    expect(find.text('Select Pipe Size'), findsOneWidget);
+    expect(find.text('Select Bender Brand'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  for (final screen in <Widget>[
+    const Kick90Screen(), const BackToBack90ScreenV2(), const OffsetStartingPointScreen(),
+    const SaddleBendScreen(), const BenderStartingPointScreen(), const Segmented90PlusRadiusScreen(),
+  ]) {
+    testWidgets('${screen.runtimeType} keeps the brand empty when choosing a compatible size manually', (tester) async {
+      await tester.runAsync(() => RememberedBenderSetup.remember(model));
+      await tester.pumpWidget(MaterialApp(home: screen));
+      await tester.runAsync(() => RememberedBenderSetup.load());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Use Previous'), findsOneWidget);
+      expect(find.byIcon(Icons.refresh).hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Select Pipe Size'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('2"').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Use Previous'), findsNothing);
+      expect(find.text('Select Bender Brand'), findsOneWidget);
+      expect(find.text('Change Bender'), findsNothing);
+      expect((await tester.runAsync(() => RememberedBenderSetup.load()))?.brand, model.brand);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('one reset tap clears ${screen.runtimeType} and leaves the saved setup available', (tester) async {
+      await tester.runAsync(() => RememberedBenderSetup.remember(model));
+      await tester.pumpWidget(MaterialApp(home: screen));
+      await tester.runAsync(() => RememberedBenderSetup.load());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.ensureVisible(find.text('Use Previous'));
+      await tester.tap(find.text('Use Previous'));
+      await tester.pump();
+      expect(find.byType(CurrentBenderSetup), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Select Pipe Size'), findsOneWidget);
+      expect(find.byType(CurrentBenderSetup), findsNothing);
+      expect(find.text('Use Previous'), findsOneWidget);
+      await tester.tap(find.text('Use Previous'));
+      await tester.pump();
+      expect(find.byType(CurrentBenderSetup), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text('Select Pipe Size'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(b.pipeSizes[model.conduitSize]!).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Select Bender Brand'), findsOneWidget);
+      expect(find.byType(CurrentBenderSetup), findsNothing);
+      expect((await tester.runAsync(() => RememberedBenderSetup.load()))?.brand, model.brand);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+  }
+
   testWidgets('Start New Bend clears measurements and keeps the same setup', (tester) async {
     await tester.runAsync(() => RememberedBenderSetup.remember(model));
     await tester.pumpWidget(const MaterialApp(home: Kick90Screen()));
@@ -363,6 +473,8 @@ void main() {
     await tester.runAsync(() => RememberedBenderSetup.load());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Use Previous'));
+    await tester.pump();
     final dynamic state = tester.state(find.byType(Kick90Screen));
     expect(state.currentBenderSetup, isNotNull);
     state.stubCtrl.text = '60';

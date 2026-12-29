@@ -42,6 +42,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
     }
+    await tap('Use Previous');
     final dynamic state = tester.state(find.byType(BackToBack90ScreenV2));
     state.stub1Ctrl.text = '24';
     state.stub2Ctrl.text = '18';
@@ -105,6 +106,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
     }
     final dynamic state = tester.state(find.byType(Kick90Screen));
+    await tap('Use Previous');
     state.stubCtrl.text = '36';
     state.kickCtrl.text = '8';
     state.angleCtrl.text = '15';

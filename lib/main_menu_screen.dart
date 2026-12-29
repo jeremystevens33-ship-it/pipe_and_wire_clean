@@ -25,6 +25,7 @@ import 'package:pipe_and_wire_clean/angle_finder_screen.dart';
 import 'job_board_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'app_update_notice.dart';
+import 'privacy_policy_screen.dart';
 
 class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
@@ -292,6 +293,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
               for (final item in [
                 ('youtube', 'YouTube', Icons.play_circle_fill),
                 ('website', 'Website', Icons.language),
+                ('privacy', 'Privacy Policy', Icons.privacy_tip_outlined),
               ])
                 _buildStyledButton(
                     context: dialogContext,
@@ -309,6 +311,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
         await _openLink(_videoChannel, 'YouTube');
       case 'website':
         await _openLink(_website, 'the website');
+      case 'privacy':
+        _openTool(() => const PrivacyPolicyScreen());
     }
   }
 

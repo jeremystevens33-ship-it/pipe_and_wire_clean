@@ -268,8 +268,10 @@ class _Segmented90PlusRadiusScreenState
     });
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
+    final repeat = clearSetup ? null : currentBenderSetup;
     setState(() {
+      clearActiveBenderSetup();
       _allowances = const RigidConduitAllowances();
       _baseStubLayout = null;
       _resultsOnly = false;
@@ -341,7 +343,7 @@ class _Segmented90PlusRadiusScreenState
       _isKeypadVisible = false;
     });
     if (_workflowScroll.hasClients) _workflowScroll.jumpTo(0);
-    _loadRememberedReferenceSetup();
+    if (repeat != null) _usePreviousSetup(repeat);
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -1241,19 +1243,19 @@ class _Segmented90PlusRadiusScreenState
   }
 
   Future<void> _loadRememberedReferenceSetup() async {
-    final revision = setupRevision;
     final custom = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() => _customReferenceBenders = custom);
-    final previous = await loadLastBenderSetup(custom);
-    if (!mounted || revision != setupRevision || previous == null || _selectedPipeSize != null) return;
+    await loadPreviousBenderSetup(custom);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedConduitType = previous.conduitType == bending_data.ConduitType.emt
           ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc;
     });
-    // Hydraulic ram setup is not supported by this segmented-bend tool.
-    if (_referenceBenders.contains(previous)) _selectReferenceBender(previous);
+    _selectReferenceBender(previous);
   }
 
   void _updateBenderData() {
@@ -1707,6 +1709,13 @@ class _Segmented90PlusRadiusScreenState
                   _buildConduitTypeSelector(),
                   _buildPipeSizeSelector(),
                   if (_selectedPipeSize != null) _buildReferenceBender(),
+                  if (previousBenderSetup case final previous? when
+                      _selectedPipeSize == null && !bending_data.hydraulicBenderBrands.contains(previous.brand))
+                    _buildSilverButton(
+                      label: 'Use Previous',
+                      height: 40,
+                      onTap: () => _usePreviousSetup(previous),
+                    ),
                   const Divider(height: 1, color: Colors.white24),
                   const Align(
                     alignment: Alignment.centerLeft,
@@ -3056,7 +3065,8 @@ class _Segmented90PlusRadiusScreenState
             ),
             IconButton(
               icon: const Icon(Icons.refresh, color: kLight),
-              onPressed: _startNewBend,
+              tooltip: 'Reset bend and clear bender',
+              onPressed: () => _startNewBend(clearSetup: true),
             ),
           ],
         ),

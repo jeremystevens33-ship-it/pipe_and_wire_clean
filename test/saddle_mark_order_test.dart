@@ -29,6 +29,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 450));
       }
+      await tap('Use Previous');
       await tap('Done');
       await tap('$points-POINT');
       final dynamic state = tester.state(find.byType(SaddleBendScreen));
@@ -98,6 +99,8 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: SaddleBendScreen()));
       await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(() => RememberedBenderSetup.load()); await tester.pump();
+      await tester.tap(find.text('Use Previous'));
+      await tester.pump();
       await tester.ensureVisible(find.text('Done'));
       await tester.tap(find.text('Done')); await tester.pump();
       await tester.tap(find.text('4-POINT')); await tester.pump();
@@ -272,6 +275,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(() => RememberedBenderSetup.load());
+      await tester.pump();
+      await tester.tap(find.text('Use Previous'));
       await tester.pump();
       final proceed = find.text('Done');
       await tester.ensureVisible(proceed);

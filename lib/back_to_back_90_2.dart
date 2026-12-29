@@ -358,8 +358,10 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
     });
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
+    final repeat = clearSetup ? null : currentBenderSetup;
     setState(() {
+      clearActiveBenderSetup();
       _allowances = const RigidConduitAllowances();
       stub1Ctrl.clear();
       stub2Ctrl.clear();
@@ -390,6 +392,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
       _customBenderName = '';
       _resetToStep(0);
       _showTravelField = false;
+      _isNameEntryMode = false;
 
       parallelSpacingCtrl.clear();
       _isParallelMode = false;
@@ -397,7 +400,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
       _parallelEffectiveOffset = 0.0;
     });
     _hideKeypad();
-    _loadCustomBenders();
+    if (repeat != null) _usePreviousSetup(repeat);
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -679,16 +682,16 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
   }
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
     });
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || revision != setupRevision || previous == null ||
-        _selectedPipeSize != null || _selectedBrand != null || _isEditMode) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedBrand = previous.brand;
@@ -873,7 +876,8 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
             ),
             IconButton(
               icon: const Icon(Icons.refresh, color: kLight),
-              onPressed: _startNewBend,
+              tooltip: 'Reset bend and clear bender',
+              onPressed: () => _startNewBend(clearSetup: true),
             ),
           ],
         ),
@@ -1104,6 +1108,15 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
                   _buildPipeSizeSelector(),
                   const SizedBox(height: 6),
                   _buildBrandSelector(),
+                  if (previousBenderSetup case final previous? when
+                      _selectedPipeSize == null && !_isEditMode) ...[
+                    const SizedBox(height: 6),
+                    _buildSilverButton(
+                      label: 'Use Previous',
+                      height: 40,
+                      onTap: () => _usePreviousSetup(previous),
+                    ),
+                  ],
 
                   if (!_isEditMode && !_isBenderSetupComplete) ...[
                     const SizedBox(height: 6),
@@ -1578,6 +1591,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
         onDelete: (name) {
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
+            forgetDeletedBender(name);
             bending_data.BenderStore.delete(name);
             if (_selectedBrand == name) {
               _selectedBrand = null;
