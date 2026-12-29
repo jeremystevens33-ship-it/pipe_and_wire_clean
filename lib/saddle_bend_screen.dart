@@ -216,16 +216,16 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
   }
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
     });
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || revision != setupRevision || previous == null ||
-        _selectedPipeSize != null || _selectedBrand != null || _isEditMode) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedBrand = previous.brand;
@@ -349,9 +349,11 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
     _updateBenderData(); _hideKeypad();
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
+    final repeat = clearSetup ? null : currentBenderSetup;
     _hideKeypad();
     setState(() {
+      clearActiveBenderSetup();
       _allowances = const RigidConduitAllowances();
       for (var c in [measurement1Ctrl, measurement2Ctrl, measurement3Ctrl, measurement4Ctrl, measurement5Ctrl, travelCtrl, takeUpCtrl, gainCtrl, radiusCtrl, setbackCtrl]) { c.clear(); }
       _selectedBrand = null; _selectedPipeSize = null; _selectedSaddleType = null; _selectedConduitType = BoxLayoutConduitType.emt;
@@ -364,7 +366,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       _currentStep = 0; _isBenderExpanded = true; _isMeasurementsExpanded = false; _isResultsExpanded = false;
       _showBendingMethodCard = false; _showSaddleTypeCard = false;
     });
-    _loadCustomBenders();
+    if (repeat != null) _usePreviousSetup(repeat);
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -423,8 +425,8 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
       final pieceLength = enteredRunLength > 0 ? _allowances.adjustCut(centers.cut) : 120.0;
       final adjustedCenters = centers.marks.map((mark) => mark + _allowances.start).toList();
       return fit.benderFitText(isThreePoint
-          ? fit.checkBendPiece(bender: fitBender, centers: adjustedCenters,
-              angles: [angle, angle * 2, angle], pieceLength: pieceLength,
+          ? fit.checkThreePointSaddleFit(bender: fitBender, height: height,
+              outsideAngle: angle, centers: adjustedCenters, pieceLength: pieceLength,
               describeCurveOverrun: true,
               overlengthGuidance: _overlengthGuidance)
           : fit.checkOffsetBenderFit(bender: fitBender, height: height,
@@ -462,8 +464,9 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
         options.add((
           angle: angle,
           blocker: candidateWarning,
-          minimumUnknown: !isThreePoint &&
-              fit.minimumBenderOffsetHeight(fitBender, angle) == null,
+          minimumUnknown: isThreePoint
+              ? fit.minimumBenderSaddleHeight(fitBender, candidateAngle) == null
+              : fit.minimumBenderOffsetHeight(fitBender, candidateAngle) == null,
         ));
       }
     }
@@ -536,7 +539,11 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
           IconButton(icon: const RotatedBox(quarterTurns: 2, child: Text("➜", style: TextStyle(color: kLight, fontSize: 26, fontWeight: FontWeight.w900))),
             onPressed: () { _hideKeypad(); if (_currentStep > 0) { setState(() { _currentStep--; _isBenderExpanded = _currentStep == 0; _isMeasurementsExpanded = _currentStep == 1; _isResultsExpanded = _currentStep == 3; _showBendingMethodCard = false; }); } else { _startNewBend(); } },
           ),
-          IconButton(icon: const Icon(Icons.refresh, color: kLight), onPressed: _startNewBend),
+          IconButton(
+            icon: const Icon(Icons.refresh, color: kLight),
+            tooltip: 'Reset bend and clear bender',
+            onPressed: () => _startNewBend(clearSetup: true),
+          ),
         ]),
         title: const FittedBox(
           fit: BoxFit.scaleDown,
@@ -636,6 +643,13 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
         _buildConduitTypeSelector(),
         _buildPipeSizeSelector(),
         _buildBrandSelector(),
+        if (previousBenderSetup case final previous? when
+            _selectedPipeSize == null && !_isEditMode)
+          _buildSilverButton(
+            label: 'Use Previous',
+            height: 40,
+            onTap: () => _usePreviousSetup(previous),
+          ),
         if (!_isEditMode && !_isBenderSetupComplete)
           _buildSilverButton(label: 'Create / Edit Custom Bender', height: 40, onTap: _toggleEditMode),
         if (_isBenderSetupComplete || _isEditMode) ...[
@@ -891,7 +905,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
         customBenders: _customBenders,
       ), selectedBrand: _selectedBrand,
       onSelected: (name) { setState(() => _selectedBrand = name); _updateBenderData(); },
-      onDelete: (name) { setState(() { _customBenders.removeWhere((b) => b.brand == name); bending_data.BenderStore.delete(name); if (_selectedBrand == name) { _selectedBrand = null; _updateBenderData(); } }); },
+      onDelete: (name) { setState(() { _customBenders.removeWhere((b) => b.brand == name); bending_data.BenderStore.delete(name); forgetDeletedBender(name); if (_selectedBrand == name) { _selectedBrand = null; _updateBenderData(); } }); },
       onEdit: (name) { final bender = bending_data.bendersForConduit(_customBenders, conduitSize: size, conduitType: _benderConduitType).firstWhereOrNull((b) => b.brand == name); if (bender != null) { setState(() { _isEditMode = true; _isNewBender = false; _selectedBrand = null; _selectedPipeSize = bender.conduitSize; _allowances = const RigidConduitAllowances(); _selectedConduitType = bender.conduitType == bending_data.ConduitType.emt ? BoxLayoutConduitType.emt : BoxLayoutConduitType.grc; takeUpCtrl.text = fmtInches(bender.deduct, addInchMark: false); gainCtrl.text = fmtInches(bender.gain, addInchMark: false); radiusCtrl.text = fmtInches(bender.clr, addInchMark: false); final setback = bender.deduct - bender.gain; setbackCtrl.text = fmtInches(setback, addInchMark: false); _customBenderName = bender.brand; }); _showKeypad(takeUpCtrl); } }));
   }
 

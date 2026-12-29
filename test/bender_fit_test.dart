@@ -158,7 +158,7 @@ void main() {
     expect(find.text('P1: Minimum stub 17.375 inches.').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  for (final screen in ['kick', 'back-to-back', 'offset']) {
+  for (final screen in ['kick', 'back-to-back', 'offset', 'quick offset']) {
     testWidgets('$screen results display the new fit notice', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(430, 1000);
@@ -195,12 +195,18 @@ void main() {
         state.backToBackDistanceCtrl.text = '60';
       } else {
         await tap('DONE');
-        await tap('Full');
-        await tap('YES');
-        state.distanceCtl.text = '30';
-        state.offsetHeightCtl.text = '8';
+        if (screen == 'quick offset') {
+          await tap('Quick');
+          await tap('Standard Offset');
+          state.offsetHeightCtl.text = '2';
+        } else {
+          await tap('Full');
+          await tap('YES');
+          state.distanceCtl.text = '30';
+          state.offsetHeightCtl.text = '8';
+          state.overallCtl.text = '120';
+        }
         state.angleCtl.text = '30';
-        state.overallCtl.text = '120';
       }
       await tester.pump();
       state.calculate();

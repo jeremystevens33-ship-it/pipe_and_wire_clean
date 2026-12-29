@@ -212,16 +212,16 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
   }
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
     });
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || revision != setupRevision || previous == null ||
-        _selectedPipeSize != null || _selectedBrand != null || _isNameEntryMode) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedBrand = previous.brand;
@@ -637,9 +637,23 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
     });
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
     setState(() {
       _allowances = const RigidConduitAllowances();
+      if (clearSetup) {
+        clearActiveBenderSetup();
+        _selectedBrand = null;
+        _selectedPipeSize = null;
+        _selectedBenderData = null;
+        _parallelConduitType = 'EMT';
+        _isNameEntryMode = false;
+        _customBenderName = '';
+        takeUpCtl.clear();
+        gainCtl.clear();
+        radiusCtl.clear();
+        _isArrowMethod = true;
+        _bendingMethod = bending_data.BendingMethod.centerline;
+      }
       for (var c in [
         distanceCtl,
         offsetHeightCtl,
@@ -666,6 +680,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
       _typeTouched = false;
       _currentStep = 0;
     });
+    if (_scrollCtl.hasClients) _scrollCtl.jumpTo(0);
   }
 
   int? get _parallelPipeCount => int.tryParse(parallelPipeCountCtl.text.trim());
@@ -752,7 +767,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         backgroundColor: const Color(0xFF1F1F1F),
         foregroundColor: kLight,
         centerTitle: true,
-        leadingWidth: 96,
+        leadingWidth: 144,
         leading: Row(children: [
           IconButton(
               icon: const Icon(Icons.home),
@@ -770,6 +785,11 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                         fontSize: 26,
                         fontWeight: FontWeight.w900))),
             onPressed: _goBackOneStep,
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh, color: kLight),
+            tooltip: 'Reset bend and clear bender',
+            onPressed: () => _startNewBend(clearSetup: true),
           ),
         ]),
         title: const Text('Offsets',
@@ -891,6 +911,15 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               _buildPipeSizeSelector(),
               const SizedBox(height: 6),
               _buildBrandSelector(),
+              if (previousBenderSetup case final previous? when
+                  _selectedPipeSize == null && !_isNameEntryMode) ...[
+                const SizedBox(height: 6),
+                _buildSilverButton(
+                  label: 'Use Previous',
+                  height: 40,
+                  onTap: () => _usePreviousSetup(previous),
+                ),
+              ],
               if (!_isBenderSetupComplete) ...[
                 const SizedBox(height: 6),
                 _buildSilverButton(
@@ -900,6 +929,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
                           _selectedBrand = null;
                           _selectedPipeSize = null;
                           _selectedBenderData = null;
+                          clearActiveBenderSetup();
                           _isArrowMethod = true;
                           _bendingMethod =
                               bending_data.BendingMethod.centerline;
@@ -1481,6 +1511,8 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
             child: Column(children: [
               if (_isQuickMode) ...[
                 _buildOffsetExtras(),
+                if (_benderFitWarning case final warning?)
+                  BenderFitNotice(message: warning),
                 const SizedBox(height: 8),
                 _buildSilverButton(
                     label: 'Start New Bend', height: 44, onTap: _startNewBend),

@@ -228,16 +228,16 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
   }
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
     });
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || previous == null || revision != setupRevision ||
-        widget.customBenderSetup != null || _selectedPipeSize != null || _isEditMode) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedBrand = previous.brand;
@@ -383,8 +383,10 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
     _updateCalculateButtonState();
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
+    final repeat = clearSetup ? null : currentBenderSetup;
     setState(() {
+      clearActiveBenderSetup();
       measurement1Ctrl.clear();
       measurement2Ctrl.clear();
       measurement3Ctrl.clear();
@@ -409,6 +411,8 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       _isNewBender = false;
       _customBenderName = '';
       _showTravelField = false;
+      _showBendingMethodCard = false;
+      _isNameEntryMode = false;
 
       _currentStep = 0;
       _isBenderExpanded = true;
@@ -417,7 +421,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
       _showBendingMethodCard = false;
     });
     _hideKeypad();
-    if (widget.customBenderSetup == null) _loadCustomBenders();
+    if (repeat != null) _usePreviousSetup(repeat);
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -761,7 +765,8 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
             ),
             IconButton(
               icon: const Icon(Icons.refresh, color: kLight),
-              onPressed: _startNewBend,
+              tooltip: 'Reset bend and clear bender',
+              onPressed: () => _startNewBend(clearSetup: true),
             ),
           ],
         ),
@@ -999,6 +1004,15 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                     _buildPipeSizeSelector(),
                     const SizedBox(height: 6),
                     _buildBrandSelector(),
+                    if (previousBenderSetup case final previous? when
+                        _selectedPipeSize == null && !_isEditMode) ...[
+                      const SizedBox(height: 6),
+                      _buildSilverButton(
+                        label: 'Use Previous',
+                        height: 40,
+                        onTap: () => _usePreviousSetup(previous),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                   ],
 
@@ -1518,6 +1532,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
         onDelete: (name) {
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
+            forgetDeletedBender(name);
             _saveCustomBendersToDevice();
             if (_selectedBrand == name) {
               _selectedBrand = null;

@@ -208,6 +208,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
     }
+    await tap(find.text('Use Previous'));
     expect(find.textContaining('Greenlee 1818'), findsOneWidget);
     await tap(find.text('DONE'));
     await tap(find.text('Full'));

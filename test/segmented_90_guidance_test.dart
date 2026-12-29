@@ -19,6 +19,8 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: Segmented90PlusRadiusScreen()));
     await t.pump();
     await t.pump(const Duration(milliseconds: 450));
+    await t.tap(find.text('Use Previous'));
+    await t.pump();
     final dynamic state = t.state(find.byType(Segmented90PlusRadiusScreen));
     state.radiusCtrl.text = '24';
     state.measurement1Ctrl.text = '40';
@@ -253,7 +255,7 @@ void main() {
     expect(find.text('Use notch'), findsOneWidget);
     await tap(find.byIcon(Icons.refresh));
     await tap(find.text('Rigid'));
-    await tap(find.text('1/2"').first);
+    await tap(find.text('Select Pipe Size'));
     await t.tap(find.text('1"'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 350));
@@ -290,7 +292,6 @@ void main() {
     expect(find.textContaining('Piece 2 · Shot 21 · Reverse'), findsOneWidget);
 
     Future<void> startLengthSetup() async {
-      // New bends retain the prior size; select EMT explicitly for this case.
       expect(find.text('1"'), findsOneWidget);
       await tap(find.text('EMT'));
       await tap(find.text('Arc Only'));
@@ -304,6 +305,8 @@ void main() {
     await enter('Pipe Length', '28', confirm: false);
     await tap(find.text('1/4'));
     await tap(find.byIcon(Icons.refresh));
+    await tap(find.text('Select Pipe Size'));
+    await tap(find.text('1"').last);
     await startLengthSetup();
     final pipeLengthField = find.descendant(
       of: find.byKey(const ValueKey('segmented-field-Pipe Length')),

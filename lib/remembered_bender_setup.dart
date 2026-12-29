@@ -47,23 +47,31 @@ class RememberedBenderSetup {
   }
 }
 
-/// A late preference load must never replace a setup the user already edited.
+/// The stored setup is a suggestion. Only a selection in the current
+/// workflow may supply a brand automatically when changing sizes.
 mixin RemembersBenderSetup<T extends StatefulWidget> on State<T> {
-  String? lastBenderBrand;
+  Bender? previousBenderSetup;
   Bender? currentBenderSetup;
-  int setupRevision = 0;
+  String? lastBenderBrand;
 
-  Future<Bender?> loadLastBenderSetup(Iterable<Bender> custom) async {
-    final revision = setupRevision;
-    final setup = await RememberedBenderSetup.load(custom: custom);
-    if (!mounted || revision != setupRevision) return null;
-    lastBenderBrand = setup?.brand;
-    return setup;
+  Future<void> loadPreviousBenderSetup(Iterable<Bender> custom) async {
+    final previous = await RememberedBenderSetup.load(custom: custom);
+    if (!mounted || previous == null || previousBenderSetup != null || currentBenderSetup != null) return;
+    setState(() => previousBenderSetup = previous);
+  }
+
+  void clearActiveBenderSetup() {
+    currentBenderSetup = null;
+    lastBenderBrand = null;
+  }
+
+  void forgetDeletedBender(String brand) {
+    if (previousBenderSetup?.brand == brand) previousBenderSetup = null;
+    if (lastBenderBrand == brand) clearActiveBenderSetup();
   }
 
   Bender? compatibleLastBender({String? brand, String? size,
     required ConduitType type, Iterable<Bender> custom = const []}) {
-    setupRevision++;
     return RememberedBenderSetup.resolve(brand: brand ?? lastBenderBrand,
       size: size, type: type, custom: custom);
   }
@@ -71,6 +79,7 @@ mixin RemembersBenderSetup<T extends StatefulWidget> on State<T> {
   void rememberBenderSetup(Bender? bender) {
     currentBenderSetup = bender;
     if (bender == null) return;
+    previousBenderSetup = bender;
     lastBenderBrand = bender.brand;
     RememberedBenderSetup.remember(bender);
   }

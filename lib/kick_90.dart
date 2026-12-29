@@ -383,8 +383,14 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     });
   }
 
-  void _startNewBend() {
+  void _startNewBend({bool clearSetup = false}) {
+    final repeat = clearSetup ? null : currentBenderSetup;
     setState(() {
+      clearActiveBenderSetup();
+      _showBendingMethodCard = false;
+      _bendingMethodCardExpanded = false;
+      _clearanceWarning = null;
+      _isNameEntryMode = false;
       _allowances = const RigidConduitAllowances();
       _completedKick = null;
       _showParallelSetup = false;
@@ -427,7 +433,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
     });
 
     _hideKeypad();
-    _loadCustomBenders();
+    if (repeat != null) _usePreviousSetup(repeat);
   }
 
   String fmtInches(double x, {bool addInchMark = true}) {
@@ -862,16 +868,16 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
 
 
   Future<void> _loadCustomBenders() async {
-    final revision = setupRevision;
     final benders = await bending_data.BenderStore.load();
     if (!mounted) return;
     setState(() {
       _customBenders.clear();
       _customBenders.addAll(benders);
     });
-    final previous = await loadLastBenderSetup(_customBenders);
-    if (!mounted || revision != setupRevision || previous == null ||
-        _selectedPipeSize != null || _selectedBrand != null || _isEditMode) return;
+    await loadPreviousBenderSetup(_customBenders);
+  }
+
+  void _usePreviousSetup(bending_data.Bender previous) {
     setState(() {
       _selectedPipeSize = previous.conduitSize;
       _selectedBrand = previous.brand;
@@ -1049,7 +1055,8 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
             ),
             IconButton(
               icon: const Icon(Icons.refresh, color: kLight),
-              onPressed: _startNewBend,
+              tooltip: 'Reset bend and clear bender',
+              onPressed: () => _startNewBend(clearSetup: true),
             ),
           ],
         ),
@@ -1447,6 +1454,15 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                   const SizedBox(height: 6),
                   _buildBrandSelector(),
                   const SizedBox(height: 5),
+                  if (previousBenderSetup case final previous? when _selectedPipeSize == null && !_isEditMode)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: _buildSilverButton(
+                        label: 'Use Previous',
+                        height: 40,
+                        onTap: () => _usePreviousSetup(previous),
+                      ),
+                    ),
 
                   // MODIFIED: This button now disappears once a bender is selected
                   // It only shows if NO selection is made, or if we are actively editing
@@ -2224,6 +2240,7 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           setState(() {
             _customBenders.removeWhere((b) => b.brand == name);
             bending_data.BenderStore.delete(name);
+            forgetDeletedBender(name);
             if (_selectedBrand == name) {
               _selectedBrand = null;
               _updateBenderData();

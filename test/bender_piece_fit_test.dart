@@ -40,6 +40,78 @@ void main() {
     expect(findings.map((f) => f.code), containsAll(['offsetMinimum', 'curveOutsidePiece', 'endGripUnknown']));
   });
 
+  test('two-inch offset checks actual hand bender radius in Quick and Full', () {
+    final hand = b.matchingBenderModels(brand: 'Ideal', conduitSize: '1.25',
+        conduitType: b.ConduitType.emt).single;
+    for (final centers in <List<double>?>[null, [24, 20], [20, 24]]) {
+      final findings = fit.checkOffsetBenderFit(bender: hand,
+        height: 2, angle: 30, centers: centers);
+      final overlap = findings.singleWhere((f) => f.code == 'curveOverlap');
+      expect(overlap.available, closeTo(4, 1e-9));
+      expect(overlap.limit, closeTo(math.pi * hand.clr / 6, 1e-9));
+    }
+    expect(fit.benderFitText(fit.checkOffsetBenderFit(bender: hand,
+      height: 2, angle: 10)), isNull);
+
+    final smallHand = b.matchingBenderModels(brand: 'Ideal', conduitSize: '0.5',
+        conduitType: b.ConduitType.emt).single;
+    final advice = fit.checkOffsetBenderFit(bender: smallHand, height: 2, angle: 30);
+    expect(advice.any((f) => f.code == 'smallOffsetGuidance'), isTrue);
+    expect(advice.any((f) => f.code == 'curveOverlap'), isFalse);
+    expect(fit.benderFitText(fit.checkOffsetBenderFit(bender: smallHand,
+      height: 8, angle: 30)), isNull);
+  });
+
+  test('three-point saddle uses the larger center bend and actual marks', () {
+    for (final size in ['0.5', '1.0']) {
+      final hand = b.matchingBenderModels(brand: 'Ideal', conduitSize: size,
+          conduitType: b.ConduitType.emt).single;
+      List<fit.BenderFitFinding> findings(double angle, {bool reverse = false}) {
+        final saddle = b.calculateSaddle3Point(centerDistance: 30, height: 1,
+          angleDeg: angle, pipeOD: b.emtOD[size]!, clr: hand.clr,
+          deduct: hand.deduct, runLength: 100, method: b.BendingMethod.centerline);
+        final centers = [saddle.markA, saddle.markB, saddle.markC];
+        return fit.checkThreePointSaddleFit(bender: hand, height: 1,
+          outsideAngle: angle, centers: reverse ? centers.reversed.toList() : centers,
+          pieceLength: saddle.cutLength);
+      }
+      for (final reverse in [false, true]) {
+        expect(findings(22.5, reverse: reverse).any((f) => f.code == 'curveOverlap'),
+          size == '1.0');
+        expect(fit.benderFitText(findings(15, reverse: reverse)), isNull);
+      }
+    }
+  });
+
+  test('adjacent-curve check includes all four saddle marks at exact boundary', () {
+    final minimum = math.pi * model.clr / 6;
+    for (final delta in [-1 / 16, 0.0, 1 / 16]) {
+      final centers = [10.0, 30.0, 30.0 + minimum + delta, 70.0];
+      for (final marks in [centers, centers.reversed.toList()]) {
+        final findings = fit.checkAdjacentBendClearance(bender: model,
+          centers: marks, angles: [30, 30, 30, 30]);
+        expect(findings.any((f) => f.code == 'curveOverlap'), delta < 0);
+      }
+    }
+  });
+
+  test('1818 chart limits depend on size, material and angle', () {
+    final rigid = b.matchingBenderModels(brand: 'Greenlee 1818', conduitSize: '1.0',
+      conduitType: b.ConduitType.rigid).single;
+    final emt = b.matchingBenderModels(brand: 'Greenlee 1818', conduitSize: '2.0',
+      conduitType: b.ConduitType.emt).single;
+    expect(fit.minimumBenderOffsetHeight(rigid, 30), 3.39);
+    expect(fit.minimumBenderOffsetHeight(emt, 30), 4.75);
+    expect(fit.minimumBenderOffsetHeight(rigid, 10), isNull);
+    for (final delta in [-1 / 16, 0.0, 1 / 16]) {
+      final issues = fit.checkOffsetBenderFit(bender: rigid, height: 3.39 + delta, angle: 30);
+      expect(issues.any((f) => f.code == 'offsetMinimum'), delta < 0);
+      final saddle = fit.checkThreePointSaddleFit(bender: rigid,
+        height: 3.39 + delta, outsideAngle: 30, centers: [20, 40, 60], pieceLength: 100);
+      expect(saddle.any((f) => f.code == 'saddleMinimum'), delta < 0);
+    }
+  });
+
   test('rack offset fit is independent of hook/notch/arrow mark references', () {
     final reports = <String?>[];
     for (final reference in [

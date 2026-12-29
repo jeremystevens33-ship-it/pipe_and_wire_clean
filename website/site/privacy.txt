@@ -1,0 +1,29 @@
+Pipe & Wire Privacy Policy
+
+Pipe & Wire is an electrical calculator and job planning app for Android and iPhone. You can use it without creating a Pipe & Wire account. We do not sell personal information, run ads or track you across apps.
+
+Your work on this device
+Pipe & Wire saves settings, calculator history and projects on your device so you can return to them. Jobs can include crew names, locations you enter, assignments, materials, notes and reports. We do not receive a copy of your jobs or calculations when you save them. Your device may include app data in backups according to your settings.
+
+Voice entry
+When you choose voice entry, Pipe & Wire uses the microphone and your phone’s speech recognition service to turn speech into editable text. The app uses on-device recognition when available. Otherwise, your phone’s speech provider may send audio to its servers for transcription. Its privacy and retention rules apply. Pipe & Wire does not keep an audio recording. Text you save becomes part of your work.
+
+You can type instead. To stop microphone access, turn off microphone permission for Pipe & Wire in your device settings. On iPhone, you can also turn off Speech Recognition for the app.
+
+Measuring angles
+The Angle Finder and Level use your device’s motion sensor to measure tilt. Pipe & Wire processes those readings on your device.
+
+Files and sharing
+When you open a file, Pipe & Wire reads its contents to display or import the job or layout. When you export or share, a file or message may include crew names, job details and notes. Review it before choosing a destination. Anyone who receives a copy can keep or forward it. The app or storage service you choose handles that copy under its own privacy policy.
+
+Connections to other services
+Pipe & Wire may contact Google Play or Apple to check for updates and may download fonts from Google. These requests can expose your IP address and technical details such as the app ID or region to the service. They do not include your job files. Opening the website, store or YouTube takes you to a service with its own privacy practices.
+
+Keeping and deleting data
+Saved work stays on your device until you remove it or clear the app’s data. Use the delete or clear controls in each tool. Clearing the active Job Board can leave separately saved jobs intact. To remove all local app data, clear app storage on Android or choose Delete App on iPhone. Offloading on iPhone keeps your data. Manage backups and exported files separately. To remove a shared copy, contact the recipient.
+
+Protecting your work
+Pipe & Wire uses your device’s app storage protections. Use a screen lock and share files only with people you trust. A shared job file can be opened by anyone who has the file and a compatible reader.
+
+Privacy questions
+Contact the Pipe & Wire developer through the support contact on the app’s Google Play or App Store listing. You can ask about this policy or request deletion of information you sent us. We use your message and reply address to handle your request and keep them only as long as needed to resolve it or meet legal obligations. Please leave crew names and private job details out of your message.

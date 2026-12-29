@@ -2,7 +2,7 @@ import Foundation
 
 /// The Share extension and Runner exchange only validated PW snapshots here.
 enum PWImportInbox {
-  static let groupIdentifier = "group.com.example.pipeandwireclean.imports"
+  static let groupIdentifier = "group.com.pipeandwireapp.pipeandwire.imports"
   static let maximumBytes = 1024 * 1024
   static let maximumPending = 8
 
