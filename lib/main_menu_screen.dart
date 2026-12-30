@@ -76,6 +76,8 @@ class _MenuBodyLayout extends MultiChildLayoutDelegate {
 
 class _MainMenuScreenState extends State<MainMenuScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  static final _videoChannel =
+      Uri.parse('https://www.youtube.com/@pipeandwire');
   static final _website = Uri.parse('https://pipeandwireapp.com');
   bool _openingLink = false;
   bool _openingJobBoard = false;
@@ -289,6 +291,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                     onPressed: () => Navigator.pop(dialogContext)),
               ]),
               for (final item in [
+                ('youtube', 'YouTube', Icons.play_circle_fill),
                 ('website', 'Website', Icons.language),
                 ('privacy', 'Privacy Policy', Icons.privacy_tip_outlined),
               ])
@@ -304,6 +307,8 @@ class _MainMenuScreenState extends State<MainMenuScreen>
     );
     if (!mounted || link == null) return;
     switch (link) {
+      case 'youtube':
+        await _openLink(_videoChannel, 'YouTube');
       case 'website':
         await _openLink(_website, 'the website');
       case 'privacy':
@@ -358,6 +363,13 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   title: "Scroll, Enter & Confirm",
                   text:
                       "Look for scrolling wheels: swipe up or down to change a value. Use the check mark (✓) or Done to confirm an entry when shown. Then follow the tool’s next prompt or Next button to continue.",
+                ),
+                SizedBox(height: 12),
+                _HelpBullet(
+                  icon: Icons.play_circle_outline,
+                  title: "Video Walkthroughs",
+                  text:
+                      "Open Links (the globe at the top-left), then choose YouTube for the Pipe & Wire channel. Look there for tool walkthroughs as videos become available.",
                 ),
                 SizedBox(height: 16),
                 Text(

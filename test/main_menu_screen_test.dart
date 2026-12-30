@@ -151,17 +151,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(Dialog), findsNothing);
       expect(launched, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('main-menu-links')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('YouTube'), findsNothing);
-      await tester.tap(find.text('Website'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(launched, hasLength(2));
-      expect(launched.last['url'], 'https://pipeandwireapp.com');
-      expect(launched.first['useSafariVC'], isFalse);
-      expect(launched.last['useSafariVC'], isTrue);
+      for (final entry in [
+        ('YouTube', 'https://www.youtube.com/@pipeandwire'),
+        ('Website', 'https://pipeandwireapp.com'),
+      ]) {
+        await tester.tap(find.byKey(const ValueKey('main-menu-links')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text(entry.$1));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(launched.length, entry.$1 == 'YouTube' ? 2 : 4);
+        expect(launched.last['url'], entry.$2);
+        expect(launched[launched.length - 2]['useSafariVC'], isFalse);
+        expect(launched.last['useSafariVC'], isTrue);
+      }
       await tester.tap(find.byKey(const ValueKey('main-menu-links')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -179,7 +183,7 @@ void main() {
       await tester.ensureVisible(find.text('Privacy questions'));
       await tester.pump();
       expect(find.text('Privacy questions').hitTestable(), findsOneWidget);
-      expect(launched, hasLength(2));
+      expect(launched, hasLength(4));
       await tester.pageBack();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
