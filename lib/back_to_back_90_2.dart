@@ -1,6 +1,7 @@
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -952,7 +953,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           ),
         ],
       ),
-      body: Column(
+      body: tabletToolBody(context, Column(
         children: [
           Expanded(
             child: Padding(
@@ -1071,7 +1072,7 @@ class _BackToBack90ScreenV2State extends State<BackToBack90ScreenV2> with Ticker
           if (_isKeypadVisible)
             SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
-      ),
+      )),
     );
   }
 

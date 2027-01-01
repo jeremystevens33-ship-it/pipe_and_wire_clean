@@ -3,6 +3,7 @@ import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'bending_method_guidance.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -800,7 +801,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
               onPressed: () => _showHelpDialog())
         ],
       ),
-      body: Column(children: [
+      body: tabletToolBody(context, Column(children: [
         Expanded(
             child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
@@ -834,7 +835,7 @@ class _OffsetStartingPointScreenState extends State<OffsetStartingPointScreen>
         if (!_isKeypadVisible && !_isNameEntryMode) _buildInfoBarWidget(),
         if (_isNameEntryMode) SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
         if (_isKeypadVisible) SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
-      ]),
+      ])),
     );
   }
 

@@ -2,6 +2,7 @@ import 'job_board_info_bar.dart';
 import 'swirling_help_button.dart';
 import 'dart:convert';
 
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -3514,7 +3515,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                     onPressed: _help,
                     child: const Icon(Icons.info_outline))
               ]),
-          body: _loading
+          body: tabletToolBody(context, _loading
               ? const Center(child: CircularProgressIndicator())
               : _loadFailed
                   ? Center(
@@ -3865,7 +3866,7 @@ class _JobBoardScreenState extends State<JobBoardScreen> {
                                       'Share, open files and review reports'),
                             ]),
                           ]))
-                    ]),
+                    ]), maxWidth: 720, maxHeight: double.infinity),
           bottomNavigationBar: JobBoardInfoBar(
               text: _openMainSection == null ? _defaultTip : _infoText),
         ));

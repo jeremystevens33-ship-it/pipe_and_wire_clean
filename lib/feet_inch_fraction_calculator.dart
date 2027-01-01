@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:fraction/fraction.dart';
 import 'main_menu_screen.dart';
@@ -620,7 +621,7 @@ class _FeetInchFractionCalculatorState
           ),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
           child: Align(
         alignment: Alignment.topCenter,
         child: SizedBox(
@@ -692,7 +693,7 @@ class _FeetInchFractionCalculatorState
             ),
           ),
         ),
-      )),
+      ))),
     );
   }
 }

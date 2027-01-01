@@ -2,6 +2,7 @@ import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'dart:math' as math;
 
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'main_menu_screen.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -1061,7 +1062,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
           ),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         top: false,
         child: Column(
           children: [
@@ -1084,7 +1085,7 @@ class _RadiusArcFinderScreenState extends State<RadiusArcFinderScreen> with Tick
             if (_isKeypadVisible) NumericInputKeypad(onTap: _onKeypadTap),
           ],
         ),
-      ),
+      )),
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tablet_tool_body.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -84,6 +85,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final size = MediaQuery.of(context).size;
     final w = size.width;
     final h = size.height;
+    final tablet = usesTabletLayout(context);
+    var left = w * kPipesDx;
+    var top = h * kPipesDy;
+    var artWidth = w * kPipesBaseWidth;
+    var fontScale = (w / 390.0).clamp(0.85, 1.25);
+    if (tablet) {
+      // Fit the whole 1055 x 1080 logo between the border crest and Enter.
+      final padding = MediaQuery.paddingOf(context);
+      final safeHeight = h - padding.vertical;
+      final start = padding.top + safeHeight * 0.18 + 64;
+      final end = h - padding.bottom - 120 -
+          MediaQuery.textScalerOf(context).scale(24);
+      final available = math.max(0.0, end - start);
+      const aspect = 1055 / 1080;
+      artWidth = math.min(
+        math.max(0.0, w - padding.horizontal - 80),
+        available * aspect,
+      );
+      left = padding.left + (w - padding.horizontal - artWidth) / 2;
+      top = start + (available - artWidth / aspect) / 2;
+      fontScale = artWidth / 580;
+    }
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -109,11 +132,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
           // 2) PIPES + TEXT (Glued into the same coordinate stack so they NEVER drift on any screen size)
           Positioned(
-            left: w * kPipesDx,
-            top: h * kPipesDy,
-            width: w * kPipesBaseWidth,
+            left: left,
+            top: top,
+            width: artWidth,
             child: Transform.scale(
-              scale: kPipesScale,
+              scale: tablet ? 1.0 : kPipesScale,
               alignment: Alignment.topLeft,
               child: Stack(
                 clipBehavior: Clip.none,
@@ -121,41 +144,41 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   // PIPES IMAGE
                   Image.asset(
                     'assets/images/logo/pw_pipes.png',
-                    width: w * kPipesBaseWidth,
+                    width: artWidth,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.high,
                   ),
 
                   // TEXT ANCHORED DIRECTLY TO PIPES IMAGE
                   Positioned(
-                    left: (w * kPipesBaseWidth) * kPipeLeftFrac,
-                    top: (w * kPipesBaseWidth) * kPipeTopFrac,
+                    left: artWidth * kPipeLeftFrac,
+                    top: artWidth * kPipeTopFrac,
                     child: _AnimatedGradientWord(
                       animation: _linearTextAnimation,
                       text: 'Pipe',
-                      fontSize: kWordSize * (w / 390.0).clamp(0.85, 1.25),
+                      fontSize: kWordSize * fontScale,
                       letterSpacing: 1.4,
                       pulseCenter: 0.55,
                     ),
                   ),
                   Positioned(
-                    left: (w * kPipesBaseWidth) * kAmpLeftFrac,
-                    top: (w * kPipesBaseWidth) * kAmpTopFrac,
+                    left: artWidth * kAmpLeftFrac,
+                    top: artWidth * kAmpTopFrac,
                     child: _AnimatedGradientWord(
                       animation: _linearTextAnimation,
                       text: '&',
-                      fontSize: kAmpSize * (w / 390.0).clamp(0.85, 1.25),
+                      fontSize: kAmpSize * fontScale,
                       letterSpacing: 1.0,
                       pulseCenter: 0.7,
                     ),
                   ),
                   Positioned(
-                    left: (w * kPipesBaseWidth) * kWireLeftFrac,
-                    top: (w * kPipesBaseWidth) * kWireTopFrac,
+                    left: artWidth * kWireLeftFrac,
+                    top: artWidth * kWireTopFrac,
                     child: _AnimatedGradientWord(
                       animation: _linearTextAnimation,
                       text: 'Wire',
-                      fontSize: kWordSize * (w / 390.0).clamp(0.85, 1.25),
+                      fontSize: kWordSize * fontScale,
                       letterSpacing: 1.4,
                       pulseCenter: 0.85,
                     ),

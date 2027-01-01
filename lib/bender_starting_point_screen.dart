@@ -2,6 +2,7 @@ import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'bending_method_guidance.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -841,7 +842,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
           ),
         ],
       ),
-      body: Column(
+      body: tabletToolBody(context, Column(
         children: [
           Expanded(
             child: Padding(
@@ -966,7 +967,7 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
           if (_isKeypadVisible)
             SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
-      ),
+      )),
     );
   }
 
@@ -1370,7 +1371,11 @@ class _BenderStartingPointScreenState extends State<BenderStartingPointScreen> w
                                 offset: const Offset(0, 20),
                                 child: Image.asset(
                                   'assets/conduits/emt/pipe_1.png',
-                                  width: MediaQuery.of(context).size.width * 1.0,
+                                  // The overflow box would otherwise crop a
+                                  // window-wide graphic inside the tool panel.
+                                  width: usesTabletLayout(context)
+                                      ? tabletToolWidth - 40
+                                      : MediaQuery.of(context).size.width,
                                   fit: BoxFit.contain,
                                   filterQuality: FilterQuality.high,
                                 ),

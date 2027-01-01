@@ -1,5 +1,6 @@
 import 'help_video_actions.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
 import 'package:pipe_and_wire_clean/bending_data.dart' as bending_data;
@@ -3146,7 +3147,7 @@ class _Segmented90PlusRadiusScreenState
           ),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         top: false,
         child: LayoutBuilder(
           builder: (context, viewport) => Column(
@@ -3198,7 +3199,7 @@ class _Segmented90PlusRadiusScreenState
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

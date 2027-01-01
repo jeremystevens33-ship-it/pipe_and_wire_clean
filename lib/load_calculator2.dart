@@ -1,4 +1,5 @@
 import 'help_video_actions.dart';
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'keypad_volt_drop.dart' show VoltDropKeypad;
@@ -865,7 +866,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
           ),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         child: Column(
           children: [
             Expanded(
@@ -920,7 +921,7 @@ class _LoadCalculator2State extends State<LoadCalculator2>
                   onConfirm: _finishNumber),
           ],
         ),
-      ),
+      )),
     );
   }
 

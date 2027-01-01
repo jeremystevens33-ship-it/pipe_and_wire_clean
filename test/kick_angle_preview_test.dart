@@ -14,7 +14,10 @@ import 'dart:math' as math;
 void main() {
   for (final spec in [
     (const Size(390, 844), 1.0),
-    (const Size(320, 568), 1.3)
+    (const Size(320, 568), 1.3),
+    (const Size(820, 1180), 1.0),
+    (const Size(1032, 1376), 1.0),
+    (const Size(1024, 1366), 1.0),
   ]) {
     testWidgets(
         'Kick angle preview/cancel/apply preserves other inputs ${spec.$1}',
@@ -65,8 +68,13 @@ void main() {
       final bender = find.byKey(const ValueKey('current-bender-setup'));
       final takeUp = find.ancestor(
         of: find.text('Take Up'), matching: find.byType(Row)).first;
-      expect(t.getTopLeft(bender).dy - t.getBottomLeft(diameter).dy, closeTo(6, .01));
-      expect(t.getTopLeft(takeUp).dy - t.getBottomLeft(bender).dy, closeTo(6, .01));
+      final gap = t.getTopLeft(bender).dy - t.getBottomLeft(diameter).dy;
+      if (spec.$1.shortestSide < 600) {
+        expect(gap, closeTo(6, .01));
+      } else {
+        expect(gap, greaterThanOrEqualTo(6));
+      }
+      expect(t.getTopLeft(takeUp).dy - t.getBottomLeft(bender).dy, closeTo(gap, .01));
 
       final dynamic state = t.state(find.byType(Kick90Screen));
       state.stubCtrl.text = '12';
@@ -173,6 +181,21 @@ void main() {
       final pipeRect = t.getRect(find.byKey(const ValueKey('kick-result-straight-pipe')));
       final labelRect = t.getRect(find.byKey(const ValueKey('kick-result-measuring-end')));
       expect(labelRect.top - pipeRect.bottom, greaterThanOrEqualTo(4));
+      if (spec.$1.shortestSide >= 600) {
+        final diagram = t.getRect(find.byWidgetPredicate((w) =>
+            w is Image && w.image is AssetImage &&
+            (w.image as AssetImage).assetName == 'assets/images/bends/kick_90.png'));
+        final screen = spec.$1;
+        final actions = t.getRect(find.text('Parallel').last);
+        expect(actions.top, greaterThan(labelRect.bottom));
+        expect(actions.bottom, lessThan(screen.height));
+        expect(pipeRect.left, greaterThan(0));
+        expect(pipeRect.right, lessThan(screen.width));
+        expect(diagram.bottom, lessThan(pipeRect.top));
+        expect(pipeRect.center.dx, closeTo(screen.width / 2, 1));
+        expect(pipeRect.width, inInclusiveRange(screen.width * .8, screen.width * .94));
+        expect(diagram.width, greaterThan(screen.width * .8));
+      }
       await capture('result-spacing');
 
       state.kickCtrl.text = '7 1/2';

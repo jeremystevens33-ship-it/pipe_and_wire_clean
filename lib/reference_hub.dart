@@ -1,5 +1,6 @@
 import 'help_video_actions.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'circuit_phase_colors.dart';
 import 'wire_data.dart';
@@ -214,14 +215,14 @@ class _ReferenceHubState extends State<ReferenceHub> with TickerProviderStateMix
           const SizedBox(width: 8),
         ],
       ),
-      body: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 8), child: Column(
+      body: tabletToolBody(context, SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 8), child: Column(
         children: [
           _buildCategorySelector(),
           Expanded(
             child: Align(alignment: Alignment.topCenter, child: _buildContent()),
           ),
         ],
-      )),
+      )), maxWidth: 720, maxHeight: double.infinity),
     );
   }
 

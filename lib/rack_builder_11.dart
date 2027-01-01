@@ -1,4 +1,5 @@
 import 'help_video_actions.dart';
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:provider/provider.dart';
@@ -86,6 +87,8 @@ Future<void> openRackProject(BuildContext context, RackProjectFile file) {
 enum _RackFileAction { save, recall, share, open, pdf }
 
 enum _RackResultView { parallel90, offset, rollingOffset, kick90 }
+
+const double _rackPanelWidth = 660;
 
 class RackBuilderScreen extends StatefulWidget {
   final RackBranches? branches;
@@ -9130,7 +9133,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
           const SizedBox(width: 8),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         left: false,
         right: false,
         bottom: false,
@@ -9879,7 +9882,7 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
             );
           },
         ),
-      ),
+      ), maxWidth: _rackPanelWidth, maxHeight: double.infinity),
     );
     return PopScope<void>(
       canPop: !_reviewingRackSetup,
@@ -10151,6 +10154,9 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       return const SizedBox.shrink();
     }
     final mq = MediaQuery.of(context);
+    final pictureWidth = usesTabletLayout(context)
+        ? math.min(mq.size.width, _rackPanelWidth)
+        : mq.size.width;
     final conduit = rack.current;
     final panelCut = _selectedPanelCut;
     final markFromTail = panelCut?.measureFromTail ?? conduit.measureFromTail;
@@ -10170,15 +10176,15 @@ class _RackBuilderScreenState extends State<RackBuilderScreen>
       // The top photo pipe is P1. Rolling keeps it at the right of the strut;
       // its marks are longest for Left and shortest for Right.
       return _buildOffsetResultPicture(context, selectedPhotoPipe,
-          height: cardHeight ?? (mq.size.width - 4) / (2535 / 1065) + 150);
+          height: cardHeight ?? (pictureWidth - 4) / (2535 / 1065) + 150);
     }
     final selectedPhotoPipe = selectedPipe % 3;
     final inside = _wall90PreviewInsidePipe;
     final markingPicture = SizedBox(
                                 height: inside != null
-                                    ? math.max(96.0, (mq.size.width - 36) * .24)
+                                    ? math.max(96.0, (pictureWidth - 36) * .24)
                                     : (_isVertical90 ? 0.5 : 1.0) * math.max(
-                                  (mq.size.width - 20) * (designH / designW),
+                                  (pictureWidth - 20) * (designH / designW),
                                   mq.size.height *
                                       (_isKick90sMode
                                           ? (kickResultCardHeightFractions[

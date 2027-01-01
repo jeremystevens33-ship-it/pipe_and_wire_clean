@@ -1,4 +1,5 @@
 import 'help_video_actions.dart';
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
@@ -377,7 +378,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
           _buildNecButton(),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
           top: false,
           minimum: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           child: Column(
@@ -430,7 +431,7 @@ class _PowerEquationsSolverState extends State<PowerEquationsSolver>
                                 2)!),
                   ))),
             ],
-          )),
+          ))),
     );
   }
 

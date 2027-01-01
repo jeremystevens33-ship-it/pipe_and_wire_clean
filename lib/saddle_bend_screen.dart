@@ -2,6 +2,7 @@ import 'help_video_actions.dart';
 import 'collapsible_tips_bar.dart';
 import 'bending_method_guidance.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -603,7 +604,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
           TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const CodeScreen(initialCategory: CodeCategory.raceways))), child: const Text('NEC', style: TextStyle(color: kLight, fontSize: 18, fontWeight: FontWeight.bold))),
         ],
       ),
-      body: Column(children: [
+      body: tabletToolBody(context, Column(children: [
         Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 0), child: ListView(children: [
           if (!_isResultsExpanded) ...[
             _buildBenderSection(), const SizedBox(height: 6),
@@ -632,7 +633,7 @@ class _SaddleBendScreenState extends State<SaddleBendScreen> with TickerProvider
           SafeArea(top: false, child: AlphaInputKeypad(onTap: _onNameKeyTap)),
         ]),
         if (_isKeypadVisible) SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
-      ]),
+      ])),
     );
   }
 

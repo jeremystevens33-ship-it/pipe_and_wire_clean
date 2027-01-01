@@ -3,6 +3,7 @@ import 'collapsible_tips_bar.dart';
 import 'bending_method_guidance.dart';
 import 'kick_rack_handoff.dart';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:pipe_and_wire_clean/keypad_5.dart';
@@ -1135,7 +1136,13 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           ),
         ],
       ),
-      body: Column(
+      body: _kickWorkspace(),
+      ),
+    );
+  }
+
+  Widget _kickWorkspace() {
+    final child = Column(
         children: [
           Expanded(
             child: Padding(
@@ -1259,10 +1266,11 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
           if (_isKeypadVisible)
             SafeArea(top: false, child: NumericInputKeypad(onTap: _onKeypadTap)),
         ],
-      ),
-      ),
     );
+
+    return tabletToolBody(context, child, maxWidth: 550);
   }
+
   Widget _sectionCard({
     required String title,
     bool isActive = false,
@@ -1886,6 +1894,52 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
         });
   }
 
+  List<Widget> _kickMeasurements() => [
+      _resultRow('Mark A — Stub', markAOut),
+      _resultRow('Mark B — Kick', markBOut),
+      _resultRow('Mark C — Cut length', markCOut),
+      const SizedBox(height: 6),
+      _buildKickTriangleButton(fromResults: true),
+    ];
+
+  Widget _kickGraphic() => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8, vertical: 12),
+            child: Transform.translate(
+              offset: const Offset(-10, 0),
+              child: Image.asset(
+                'assets/images/bends/kick_90.png',
+                width: double.infinity,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+          ),
+
+          SizedBox(
+            height: _bottomMeasurementGraphicHeight - _measurementGraphicLift +
+                MediaQuery.textScalerOf(context).scale(24) - 24,
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: _bottomMeasurementGraphicHeight +
+                  MediaQuery.textScalerOf(context).scale(24) - 24,
+              maxHeight: _bottomMeasurementGraphicHeight +
+                  MediaQuery.textScalerOf(context).scale(24) - 24,
+              child: Transform.translate(
+                offset: const Offset(0, -_measurementGraphicLift),
+                child: _StarterResultGraphic(
+                  markA: markAOut,
+                  markB: markBOut,
+                  markC: markCOut,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+
   Widget _buildResultsSection() {
     final bool canOpen =
         _currentStep >= 3 ||
@@ -1932,51 +1986,9 @@ class _Kick90ScreenState extends State<Kick90Screen> with TickerProviderStateMix
                           _showBendingMethodCard = false;
                           _currentStep = 1;
                         })),
-                  _resultRow('Mark A — Stub', markAOut),
-                  _resultRow('Mark B — Kick', markBOut),
-                  _resultRow('Mark C — Cut length', markCOut),
+                  ..._kickMeasurements(),
                   const SizedBox(height: 6),
-                  _buildKickTriangleButton(fromResults: true),
-
-                  const SizedBox(height: 6),
-
-                  Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 12),
-                          child: Transform.translate(
-                            offset: const Offset(-10, 0),
-                            child: Image.asset(
-                              'assets/images/bends/kick_90.png',
-                              width: double.infinity,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
-                            ),
-                          ),
-                        ),
-
-                        SizedBox(
-                          height: _bottomMeasurementGraphicHeight - _measurementGraphicLift +
-                              MediaQuery.textScalerOf(context).scale(24) - 24,
-                          child: OverflowBox(
-                            alignment: Alignment.topCenter,
-                            minHeight: _bottomMeasurementGraphicHeight +
-                                MediaQuery.textScalerOf(context).scale(24) - 24,
-                            maxHeight: _bottomMeasurementGraphicHeight +
-                                MediaQuery.textScalerOf(context).scale(24) - 24,
-                            child: Transform.translate(
-                              offset: const Offset(0, -_measurementGraphicLift),
-                              child: _StarterResultGraphic(
-                                markA: markAOut,
-                                markB: markBOut,
-                                markC: markCOut,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                  ),
+                  _kickGraphic(),
                   if (_isRigid && _completedKick != null) ...[
                     const SizedBox(height: 8),
                     const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

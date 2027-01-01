@@ -1,4 +1,5 @@
 import 'help_video_actions.dart';
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
@@ -1187,7 +1188,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
           ),
         ],
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         child: LayoutBuilder(builder: (context, viewport) {
           const regularControlsHeight = 550.0;
           const regularSpacing = 22.0;
@@ -1324,7 +1325,7 @@ class _TriangleCalculatorState extends State<TriangleCalculator> with TickerProv
           ),
         );
         }),
-      ),
+      ), maxHeight: 820),
     );
   }
 }

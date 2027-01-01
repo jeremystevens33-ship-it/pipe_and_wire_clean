@@ -1,4 +1,5 @@
 import 'help_video_actions.dart';
+import 'tablet_tool_body.dart';
 import 'box_app_dialog.dart';
 import 'neutral_settings_dialog.dart';
 import 'box_conductor_uses.dart';
@@ -114,6 +115,22 @@ List<BoxConductorEntry> _boxConductorEntries(List<Pipe> pipes) => [
           use: pipes[p].wires[w].boxUse, partnerId: pipes[p].wires[w].boxPartnerId,
         ),
 ];
+
+// Keep the original edge-to-edge phone layout, including its scroll areas.
+Widget _fillPanel(BuildContext context, Widget contents) {
+  final child = Padding(
+    padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+    child: contents,
+  );
+  return tabletToolBody(
+    context,
+    child,
+    maxWidth: 640,
+    maxHeight: 820,
+    alignment: Alignment.center,
+    scaleToFit: false,
+  );
+}
 
 class PipeAndBoxFill extends StatefulWidget {
   const PipeAndBoxFill({super.key, this.initialFile});
@@ -1925,9 +1942,9 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
           ],
         ),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-            child: PulsingGlowBorder(
+          child: _fillPanel(
+            context,
+            PulsingGlowBorder(
               animationController: _borderAnimationController,
               shape: BoxShape.rectangle,
               borderRadius: BorderRadius.circular(8),
@@ -1985,7 +2002,7 @@ class _PipeAndBoxFillState extends State<PipeAndBoxFill>
               ),
             ),
           ),
-        ), // NOTE: No 'body:' prefix here, and this should be followed by a comma ',' in your Scaffold.
+        ),
     );
   }
 
@@ -3476,49 +3493,62 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
           ),
         ],
       ),
-      body: Center(
-        child: Hero(
-          tag: 'pipe-hero',
-          child: Material(
-            color: kBlack,
-            child: Center(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [kBlack, Color(0xFF202A32), kBlack],
-                    stops: [0, .47, .91],
-                  ),
+      body: _dashboardBody(context),
+    );
+  }
+
+  Widget _dashboardBody(BuildContext context) {
+    final tablet = usesTabletLayout(context);
+    final ring = Center(
+      child: Hero(
+        tag: 'pipe-hero',
+        child: Material(
+          color: kBlack,
+          child: Center(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [kBlack, Color(0xFF202A32), kBlack],
+                  stops: [0, .47, .91],
                 ),
-                child: PulsingGlowBorder(
-                  animationController: _pipeBorderController,
-                  shape: BoxShape.circle,
-                  endColor: kSilver,
-                  isPulsing: false,
-                  clockwise: true,
-                  sweepColors: [
-                    kSilver.withOpacity(0.80),
-                    kRed.withOpacity(0.80),
-                    const Color(0xFFFFD54F).withOpacity(0.95),
-                    kLight.withOpacity(0.95),
-                    kSilver.withOpacity(0.80),
-                  ],
-                  sweepStops: const [0.0, 0.45, 0.65, 0.78, 1.0],
-                  child: Container(
-                    width: double.infinity,
-                    height: double.infinity,
-                    margin: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: kBlack,
-                    ),
-                    child: LayoutBuilder(builder: (context, constraints) {
-                      final diameter = math.min(
-                          constraints.maxWidth, constraints.maxHeight);
-                      return _buildPipeDashboard(diameter);
-                    }),
+              ),
+              child: PulsingGlowBorder(
+                animationController: _pipeBorderController,
+                shape: BoxShape.circle,
+                endColor: kSilver,
+                isPulsing: false,
+                clockwise: true,
+                sweepColors: [
+                  kSilver.withOpacity(0.80),
+                  kRed.withOpacity(0.80),
+                  const Color(0xFFFFD54F).withOpacity(0.95),
+                  kLight.withOpacity(0.95),
+                  kSilver.withOpacity(0.80),
+                ],
+                sweepStops: const [0.0, 0.45, 0.65, 0.78, 1.0],
+                child: Container(
+                  width: double.infinity,
+                  height: double.infinity,
+                  margin: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: kBlack,
                   ),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final diameter = math.min(
+                        constraints.maxWidth, constraints.maxHeight);
+                    if (tablet) {
+                      return SingleChildScrollView(
+                        child: _buildPipeDashboardControls(
+                          compact: false,
+                          topGap: diameter * 0.22,
+                        ),
+                      );
+                    }
+                    return _buildPipeDashboard(diameter);
+                  }),
                 ),
               ),
             ),
@@ -3526,15 +3556,28 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
         ),
       ),
     );
+    if (!tablet) return ring;
+
+    // Keep the return button below the circle even in a short iPad window.
+    return SafeArea(
+      child: Center(
+        child: SizedBox(
+          width: 620,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: AspectRatio(aspectRatio: 1, child: ring)),
+              const SizedBox(height: 20),
+              _dashboardReturnButton(),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-
-  Widget _buildPipeDashboard(double innerDiameter) {
-    // The ring has a 10 px inset on each side. Preserve the original
-    // layout when it has the same room as the 432 px Motorola reference.
-    final compact = innerDiameter < 412;
-    final controls = _buildPipeDashboardControls(compact: compact);
-    final returnButton = Padding(
+  Widget _dashboardReturnButton() {
+    return Padding(
       padding: const EdgeInsets.only(bottom: 32.0),
       child: SizedBox(
         key: const ValueKey('pipe-dashboard-return'),
@@ -3547,7 +3590,17 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
         ),
       ),
     );
+  }
 
+  Widget _buildPipeDashboard(double innerDiameter) {
+    // The ring has a 10 px inset on each side. Preserve the original
+    // layout when it has the same room as the 432 px Motorola reference.
+    final compact = innerDiameter < 412;
+    final controls = _buildPipeDashboardControls(
+      compact: compact,
+      topGap: MediaQuery.sizeOf(context).height * _pushEverythingDownFactor,
+    );
+    final returnButton = _dashboardReturnButton();
     if (compact) {
       return Stack(
         fit: StackFit.expand,
@@ -3575,7 +3628,10 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
     );
   }
 
-  Widget _buildPipeDashboardControls({required bool compact}) {
+  Widget _buildPipeDashboardControls({
+    required bool compact,
+    required double topGap,
+  }) {
     final fillPercent = _calculatePipeFill(_activePipe);
 
     return Padding(
@@ -3584,9 +3640,7 @@ class _PipeUIDetailViewState extends State<_PipeUIDetailView>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          if (!compact)
-            SizedBox(height: MediaQuery.sizeOf(context).height *
-                _pushEverythingDownFactor),
+          if (!compact) SizedBox(height: topGap),
 
           // --- GROUP A: TOP SECTION (Pipe Info + Top Line) ---
           _buildPipeInfoSection(),

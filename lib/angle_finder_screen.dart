@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -160,7 +161,7 @@ class _AngleFinderScreenState extends State<AngleFinderScreen>
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
           top: false,
           child: Container(
             decoration: const BoxDecoration(
@@ -280,7 +281,7 @@ class _AngleFinderScreenState extends State<AngleFinderScreen>
                             ],
                           ))))),
             ),
-          )),
+          ))),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 
 import 'code_sections/ampacity_derating_code_screen.dart';
@@ -129,7 +130,7 @@ class _CodeScreenState extends State<CodeScreen> {
         elevation: 0,
         title: const Text('NEC Code Reference'),
       ),
-      body: SafeArea(
+      body: tabletToolBody(context, SafeArea(
         child: Container(
           // Subtle industrial "screen" vibe behind everything
           decoration: const BoxDecoration(
@@ -343,7 +344,7 @@ class _CodeScreenState extends State<CodeScreen> {
             ],
           ),
         ),
-      ),
+      ), maxWidth: 720, maxHeight: double.infinity),
     );
   }
 }

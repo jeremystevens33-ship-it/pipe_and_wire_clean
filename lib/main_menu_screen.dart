@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'tablet_tool_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -423,7 +424,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
             stops: [0.0, 0.5, 1.0],
           ),
         ),
-        child: SafeArea(
+        child: tabletToolBody(context, SafeArea(
             top: false,
             child: Column(
               children: [
@@ -702,7 +703,7 @@ class _MainMenuScreenState extends State<MainMenuScreen>
                   ),
                 ),
               ],
-            )),
+            ))),
       ),
     );
   }
